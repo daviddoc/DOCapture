@@ -1,0 +1,62 @@
+name: DOCA Capture Desktop
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/**', 'tests/**', 'CMakeLists.txt', 'packaging/**', '.github/workflows/desktop.yml']
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev qt6-qpa-plugins libxfixes-dev libx11-dev ninja-build xvfb xauth
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
+          xvfb-run -a ./build/DOCA-Capture --check-screen
+          bash packaging/linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DOCA-Linux
+          path: |
+            build/*.deb
+            build/*.tar.gz
+          if-no-files-found: error
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Qt y compilación
+        shell: pwsh
+        run: |
+          python -m pip install aqtinstall
+          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -O C:\Qt
+          if ($LASTEXITCODE) { exit 1 }
+          $qt = 'C:\Qt\6.8.3\msvc2022_64'
+          $env:PATH = "$qt\bin;$env:PATH"
+          cmake -S . -B build -A x64 "-DCMAKE_PREFIX_PATH=$qt"
+          cmake --build build --config Release --parallel 2
+          if ($LASTEXITCODE) { exit 1 }
+          ctest --test-dir build -C Release --output-on-failure
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory portable
+          Copy-Item build\Release\DOCA-Capture.exe portable
+          windeployqt --release --no-translations --no-compiler-runtime portable\DOCA-Capture.exe
+          if ($LASTEXITCODE) { exit 1 }
+          $crt = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Redist\MSVC\*\x64\Microsoft.VC143.CRT' -Directory | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$crt) { throw 'Falta el runtime de MSVC' }
+          Copy-Item "$($crt.FullName)\*.dll" portable
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $check = Start-Process portable\DOCA-Capture.exe -ArgumentList '--self-test' -Wait -PassThru
+          if ($check.ExitCode) { throw 'Fallo en el arranque portable' }
+          Compress-Archive portable\* DOCA-Capture-0.1.0-Windows-Portable-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DOCA-Windows-portable
+          path: DOCA-Capture-*-Windows-Portable-x64.zip
+          if-no-files-found: error
