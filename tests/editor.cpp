@@ -1,3 +1,4 @@
+#include "tutorial.h"
 #include "canvas.h"
 #include "lens.h"
 #include "mixer.h"
