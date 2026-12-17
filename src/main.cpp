@@ -184,6 +184,12 @@ class Editor : public QMainWindow {
     removeButton->setIcon(labels?QIcon():style()->standardIcon(QStyle::SP_TrashIcon));
     removeButton->setAccessibleName("Eliminar");
     widest=qMax(widest,removeButton->sizeHint().width());
+    auto rail=toolArea->widget();
+    if(rail) {
+      rail->ensurePolished();
+      rail->layout()->invalidate();
+      widest=qMax(widest,rail->minimumSizeHint().width());
+    }
     toolArea->setFixedWidth(widest+style()->pixelMetric(QStyle::PM_ScrollBarExtent)+12);
   }
   void settingsDialog() {
@@ -834,7 +840,9 @@ public:
     const auto fm=delay->fontMetrics();
     int panelWidth=std::max({260,natural+12,2*fm.horizontalAdvance("PDF buscable")+62,
                           fm.horizontalAdvance("Redondeado y sombra")+72});
-    rightScroll->setFixedWidth(panelWidth+this->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+    inspector->invalidate();
+    panelWidth=qMax(panelWidth,right->minimumSizeHint().width()+10);
+    rightScroll->setFixedWidth(panelWidth+this->style()->pixelMetric(QStyle::PM_ScrollBarExtent)+6);
     auto bottom = new QHBoxLayout;
     v->addLayout(bottom);
     undoBtn = button(bottom, "Deshacer", [this] { canvas->undo(); }, "Ctrl+Z");
@@ -963,8 +971,12 @@ public:
     }
   }
   bool checkInterface() {
+    QFile report("interface-results.txt");
+    report.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text);
+    QTextStream log(&report);
+    log<<"Font "<<font().family()<<" / "<<fontMetrics().height()<<Qt::endl;
     for(const auto path:{":/ui/up.xpm",":/ui/down.xpm",":/ui/check.xpm"})
-      if(QPixmap(path).isNull()) return false;
+      if(QPixmap(path).isNull()){log<<"Missing "<<path<<Qt::endl;return false;}
     auto inspector=findChild<QScrollArea*>("inspector");
     if(!inspector) return false;
     for(auto button:findChildren<QPushButton*>("section")) button->setChecked(true);
@@ -976,21 +988,35 @@ public:
     for(auto size:{QSize(800,600),QSize(1024,680),QSize(1843,1050)}) {
       resize(size);
       qApp->processEvents();
+      qApp->processEvents();
+      log<<"Window "<<width()<<" x "<<height()<<" overflow "
+         <<inspector->horizontalScrollBar()->maximum()<<" / "<<toolArea->horizontalScrollBar()->maximum()
+         <<" panels "<<inspector->width()<<" / "<<toolArea->width()<<Qt::endl;
       for(auto b:findChildren<QPushButton*>()) {
         if(b->isVisible() && b->width()<b->sizeHint().width()){
-          qWarning()<<"Clipped"<<b->text()<<b->size()<<b->sizeHint();
+          log<<"Clipped ["<<b->text()<<"] "<<b->width()<<" need "<<b->sizeHint().width()<<Qt::endl;
           return false;
         }
       }
       if(inspector->horizontalScrollBar()->maximum() || toolArea->horizontalScrollBar()->maximum())
         return false;
     }
-    auto click=[](QSpinBox *field,bool up){
-      QPointF pt(field->width()-13,up?8:field->height()-8);
+    auto click=[&](QSpinBox *field,bool up){
+      QStyleOptionSpinBox opt;
+      opt.initFrom(field);
+      opt.frame=field->hasFrame();
+      opt.buttonSymbols=field->buttonSymbols();
+      opt.subControls=QStyle::SC_All;
+      auto part=up?QStyle::SC_SpinBoxUp:QStyle::SC_SpinBoxDown;
+      auto rect=field->style()->subControlRect(QStyle::CC_SpinBox,&opt,part,field);
+      QPointF pt=rect.center();
+      log<<field->accessibleName()<<" "<<field->width()<<"x"<<field->height()
+         <<" arrow "<<rect.width()<<"x"<<rect.height()<<" at "<<pt.x()<<","<<pt.y()<<Qt::endl;
       QMouseEvent down(QEvent::MouseButtonPress,pt,field->mapToGlobal(pt),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
       QMouseEvent release(QEvent::MouseButtonRelease,pt,field->mapToGlobal(pt),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
       qApp->sendEvent(field,&down);
       qApp->sendEvent(field,&release);
+      log<<"Value "<<field->value()<<Qt::endl;
     };
     click(stroke,true);
     click(opacity,false);

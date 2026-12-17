@@ -20,7 +20,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y cmake g++ pkg-config qt6-multimedia-dev qt6-base-dev qt6-pdf-dev qt6-qpa-plugins libxfixes-dev libx11-dev ninja-build xvfb xauth
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2
-          ctest --test-dir build --output-on-failure
+          ctest --test-dir build --output-on-failure || { cat build/interface-results.txt || true; exit 1; }
           DOCAPTURE_TEST_VIRTUAL_SCREEN=1 xvfb-run -a ./build/check-editor studioScreen
           export XDG_CONFIG_HOME="$(mktemp -d)"
           mkdir -p "$XDG_CONFIG_HOME/DOCA-Capture"
@@ -63,6 +63,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 60
           $testResult = $LASTEXITCODE
           Get-Content build/editor-results.txt
+          if (Test-Path build/interface-results.txt) { Get-Content build/interface-results.txt }
           if ($testResult) { exit 1 }
       - name: Preparar carpeta portable
         run: |
