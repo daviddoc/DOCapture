@@ -1,3 +1,4 @@
+#include "actionbar.h"
 #include "canvas.h"
 #include "capture.h"
 #include "pdfview.h"
@@ -584,15 +585,15 @@ public:
     auto root = new QWidget;
     setCentralWidget(root);
     auto v = new QVBoxLayout(root);
-    auto top = new QHBoxLayout;
+    auto top = new ActionBar;
     v->addLayout(top);
     top->addWidget(new QLabel("<b>DO<font color='#60a5fa'>Capture</font></b>"));
-    top->addStretch();
     button(
         top, "Capturar", [this] { take(region->isChecked()); }, "Ctrl+N")
         ->setObjectName("primary");
     button(top, "PDF", [this] { openPdf(); }, "Ctrl+Shift+O");
     button(top, "Abrir", [this] { open(); }, "Ctrl+O");
+    top->addStretch();
     button(
         top, "Pegar",
         [this] {
@@ -614,7 +615,7 @@ public:
     button(
         top, "Exportar PNG", [this] { save(false); }, "Ctrl+Shift+S")
         ->setObjectName("primary");
-    auto actions = new QHBoxLayout;
+    auto actions = new ActionBar;
     v->addLayout(actions);
     button(actions, "+ Imágenes", [this] { combine(); }, "Ctrl+I");
     button(actions, "Color del fondo", [this] { colorDialog(); });
@@ -843,7 +844,7 @@ public:
     inspector->invalidate();
     panelWidth=qMax(panelWidth,right->minimumSizeHint().width()+10);
     rightScroll->setFixedWidth(panelWidth+this->style()->pixelMetric(QStyle::PM_ScrollBarExtent)+6);
-    auto bottom = new QHBoxLayout;
+    auto bottom = new ActionBar;
     v->addLayout(bottom);
     undoBtn = button(bottom, "Deshacer", [this] { canvas->undo(); }, "Ctrl+Z");
     redoBtn = button(
@@ -993,6 +994,7 @@ public:
          <<inspector->horizontalScrollBar()->maximum()<<" / "<<toolArea->horizontalScrollBar()->maximum()
          <<" panels "<<inspector->width()<<" / "<<toolArea->width()<<Qt::endl;
       for(auto b:findChildren<QPushButton*>()) {
+        if(b->isVisible() && b->parentWidget()==centralWidget() && !centralWidget()->rect().contains(b->geometry())) {log<<"Outside bar "<<b->text()<<Qt::endl;return false;}
         if(b->isVisible() && b->width()<b->sizeHint().width()){
           log<<"Clipped ["<<b->text()<<"] "<<b->width()<<" need "<<b->sizeHint().width()<<Qt::endl;
           return false;
