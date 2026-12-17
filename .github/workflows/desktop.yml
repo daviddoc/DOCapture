@@ -67,7 +67,11 @@ jobs:
           $testResult = $LASTEXITCODE
           Get-Content build/editor-results.txt
           if (Test-Path build/interface-results.txt) { Get-Content build/interface-results.txt }
-          if ($testResult) { exit 1 }
+          if ($testResult) {
+            $probe = Start-Process build\Release\DOCapture.exe -ArgumentList "-platform","offscreen","--check-studio" -PassThru -Wait
+            Write-Host "Studio check exit code $($probe.ExitCode)"
+            exit 1
+          }
       - name: Preparar carpeta portable
         run: |
           New-Item -ItemType Directory portable

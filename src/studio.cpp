@@ -954,6 +954,8 @@ public:
       button->setCheckable(true);
       button->setIconSize({20,20});
       button->setObjectName("source");
+      // Let the window shrink before resizeEvent hides the source names.
+      button->setMinimumWidth(44);
       rail->addWidget(button);
       group->addButton(button,pages->count());
       sources<<button;
@@ -985,7 +987,7 @@ public:
     });
     row->addWidget(&preview,1);
     row->addWidget(pages);
-    pages->setFixedWidth(qMax(270,fontMetrics().horizontalAdvance("Guardar pistas WAV separadas")+74));
+    pages->setFixedWidth(qBound(270,fontMetrics().horizontalAdvance("Guardar pistas WAV separadas")+74,430));
     auto hint=[](QVBoxLayout *col,QString text){
       auto note=new QLabel(text);
       note->setObjectName("hint");
