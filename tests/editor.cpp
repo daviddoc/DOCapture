@@ -22,13 +22,8 @@ private slots:
   void pdfDocument() {
     QTemporaryDir dir;
     QString path = dir.filePath("sesión.pdf");
-    {
-      QPdfWriter file(path);
-      QPainter painter(&file);
-      painter.drawText(100, 300, "DOCapture");
-      QVERIFY(file.newPage());
-      painter.fillRect(0, 0, 200, 200, Qt::red);
-    }
+    // Both platforms must read the same PDF, independent of installed fonts.
+    QVERIFY(QFile::copy(QFINDTESTDATA("pages.pdf"), path));
     QPdfDocument pdf(nullptr);
     QCOMPARE(pdf.load(path), QPdfDocument::Error::None);
     QCOMPARE(pdf.pageCount(), 2);
