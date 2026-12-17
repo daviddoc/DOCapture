@@ -15,6 +15,22 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void regionTextKeys() {
+    QImage image(800, 500, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    Region picker(image);
+    picker.show();
+    QTest::keyClick(&picker, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClick(&picker, Qt::Key_M);
+    QCOMPARE(picker.result(), 0);
+    QTest::keyClick(&picker, Qt::Key_L);
+    QCOMPARE(picker.result(), int(Region::Lens));
+    Region direct(image);
+    direct.show();
+    QTest::keyClick(&direct, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClick(&direct, Qt::Key_T);
+    QCOMPARE(direct.result(), int(Region::QuickText));
+  }
   void projectSuffix() {
     QVERIFY(ProjectPath::accepts("v1.DOCACAP"));
     QVERIFY(ProjectPath::accepts("v2.docap"));
@@ -25,13 +41,14 @@ private slots:
     QVERIFY(ProjectPath::output("").isEmpty());
   }
   void lensSelection() {
-    auto words = OcrLens::parse("5\t1\t1\t1\t1\t1\t1\t1\t20\t12\t94.5\t¡Hola\r\n"
-                             "5\t1\t1\t1\t1\t2\t23\t1\t20\t12\t81\tmundo!\n"
-                             "5\t1\t1\t1\t2\t1\t1\t25\t20\t12\t45\tLínea\n"
-                             "5\t1\t2\t1\t1\t1\t2\t55\t20\t12\t88\tMás\n"
-                             "5\t1\t2\t1\t1\t2\t99\t55\t20\t12\t88\tFuera\n"
-                             "5\t1\t2\t1\t1\t2\tx\t55\t20\t12\t88\tError\n",
-                             {100, 100});
+    auto words =
+        OcrLens::parse("5\t1\t1\t1\t1\t1\t1\t1\t20\t12\t94.5\t¡Hola\r\n"
+                       "5\t1\t1\t1\t1\t2\t23\t1\t20\t12\t81\tmundo!\n"
+                       "5\t1\t1\t1\t2\t1\t1\t25\t20\t12\t45\tLínea\n"
+                       "5\t1\t2\t1\t1\t1\t2\t55\t20\t12\t88\tMás\n"
+                       "5\t1\t2\t1\t1\t2\t99\t55\t20\t12\t88\tFuera\n"
+                       "5\t1\t2\t1\t1\t2\tx\t55\t20\t12\t88\tError\n",
+                       {100, 100});
     QCOMPARE(words.size(), 4);
     QCOMPARE(words.first().rect, QRect(1, 1, 20, 12));
     QCOMPARE(OcrLens::selection(words, 3, 0),

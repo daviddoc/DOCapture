@@ -51,6 +51,13 @@ QImage render(QPdfDocument &pdf, int page, int edge, QRectF region) {
 }
 class Sheet : public QLabel {
   QPointF anchor;
+  void track(QPointF end) {
+    if (textMode)
+      selectText(anchor, end);
+    else
+      region = QRectF(anchor, end).normalized();
+    update();
+  }
   QPointF relative(QPointF p) {
     return {qBound(0., p.x() / width(), 1.), qBound(0., p.y() / height(), 1.)};
   }
@@ -62,20 +69,30 @@ class Sheet : public QLabel {
   }
   void mouseMoveEvent(QMouseEvent *e) override {
     if (e->buttons() & Qt::LeftButton) {
-      region = QRectF(anchor, relative(e->position())).normalized();
+      track(relative(e->position()));
       update();
     }
   }
   void mouseReleaseEvent(QMouseEvent *e) override {
     if (e->button() == Qt::LeftButton) {
-      region = QRectF(anchor, relative(e->position())).normalized();
-      if (region.width() * width() < 4 || region.height() * height() < 4)
+      track(relative(e->position()));
+      if (!textMode &&
+          (region.width() * width() < 4 || region.height() * height() < 4))
         clearRegion();
       update();
     }
   }
   void paintEvent(QPaintEvent *e) override {
     QLabel::paintEvent(e);
+    if (textMode) {
+      QPainter painter(this);
+      painter.setPen(Qt::NoPen);
+      painter.setBrush(QColor(21, 158, 220, 100));
+      painter.scale(width(), height());
+      for (auto &poly : highlights)
+        painter.drawPolygon(poly);
+      return;
+    }
     if (region.isEmpty())
       return;
     QRectF r(region.x() * width(), region.y() * height(),
@@ -90,8 +107,14 @@ class Sheet : public QLabel {
   }
 
 public:
+  bool textMode = false;
+  QList<QPolygonF> highlights;
+  std::function<void(QPointF, QPointF)> selectText;
+  QString selected;
   QRectF region;
   void clearRegion() {
+    selected.clear();
+    highlights.clear();
     region = {};
     update();
   }
@@ -153,6 +176,21 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
   area.setWidget(sheet);
   double zoom = 1;
   auto page = [&] { return number.value() - 1; };
+  sheet->selectText = [&](QPointF a, QPointF b) {
+    auto size = pdf.pagePointSize(page());
+    if (size.isEmpty())
+      return;
+    auto point = [&](QPointF p) {
+      return QPointF(p.x() * size.width(), p.y() * size.height());
+    };
+    auto selection = pdf.getSelection(page(), point(a), point(b));
+    sheet->selected = selection.text();
+    sheet->highlights.clear();
+    auto transform =
+        QTransform::fromScale(1. / size.width(), 1. / size.height());
+    for (const auto &poly : selection.bounds())
+      sheet->highlights << transform.map(poly);
+  };
   auto showPage = [&] {
     auto fit = pdf.pagePointSize(page()).scaled(
         area.viewport()->size() - QSize(12, 12), Qt::KeepAspectRatio);
@@ -203,6 +241,8 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
   row->addLayout(side);
   side->setSpacing(8);
   side->addWidget(new QLabel("<b>Página o selección</b>"));
+  QCheckBox digital("Seleccionar texto digital");
+  side->addWidget(&digital);
   QImage result;
   auto current = [&] {
     auto img = render(pdf, page(), 3000, sheet->region);
@@ -210,21 +250,59 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
       QMessageBox::warning(&d, "PDF", "No se pudo procesar la página.");
     return img;
   };
-  button(side, "Enviar al editor", [&] {
+  auto editImage = button(side, "Enviar al editor", [&] {
     result = current();
     if (!result.isNull())
       d.accept();
-  })->setObjectName("primary");
-  button(side, "Copiar imagen", [&] {
+  });
+  editImage->setObjectName("primary");
+  auto copyImage = button(side, "Copiar imagen", [&] {
     auto img = current();
     if (!img.isNull())
       qApp->clipboard()->setImage(img);
   });
-  button(side, "Reconocer zona o página", [&] {
+  auto recognize = button(side, "Reconocer zona o página", [&] {
     auto img = current();
     if (!img.isNull())
       TextTools::recognize(&d, cfg, img);
   });
+  auto digitalText = [&] {
+    QString value = sheet->selected;
+    if (value.trimmed().isEmpty())
+      QMessageBox::information(
+          &d, "Texto digital",
+          "Arrastra sobre las palabras de principio a fin. Si la página es una "
+          "imagen, desactiva la selección de texto y usa OCR.");
+    return value;
+  };
+  auto copyText = button(side, "Copiar texto · Ctrl+C", [&] {
+    auto t = digitalText();
+    if (!t.trimmed().isEmpty())
+      qApp->clipboard()->setText(t);
+  });
+  auto reviewText = button(side, "Revisar selección", [&] {
+    auto t = digitalText();
+    if (!t.trimmed().isEmpty())
+      TextTools::review(&d, t, "Texto PDF");
+  });
+  auto switchMode = [&](bool on) {
+    sheet->clearRegion();
+    sheet->textMode = on;
+    sheet->setCursor(on ? Qt::IBeamCursor : Qt::CrossCursor);
+    for (auto button : {editImage, copyImage, recognize})
+      button->setVisible(!on);
+    copyText->setVisible(on);
+    reviewText->setVisible(on);
+  };
+  QObject::connect(&digital, &QCheckBox::toggled, &d, switchMode);
+  switchMode(false);
+  QObject::connect(new QShortcut(QKeySequence::Copy, &d), &QShortcut::activated,
+                   &d, [&] {
+                     if (sheet->textMode)
+                       copyText->click();
+                     else
+                       copyImage->click();
+                   });
   button(side, "Quitar selección", [&] { sheet->clearRegion(); });
   side->addSpacing(14);
   side->addWidget(new QLabel("<b>Páginas completas</b>"));
@@ -362,6 +440,19 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
                         QFileInfo(path).fileName() + " · " + range.text());
   };
   button(side, "Extraer y revisar texto", [&] { process(0); });
+  button(side, "Guardar PDF buscable", [&] {
+    auto ids = interval();
+    if (ids.isEmpty())
+      return;
+    if (QMessageBox::question(
+            &d, "Copia con OCR",
+            "Se convertirán las páginas elegidas en imágenes y se reconocerá "
+            "de nuevo el texto. La copia no conservará enlaces, formularios ni "
+            "firmas. ¿Continuar?") != QMessageBox::Yes)
+      return;
+    TextTools::searchable(&d, cfg, path, ids.size(),
+                          [&](int i) { return render(pdf, ids[i], 3000); });
+  });
   button(side, "Exportar páginas PNG", [&] { process(1); });
   button(side, "Extraer imágenes internas", [&] { process(2); });
   side->addStretch();

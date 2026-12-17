@@ -3,8 +3,8 @@
 
 class Region : public QDialog {
 public:
-  enum Action { Edit = 20, Copy, Save, Pin, Ocr, Lens };
-  explicit Region(QImage image, QRect last = {});
+  enum Action { Edit = 20, Copy, Save, Pin, Ocr, Lens, QuickText };
+  explicit Region(QImage image, QRect last = {}, bool quick = false);
   QRect selection() const { return area; }
   QImage resultImage() const {
     return area.isEmpty() ? QImage() : source.copy(area);

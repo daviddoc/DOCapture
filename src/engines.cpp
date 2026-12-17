@@ -1,5 +1,7 @@
 #include "lens.h"
 #include "texttools.h"
+#include <QPdfDocument>
+#include <QPdfSelection>
 namespace TextTools {
 static QString executable(QSettings &cfg, QString name) {
   QString custom = cfg.value("text/" + name).toString();
@@ -56,7 +58,8 @@ void engines(QWidget *owner, QSettings &cfg) {
       cfg.setValue("text/" + it.key(), it.value()->text().trimmed());
 }
 bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
-         const QByteArray &input, QByteArray &output, QString label) {
+         const QByteArray &input, QByteArray &output, QString label,
+         QString directory) {
   auto path = executable(cfg, name);
   if (path.isEmpty()) {
     QMessageBox::information(
@@ -70,6 +73,8 @@ bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
   progress.setMinimumDuration(0);
   progress.setAutoClose(false);
   QProcess process;
+  if (!directory.isEmpty())
+    process.setWorkingDirectory(directory);
   QEventLoop loop;
   QTimer timer;
   timer.setSingleShot(true);
@@ -105,7 +110,7 @@ bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
       process.write(input);
     process.closeWriteChannel();
   });
-  timer.start(180000);
+  timer.start(directory.isEmpty() ? 180000 : 1800000);
   process.start(path, args);
   if (process.state() != QProcess::NotRunning)
     loop.exec();
@@ -118,7 +123,7 @@ bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
     auto err =
         QString::fromUtf8(process.readAllStandardError()).trimmed().left(650);
     QMessageBox::warning(parent, name,
-                         timeout ? "Se alcanzó el límite de tres minutos."
+                         timeout ? "Se agotó el tiempo de procesamiento."
                          : err.isEmpty() ? process.errorString()
                                          : err);
     return false;
@@ -126,6 +131,170 @@ bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
   output = process.readAllStandardOutput();
   return true;
 }
+static QString languageFor(QWidget *owner, QSettings &cfg, bool prompt) {
+  QByteArray result;
+  if (!run(owner, cfg, "tesseract", {"--list-langs"}, {}, result,
+           "Comprobando idiomas…"))
+    return {};
+  auto langs = languages(QString::fromUtf8(result));
+  if (langs.isEmpty()) {
+    QMessageBox::warning(owner, "OCR",
+                         "No hay idiomas disponibles. Revisa Texto → Motores.");
+    return {};
+  }
+  auto current = cfg.value("text/lang", "spa").toString();
+  if (!prompt && langs.contains(current))
+    return current;
+  auto chosen =
+      QInputDialog::getItem(owner, "OCR local", "Idioma del texto", langs,
+                            qMax(0, int(langs.indexOf(current))), false);
+  if (!chosen.isEmpty())
+    cfg.setValue("text/lang", chosen);
+  return chosen;
+}
+bool quickCopy(QWidget *owner, QSettings &cfg, QImage image) {
+  if (image.isNull()) {
+    QMessageBox::information(owner, "OCR",
+                             "Abre una imagen o captura una región.");
+    return false;
+  }
+  auto lang = languageFor(owner, cfg, false);
+  if (lang.isEmpty())
+    return false;
+  image.setDevicePixelRatio(1);
+  auto prepared =
+      prepare(image, qBound(0, cfg.value("text/filter", 0).toInt(), 3), 0,
+              cfg.value("text/large", false).toBool());
+  QByteArray png, output;
+  QBuffer buffer(&png);
+  buffer.open(QIODevice::WriteOnly);
+  if (!prepared.save(&buffer, "PNG")) {
+    QMessageBox::warning(owner, "OCR", "Error al preparar la imagen.");
+    return false;
+  }
+  const int psm[] = {3, 6, 7, 11};
+  int mode = qBound(0, cfg.value("text/mode", 0).toInt(), 3);
+  if (!run(owner, cfg, "tesseract",
+           {"stdin", "stdout", "-l", lang, "--psm", QString::number(psm[mode])},
+           png, output, "Reconociendo texto…"))
+    return false;
+  auto text = QString::fromUtf8(output).trimmed();
+  if (text.isEmpty()) {
+    QMessageBox::information(
+        owner, "OCR", "No se detectó texto. El portapapeles no ha cambiado.");
+    return false;
+  }
+  qApp->clipboard()->setText(text);
+  return true;
+}
+void searchable(QWidget *owner, QSettings &cfg, QString source, int count,
+                std::function<QImage(int)> render) {
+  if (count < 1)
+    return;
+  auto lang = languageFor(owner, cfg, true);
+  if (lang.isEmpty())
+    return;
+  QString name =
+      source.isEmpty() ? "Captura" : QFileInfo(source).completeBaseName();
+  auto path = QFileDialog::getSaveFileName(
+      owner, "PDF buscable · Copia de imágenes con OCR", name + "-OCR.pdf",
+      "PDF (*.pdf)", nullptr, QFileDialog::DontConfirmOverwrite);
+  if (path.isEmpty())
+    return;
+  if (!path.endsWith(".pdf", Qt::CaseInsensitive))
+    path += ".pdf";
+  if (!source.isEmpty() && QFileInfo(source) == QFileInfo(path)) {
+    QMessageBox::warning(owner, "PDF",
+                         "Elige otro archivo para conservar el original.");
+    return;
+  }
+  if (QFile::exists(path) &&
+      QMessageBox::question(owner, "PDF", "¿Reemplazar " + path + "?",
+                            QMessageBox::Yes | QMessageBox::No,
+                            QMessageBox::No) != QMessageBox::Yes)
+    return;
+  QTemporaryDir temp;
+  auto error = [&] {
+    QMessageBox::warning(
+        owner, "PDF buscable",
+        "No se pudo completar el PDF. Comprueba el espacio disponible, los "
+        "idiomas y el archivo pdf.ttf de Tesseract.");
+  };
+  if (!temp.isValid())
+    return error();
+  QFile list(temp.filePath("pages.txt"));
+  if (!list.open(QIODevice::WriteOnly))
+    return error();
+  QProgressDialog task("Preparando imágenes…", "Cancelar", 0, count, owner);
+  task.setWindowModality(Qt::WindowModal);
+  task.setMinimumDuration(0);
+  for (int i = 0; i < count; ++i) {
+    task.setValue(i);
+    qApp->processEvents();
+    if (task.wasCanceled())
+      return;
+    auto img = render(i);
+    if (img.isNull()) {
+      task.hide();
+      return error();
+    }
+    auto page = QString("p%1.png").arg(i);
+    auto line = page.toUtf8() + "\n";
+    if (!prepare(img, 0, 0, false).save(temp.filePath(page), "PNG") ||
+        list.write(line) != line.size()) {
+      task.hide();
+      return error();
+    }
+  }
+  task.hide();
+  if (!list.flush())
+    return error();
+  list.close();
+  QByteArray output;
+  if (!run(owner, cfg, "tesseract",
+           {"pages.txt", "document", "-l", lang, "--dpi", "250", "-c",
+            "tessedit_create_pdf=1"},
+           {}, output, "Creando PDF buscable…", temp.path()))
+    return;
+  auto generated = temp.filePath("document.pdf");
+  QPdfDocument check(nullptr);
+  if (check.load(generated) != QPdfDocument::Error::None ||
+      check.pageCount() != count)
+    return error();
+  int searchablePages = 0;
+  for (int i = 0; i < count; i++)
+    if (!check.getAllText(i).text().trimmed().isEmpty())
+      ++searchablePages;
+  check.close();
+  if (!searchablePages) {
+    QMessageBox::warning(
+        owner, "PDF",
+        "No se reconoció texto. El archivo de destino no ha cambiado.");
+    return;
+  }
+  if (searchablePages < count &&
+      QMessageBox::question(owner, "PDF",
+                            QString("Solo %1 de %2 páginas tienen texto "
+                                    "reconocido. ¿Guardar la copia completa?")
+                                .arg(searchablePages)
+                                .arg(count)) != QMessageBox::Yes)
+    return;
+  QFile input(generated);
+  QSaveFile file(path);
+  if (!input.open(QIODevice::ReadOnly) || !file.open(QIODevice::WriteOnly))
+    return error();
+  while (!input.atEnd()) {
+    auto chunk = input.read(1024 * 1024);
+    if (chunk.isEmpty() || file.write(chunk) != chunk.size())
+      return error();
+  }
+  if (!file.commit())
+    return error();
+  QMessageBox::information(
+      owner, "PDF buscable",
+      QString("Se ha guardado la copia con OCR en %1").arg(path));
+}
+
 void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   if (input.isNull()) {
     QMessageBox::information(

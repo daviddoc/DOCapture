@@ -403,7 +403,7 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.5.1");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.5.2");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -635,6 +635,22 @@ public:
         "Ctrl+Shift+T");
     button(txt, "OCR",
            [this] { TextTools::recognize(this, cfg, canvas->renderImage()); });
+    auto shortcuts = new QHBoxLayout;
+    box->addLayout(shortcuts);
+    button(
+        shortcuts, "Copiar texto",
+        [this] {
+          if (TextTools::quickCopy(this, cfg, canvas->renderImage()))
+            info("Texto copiado");
+        },
+        "Ctrl+Shift+Y");
+    button(shortcuts, "PDF buscable", [this] {
+      auto image = canvas->renderImage();
+      if (!image.isNull())
+        TextTools::searchable(this, cfg, {}, 1, [&](int) { return image; });
+      else
+        info("Abre una imagen para exportarla");
+    });
     button(txt, "Texto PDF", [this] { TextTools::pdf(this, cfg); });
     auto moreText = new QHBoxLayout;
     box->addLayout(moreText);
@@ -692,13 +708,16 @@ public:
         deliver(Region::Edit, img, msg);
         return;
       }
-      Region picker(img, img.size() == lastSize ? lastRect : QRect());
+      Region picker(img, img.size() == lastSize ? lastRect : QRect(),
+                    quickRegion);
       if (target) {
         picker.setScreen(target);
         picker.move(target->geometry().topLeft());
       }
       picker.setWindowState(Qt::WindowFullScreen);
       int action = picker.exec();
+      if (quickRegion && action == Region::Edit)
+        action = Region::QuickText;
       if (action == QDialog::Rejected) {
         busy = false;
         reveal();
@@ -737,6 +756,8 @@ public:
     if (QSystemTrayIcon::isSystemTrayAvailable()) {
       tray = new QSystemTrayIcon(windowIcon(), this);
       auto menu = new QMenu(this);
+      menu->addAction("Copiar texto de una región", this,
+                      [this] { take(true, true); });
       menu->addAction("Capturar región", this, [this] { take(true); });
       menu->addAction("Mostrar editor", this, [this] { reveal(); });
       menu->addAction("Salir", this, [this] { close(); });
@@ -765,6 +786,11 @@ public:
     }
     if (action == Region::Pin) {
       (new PinWindow(img))->show();
+      return;
+    }
+    if (action == Region::QuickText) {
+      if (TextTools::quickCopy(this, cfg, img))
+        info("Texto reconocido y copiado al portapapeles");
       return;
     }
     if (action == Region::Ocr || action == Region::Lens) {
@@ -798,7 +824,7 @@ public:
         info(msg);
     }
   }
-  bool afterCrop = false;
+  bool afterCrop = false, quickRegion = false;
   void reveal() {
     if (busy)
       return;
@@ -809,12 +835,13 @@ public:
     raise();
     activateWindow();
   }
-  void take(bool crop) {
+  void take(bool crop, bool quick = false) {
     if (busy || QApplication::activeModalWidget())
       return;
 
     busy = true;
     afterCrop = crop;
+    quickRegion = quick;
     hide();
     QTimer::singleShot(300 + 1000 * delay->value(), this, [this] {
       int i = screens->currentIndex() - 1;
@@ -876,7 +903,8 @@ int main(int argc, char **argv) {
                                                    QCryptographicHash::Sha256)
                               .toHex()
                               .left(16));
-  QByteArray cmd = args.contains("--region")    ? "region"
+  QByteArray cmd = args.contains("--ocr")       ? "ocr"
+                   : args.contains("--region")  ? "region"
                    : args.contains("--capture") ? "capture"
                                                 : "show";
   QLocalServer server;
@@ -900,6 +928,8 @@ int main(int argc, char **argv) {
   auto invoke = [&](QByteArray c) {
     if (c == "show")
       editor.reveal();
+    else if (c == "ocr")
+      editor.take(true, true);
     else if (c == "capture" || c == "region")
       editor.take(c == "region");
   };

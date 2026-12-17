@@ -9,7 +9,7 @@ QRect bounded(QRect r, QSize s) {
   return r;
 }
 } // namespace
-Region::Region(QImage img, QRect last)
+Region::Region(QImage img, QRect last, bool quick)
     : QDialog(nullptr, Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint),
       source(std::move(img)), previous(last) {
   source.setDevicePixelRatio(1);
@@ -31,8 +31,13 @@ Region::Region(QImage img, QRect last)
        {qMakePair("Editar", int(Edit)), qMakePair("Copiar", int(Copy)),
         qMakePair("Guardar", int(Save)), qMakePair("Fijar", int(Pin)),
         qMakePair("OCR", int(Ocr)), qMakePair("Lens", int(Lens)),
-        qMakePair("Cancelar", 0)}) {
-    auto b = new QPushButton(pair.first);
+        qMakePair("Copiar texto", int(QuickText)), qMakePair("Cancelar", 0)}) {
+    auto b = new QPushButton(quick && pair.second == Edit ? "Copiar texto ↵"
+                                                          : pair.first);
+    if (quick && pair.second == QuickText) {
+      delete b;
+      continue;
+    }
     b->setFocusPolicy(Qt::NoFocus);
     b->setAutoDefault(false);
     if (pair.second == Edit)
@@ -117,7 +122,7 @@ void Region::paintEvent(QPaintEvent *) {
   };
   if (area.isEmpty())
     badge(QRect(width() / 2 - 280, 18, 560, 38),
-          "Arrastra para seleccionar   ·   L  Lupa   ·   Ctrl+A  Todo   ·   "
+          "Arrastra para seleccionar   ·   M  Lupa   ·   Ctrl+A  Todo   ·   "
           "Esc  Salir" +
               QString(previous.isEmpty() ? "" : "   ·   R  Repetir"));
   else
@@ -209,7 +214,7 @@ void Region::keyPressEvent(QKeyEvent *e) {
     reject();
     return;
   }
-  if (e->key() == Qt::Key_L) {
+  if (e->key() == Qt::Key_M) {
     loupe = !loupe;
     update();
     return;
@@ -232,6 +237,8 @@ void Region::keyPressEvent(QKeyEvent *e) {
     finish(Ocr);
   else if (e->key() == Qt::Key_L)
     finish(Lens);
+  else if (e->key() == Qt::Key_T)
+    finish(QuickText);
   else if (!area.isEmpty()) {
     int k = e->key(), step = (e->modifiers() & Qt::ShiftModifier) ? 10 : 1;
     QPoint d = QPoint((k == Qt::Key_Right) - (k == Qt::Key_Left),

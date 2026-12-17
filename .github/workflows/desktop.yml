@@ -63,7 +63,7 @@ jobs:
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           $check = Start-Process portable\DOCapture.exe -ArgumentList '--self-test' -Wait -PassThru
           if ($check.ExitCode) { throw 'Fallo en el arranque portable' }
-          Compress-Archive portable\* DOCapture-0.5.1-Windows-Portable-x64.zip
+          Compress-Archive portable\* DOCapture-0.5.2-Windows-Portable-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: DOCapture-Windows-portable

@@ -17,7 +17,10 @@ QStringList languages(const QString &output);
 QString format(QString text, bool markdown);
 void review(QWidget *owner, QString raw, QString title);
 bool run(QWidget *, QSettings &, const QString &, QStringList,
-         const QByteArray &, QByteArray &, QString);
+         const QByteArray &, QByteArray &, QString, QString directory = {});
+bool quickCopy(QWidget *, QSettings &, QImage);
+void searchable(QWidget *, QSettings &, QString source, int count,
+                std::function<QImage(int)> render);
 void engines(QWidget *owner, QSettings &cfg);
 void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens = false);
 void pdf(QWidget *owner, QSettings &cfg);
