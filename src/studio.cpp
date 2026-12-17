@@ -1,0 +1,631 @@
+#include "studio.h"
+#include <QtMultimedia>
+namespace Studio {
+QRect cropRect(QSize size, QRectF region) {
+  if (size.isEmpty())
+    return {};
+  QRect page(QPoint(), size);
+  if (region.isNull())
+    return page;
+  return QRectF(region.x() * size.width(), region.y() * size.height(),
+                region.width() * size.width(), region.height() * size.height())
+      .normalized()
+      .toAlignedRect()
+      .intersected(page);
+}
+QImage compose(const QImage &screen, const QImage &camera, QRectF region,
+               QSize output, int shape, int corner, int percent, bool mirror) {
+  auto source = cropRect(screen.size(), region);
+  if (source.isEmpty() || output.isEmpty())
+    return {};
+  QImage result(output, QImage::Format_RGB32);
+  result.fill(Qt::black);
+  QPainter p(&result);
+  p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+  auto target = source.size().scaled(output, Qt::KeepAspectRatio);
+  QPoint offset((output.width() - target.width()) / 2,
+                (output.height() - target.height()) / 2);
+  p.drawImage(QRect(offset, target), screen, source);
+  if (!camera.isNull()) {
+    double unit = qMin(target.width(), target.height()), margin = unit * .035,
+           h = unit * percent / 100., w = h * (shape == 2 ? 16. / 9 : 1);
+    QRectF box(
+        offset.x() + ((corner % 2) ? target.width() - margin - w : margin),
+        offset.y() + ((corner < 2) ? target.height() - margin - h : margin), w,
+        h);
+    QPainterPath clip;
+    if (!shape)
+      clip.addEllipse(box);
+    else
+      clip.addRect(box);
+    auto scaled = QSizeF(camera.size())
+                      .scaled(box.size(), Qt::KeepAspectRatioByExpanding);
+    QRectF frame(QPointF(), scaled);
+    frame.moveCenter(box.center());
+    p.save();
+    p.setClipPath(clip);
+    if (mirror) {
+      p.translate(2 * box.center().x(), 0);
+      p.scale(-1, 1);
+    }
+    p.drawImage(frame, camera);
+    p.restore();
+    p.setPen(QPen(Qt::white, qMax(1., unit * .004)));
+    p.drawPath(clip);
+  }
+  return result;
+}
+class Preview : public QLabel {
+  QPointF anchor;
+  bool drawing = false;
+  QPointF rel(QPointF p) {
+    auto s = pixmap().size();
+    return {qBound(0., (p.x() - (width() - s.width()) / 2) / qMax(1, s.width()),
+                   1.),
+            qBound(0.,
+                   (p.y() - (height() - s.height()) / 2) / qMax(1, s.height()),
+                   1.)};
+  }
+  void mousePressEvent(QMouseEvent *e) override {
+    if (!selectable || pixmap().isNull() || e->button() != Qt::LeftButton)
+      return;
+    drawing = true;
+    anchor = rel(e->position());
+    region = {};
+    update();
+  }
+  void mouseMoveEvent(QMouseEvent *e) override {
+    if (drawing) {
+      region = QRectF(anchor, rel(e->position())).normalized();
+      update();
+    }
+  }
+  void mouseReleaseEvent(QMouseEvent *e) override {
+    if (!drawing)
+      return;
+    mouseMoveEvent(e);
+    drawing = false;
+    if (region.width() < .03 || region.height() < .03)
+      region = {};
+    update();
+  }
+  void paintEvent(QPaintEvent *e) override {
+    QLabel::paintEvent(e);
+    if (region.isEmpty() || !selectable)
+      return;
+    auto s = pixmap().size();
+    QPainter p(this);
+    p.translate((width() - s.width()) / 2, (height() - s.height()) / 2);
+    QRectF r(region.x() * s.width(), region.y() * s.height(),
+             region.width() * s.width(), region.height() * s.height());
+    QPainterPath mask;
+    mask.addRect(QRectF(QPointF(), s));
+    mask.addRect(r);
+    p.fillPath(mask, QColor(0, 0, 0, 140));
+    p.setPen(QPen(QColor("#71e4cf"), 2));
+    p.drawRect(r);
+  }
+
+public:
+  bool selectable = false;
+  QRectF region;
+  Preview() {
+    setAlignment(Qt::AlignCenter);
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    setMinimumSize(320, 180);
+    setStyleSheet("background:#10151d;border:0");
+  }
+};
+class Encoder {
+public:
+  QMediaCaptureSession session;
+  QMediaRecorder recorder;
+  QVideoFrameInput input;
+  QAudioInput *audio = nullptr;
+  int fps = 0, frames = 0;
+  Encoder() {
+    session.setVideoFrameInput(&input);
+    session.setRecorder(&recorder);
+  }
+  void start(QString path, QSize size, int rate, QAudioDevice device = {}) {
+    fps = rate;
+    frames = 0;
+    if (audio) {
+      session.setAudioInput(nullptr);
+      delete audio;
+      audio = nullptr;
+    }
+    if (!device.isNull()) {
+      audio = new QAudioInput(device, &session);
+      session.setAudioInput(audio);
+    }
+    QMediaFormat format(path.endsWith(".webm", Qt::CaseInsensitive)
+                            ? QMediaFormat::WebM
+                            : QMediaFormat::MPEG4);
+    if (path.endsWith(".webm", Qt::CaseInsensitive))
+      format.setVideoCodec(QMediaFormat::VideoCodec::VP8);
+    else if (format.supportedVideoCodecs(QMediaFormat::Encode)
+                 .contains(QMediaFormat::VideoCodec::H264))
+      format.setVideoCodec(QMediaFormat::VideoCodec::H264);
+    recorder.setMediaFormat(format);
+    recorder.setVideoResolution(size);
+    recorder.setVideoFrameRate(fps);
+    recorder.setQuality(QMediaRecorder::HighQuality);
+    recorder.setOutputLocation(QUrl::fromLocalFile(path));
+    recorder.record();
+  }
+  void push(const QImage &image, qint64 us) {
+    QVideoFrame frame(image);
+    frame.setStartTime(us);
+    frame.setEndTime(us + 1000000 / fps);
+    if (input.sendVideoFrame(frame))
+      ++frames;
+  }
+  void release() {
+    session.setAudioInput(nullptr);
+    delete audio;
+    audio = nullptr;
+  }
+};
+int check(QString path) {
+  if (path.isEmpty() || QFile::exists(path))
+    return 1;
+  Encoder encoder;
+  QTimer timer;
+  QEventLoop loop;
+  QElapsedTimer clock;
+  QObject::connect(&encoder.recorder, &QMediaRecorder::errorOccurred, &loop,
+                   [&](auto, QString s) {
+                     qWarning() << s;
+                     loop.exit(2);
+                   });
+  QObject::connect(&encoder.recorder, &QMediaRecorder::recorderStateChanged,
+                   &loop, [&](auto state) {
+                     if (state == QMediaRecorder::StoppedState)
+                       loop.exit(encoder.frames >= 8 ? 0 : 3);
+                   });
+  QObject::connect(&timer, &QTimer::timeout, &loop, [&] {
+    auto ms = clock.elapsed();
+    if (ms >= 1800) {
+      timer.stop();
+      encoder.recorder.stop();
+      return;
+    }
+    QImage page(640, 360, QImage::Format_RGB32);
+    page.fill(QColor("#19334a"));
+    QPainter p(&page);
+    p.setPen(Qt::white);
+    p.setFont(QFont("Sans Serif", 22));
+    p.drawText(38, 95, "DOCapture Studio");
+    p.fillRect(38, 150, ms / 4, 14, QColor("#71e4cf"));
+    p.end();
+    QImage cam(180, 120, QImage::Format_RGB32);
+    cam.fill(QColor("#179c8d"));
+    encoder.push(compose(page, cam, {}, page.size(), 0, 1, 25, false),
+                 ms * 1000);
+  });
+  QTimer::singleShot(15000, &loop, [&] { loop.exit(4); });
+  QTimer::singleShot(0, &loop, [&] {
+    clock.start();
+    timer.start(66);
+    encoder.start(path, {640, 360}, 15);
+  });
+  int rc = loop.exec();
+  qInfo() << "Studio" << encoder.frames << "frames" << rc;
+  return rc ? rc : (QFileInfo(path).size() > 500 ? 0 : 5);
+}
+class Panel : public QDialog {
+  enum Stage { Idle, Previewing, Countdown, Recording, Paused, Finishing };
+  Stage stage = Idle;
+  QMediaCaptureSession grab, web;
+  QScreenCapture screen;
+  QWindowCapture window;
+  QCamera camera;
+  QVideoSink display, face;
+  QVideoFrame latest, webFrame;
+  Encoder encoder;
+  QTimer timer;
+  QElapsedTimer clock;
+  qint64 elapsed = 0, previous = -1;
+  int delay = 0, rate = 0;
+  bool failed = false;
+  QSize sizeOut, before;
+  QString output, error;
+  QWidget body, settings;
+  Preview preview;
+  QLabel status{"Configura las fuentes y pulsa Vista previa."};
+
+  QComboBox source, audio, cam, shape, corner, scale, fps, format;
+  QSpinBox countdown, percent;
+  QCheckBox mirror{"Espejo"}, crop{"Recortar · arrastra en la vista previa"};
+  QPushButton start{"Vista previa"}, record{"Grabar"}, pause{"Pausar"},
+      stop{"Detener"}, mute{"Silenciar"}, play{"Abrir vídeo"};
+  QList<QPointer<QScreen>> screens;
+  QList<QCapturableWindow> windows;
+  QList<QCameraDevice> cameras;
+  QList<QAudioDevice> devices;
+  bool portal = QGuiApplication::platformName().startsWith("wayland");
+  bool usingWindow = false;
+  void refresh() {
+    bool idle = stage == Idle, checking = stage == Previewing,
+         running = stage == Recording || stage == Paused;
+    settings.setEnabled(idle);
+    start.setEnabled(idle);
+    record.setEnabled(checking && latest.isValid() &&
+                      (!cam.currentIndex() || webFrame.isValid()));
+    stop.setEnabled(!idle && stage != Finishing);
+    pause.setEnabled(running);
+    pause.setText(stage == Paused ? "Reanudar" : "Pausar");
+    mute.setEnabled(running && encoder.audio);
+    play.setEnabled(idle && !failed && encoder.frames > 0 &&
+                    QFileInfo(output).size() > 0);
+    crop.setEnabled(checking);
+    preview.selectable = checking && crop.isChecked();
+    preview.setCursor(preview.selectable ? Qt::CrossCursor : Qt::ArrowCursor);
+  }
+  void reject() override {
+    if (stage != Idle) {
+      finish();
+      return;
+    }
+    QDialog::reject();
+  }
+  void reset() {
+    stage = Idle;
+    timer.stop();
+    screen.stop();
+    window.stop();
+    camera.stop();
+    encoder.release();
+    latest = {};
+    webFrame = {};
+    preview.clear();
+    preview.region = {};
+    crop.setChecked(false);
+    mute.setChecked(false);
+    mute.setText("Silenciar");
+    if (body.isHidden()) {
+      body.show();
+      resize(before);
+    }
+    if (failed)
+      status.setText("Error · " + error);
+    else if (encoder.frames && QFileInfo(output).size() > 0)
+      status.setText("Guardado en " + output);
+    else
+      status.setText("Sesión finalizada sin vídeo.");
+    refresh();
+  }
+  void finish() {
+    if (stage == Finishing || stage == Idle)
+      return;
+    stage = Finishing;
+    timer.stop();
+    refresh();
+    status.setText("Finalizando el archivo…");
+    if (encoder.recorder.recorderState() == QMediaRecorder::StoppedState)
+      reset();
+    else
+      encoder.recorder.stop();
+  }
+  void fail(QString reason) {
+    if (stage == Idle)
+      return;
+    failed = true;
+    error = reason;
+    if (stage != Finishing)
+      finish();
+  }
+  void beginPreview() {
+    failed = false;
+    output.clear();
+    encoder.frames = 0;
+    stage = Previewing;
+    status.setText("Esperando permiso y fotogramas…");
+    refresh();
+    int idx = source.currentIndex();
+    usingWindow = idx >= screens.size();
+    if (portal)
+      usingWindow = false;
+    if (cam.currentIndex()) {
+      camera.setCameraDevice(cameras.at(cam.currentIndex() - 1));
+      camera.start();
+      if (stage != Previewing)
+        return;
+    }
+    if (usingWindow) {
+      auto item = windows.at(idx - screens.size());
+      if (!item.isValid())
+        return fail("La ventana ya no está disponible.");
+      grab.setScreenCapture(nullptr);
+      grab.setWindowCapture(&window);
+      window.setWindow(item);
+      window.start();
+    } else {
+      if (!portal && (idx < 0 || !screens.at(idx)))
+        return fail("La pantalla ya no está disponible.");
+      grab.setWindowCapture(nullptr);
+      grab.setScreenCapture(&screen);
+      if (!portal)
+        screen.setScreen(screens.at(idx));
+      screen.start();
+    }
+    if (stage == Previewing)
+      timer.start(100);
+  }
+  QImage render(QSize size, bool selecting) {
+    auto image = latest.toImage();
+    if (image.isNull())
+      return {};
+    if (selecting)
+      return image.scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    return compose(image, webFrame.toImage(), preview.region, size,
+                   shape.currentIndex(), corner.currentIndex(), percent.value(),
+                   mirror.isChecked());
+  }
+  void prepare() {
+    if (stage != Previewing || !latest.isValid())
+      return;
+    if (crop.isChecked() && preview.region.isEmpty()) {
+      status.setText("Arrastra un rectángulo o desactiva el recorte.");
+      return;
+    }
+    QString ext = format.currentText().toLower();
+    auto folder =
+        QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
+    if (!QDir(folder).exists())
+      folder = QDir::homePath();
+    auto path = QFileDialog::getSaveFileName(
+        this, "Grabar en un archivo nuevo",
+        QDir(folder).filePath(
+            "Tutorial-" +
+            QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss") + "." +
+            ext),
+        "Vídeo (*." + ext + ")", nullptr, QFileDialog::DontConfirmOverwrite);
+    if (path.isEmpty() || stage != Previewing)
+      return;
+    if (!path.endsWith("." + ext, Qt::CaseInsensitive))
+      path += "." + ext;
+    if (QFileInfo::exists(path)) {
+      QMessageBox::information(
+          this, "Studio",
+          "Elige un nombre nuevo para conservar el vídeo existente.");
+      return;
+    }
+    output = path;
+    rate = fps.currentText().toInt();
+    delay = countdown.value();
+    auto src = cropRect(latest.size(), preview.region).size();
+    if (src.width() < 16 || src.height() < 16)
+      return fail("Selecciona una región más grande.");
+    int maxEdge = scale.currentData().toInt();
+    if (qMax(src.width(), src.height()) > maxEdge)
+      src.scale(maxEdge, maxEdge, Qt::KeepAspectRatio);
+    sizeOut = QSize(src.width() & ~1, src.height() & ~1);
+    if (qMin(sizeOut.width(), sizeOut.height()) < 16)
+      return fail("La región es demasiado estrecha.");
+    stage = Countdown;
+    refresh();
+    clock.start();
+    before = size();
+    body.hide();
+    resize(630, 118);
+    timer.start(50);
+  }
+  void tick() {
+    if (stage == Previewing) {
+      if (!latest.isValid())
+        return;
+      auto img = render(preview.size(), crop.isChecked());
+      if (img.isNull())
+        return;
+      preview.setPixmap(QPixmap::fromImage(img));
+      status.setText(
+          cam.currentIndex() && !webFrame.isValid() ? "Esperando cámara…"
+          : crop.isChecked()
+              ? "Marca la región. La cámara se añade al recorte al grabar."
+              : "Vista previa · La cámara quedará integrada en el vídeo si "
+                "está activa.");
+      refresh();
+      return;
+    }
+    if (stage == Countdown) {
+      auto left = delay - clock.elapsed() / 1000;
+      if (left > 0) {
+        status.setText(
+            QString("Grabación en %1 s · Puedes minimizar esta ventana.")
+                .arg(left));
+        return;
+      }
+      if (QFileInfo::exists(output))
+        return fail("Ya existe el archivo de destino.");
+      QAudioDevice device;
+      if (audio.currentIndex()) {
+        device = devices.at(audio.currentIndex() - 1);
+        if (!QMediaDevices::audioInputs().contains(device))
+          return fail("La entrada de audio ya no está disponible.");
+      }
+      stage = Recording;
+      elapsed = 0;
+      previous = -1;
+      clock.restart();
+      timer.start(qMax(1, 1000 / rate));
+      encoder.start(output, sizeOut, rate, device);
+      if (stage != Recording)
+        return;
+      refresh();
+    }
+    if (stage != Recording)
+      return;
+    auto ms = elapsed + clock.elapsed();
+    if (ms / 1000 != previous) {
+      previous = ms / 1000;
+      status.setText(QString("● GRABANDO   %1:%2   ·   %3 × %4")
+                         .arg(previous / 60, 2, 10, QChar('0'))
+                         .arg(previous % 60, 2, 10, QChar('0'))
+                         .arg(sizeOut.width())
+                         .arg(sizeOut.height()));
+    }
+    auto img = render(sizeOut, false);
+    if (img.isNull())
+      return fail("Se perdió la imagen.");
+    encoder.push(img, ms * 1000);
+    if (!encoder.frames && ms > 5000)
+      fail("El codificador no acepta fotogramas. Prueba otro formato.");
+  }
+
+public:
+  Panel(QWidget *parent) : QDialog(parent) {
+    setWindowTitle("DOCapture Studio · Grabación");
+    setWindowFlag(Qt::WindowMinimizeButtonHint);
+    resize(1000, 620);
+    auto layout = new QVBoxLayout(this);
+    layout->addWidget(&body, 1);
+    auto row = new QHBoxLayout(&body);
+    row->setContentsMargins(0, 0, 0, 0);
+    auto form = new QFormLayout(&settings);
+    form->setContentsMargins(0, 0, 0, 0);
+    row->addWidget(&settings);
+    auto right = new QVBoxLayout;
+    row->addLayout(right, 1);
+    right->addWidget(&preview, 1);
+    right->addWidget(&crop);
+    auto note = new QLabel("Mueve los controles fuera de la zona grabada o "
+                           "minimízalos. El sistema puede incluir el puntero.");
+    note->setWordWrap(true);
+    right->addWidget(note);
+    preview.setText("Vista previa inactiva");
+    if (portal)
+      source.addItem("Selector del sistema · Wayland");
+    else {
+      for (auto s : qApp->screens()) {
+        screens << s;
+        source.addItem("Monitor · " + s->name());
+      }
+      for (auto item : QWindowCapture::capturableWindows())
+        if (item.isValid() && !item.description().isEmpty()) {
+          windows << item;
+          source.addItem("Ventana · " + item.description());
+        }
+    }
+    audio.addItem("Sin audio");
+    devices = QMediaDevices::audioInputs();
+    for (auto dev : devices)
+      audio.addItem(dev.description());
+    cam.addItem("Sin cámara");
+    cameras = QMediaDevices::videoInputs();
+    for (auto dev : cameras)
+      cam.addItem(dev.description());
+    shape.addItems({"Círculo", "Cuadrado", "Rectángulo"});
+    corner.addItems({"Inferior izquierda", "Inferior derecha",
+                     "Superior izquierda", "Superior derecha"});
+    corner.setCurrentIndex(1);
+    percent.setRange(12, 40);
+    percent.setSuffix(" %");
+    percent.setValue(23);
+    scale.addItem("1280 px", 1280);
+    scale.addItem("1920 px", 1920);
+    scale.addItem("2560 px", 2560);
+    scale.addItem("3840 px", 3840);
+    scale.setCurrentIndex(1);
+    fps.addItems({"15", "24", "30", "60"});
+    fps.setCurrentIndex(2);
+    format.addItems({"MP4", "WebM"});
+    countdown.setRange(0, 15);
+    countdown.setSuffix(" s");
+    countdown.setValue(3);
+    for (auto c : {&source, &cam, &audio})
+      c->setMaximumWidth(250);
+    form->addRow("Fuente", &source);
+    form->addRow("Audio", &audio);
+    form->addRow("Cámara", &cam);
+    form->addRow("Forma", &shape);
+    form->addRow("Posición", &corner);
+    form->addRow("Tamaño", &percent);
+    form->addRow(&mirror);
+    form->addRow("Lado máximo", &scale);
+    form->addRow("FPS", &fps);
+    form->addRow("Vídeo", &format);
+    form->addRow("Cuenta atrás", &countdown);
+    status.setWordWrap(true);
+    status.setTextFormat(Qt::PlainText);
+    layout->addWidget(&status);
+    auto bar = new QHBoxLayout;
+    layout->addLayout(bar);
+    record.setObjectName("primary");
+    mute.setCheckable(true);
+    for (auto b : {&start, &record, &pause, &mute, &stop, &play}) {
+      b->setAutoDefault(false);
+      bar->addWidget(b);
+    }
+    grab.setVideoSink(&display);
+    web.setCamera(&camera);
+    web.setVideoSink(&face);
+    timer.setTimerType(Qt::PreciseTimer);
+    connect(&display, &QVideoSink::videoFrameChanged, this,
+            [this](QVideoFrame frame) {
+              if (stage != Idle && frame.isValid())
+                latest = frame;
+            });
+    connect(&face, &QVideoSink::videoFrameChanged, this,
+            [this](QVideoFrame frame) {
+              if (stage != Idle && cam.currentIndex() && frame.isValid())
+                webFrame = frame;
+            });
+    connect(&start, &QPushButton::clicked, this, &Panel::beginPreview);
+    connect(&record, &QPushButton::clicked, this, &Panel::prepare);
+    connect(&stop, &QPushButton::clicked, this, &Panel::finish);
+    connect(&play, &QPushButton::clicked, this,
+            [this] { QDesktopServices::openUrl(QUrl::fromLocalFile(output)); });
+    connect(&crop, &QCheckBox::toggled, this, [this] {
+      preview.region = {};
+      refresh();
+    });
+    connect(&mute, &QPushButton::toggled, this, [this](bool on) {
+      if (encoder.audio)
+        encoder.audio->setMuted(on);
+      mute.setText(on ? "Activar audio" : "Silenciar");
+    });
+    connect(&pause, &QPushButton::clicked, this, [this] {
+      if (stage == Recording) {
+        elapsed += clock.elapsed();
+        stage = Paused;
+        encoder.recorder.pause();
+        status.setText("En pausa · Las fuentes siguen conectadas.");
+      } else if (stage == Paused) {
+        clock.restart();
+        previous = -1;
+        stage = Recording;
+        encoder.recorder.record();
+      }
+      refresh();
+    });
+    connect(&timer, &QTimer::timeout, this, &Panel::tick);
+    auto lost = [this](bool on) {
+      if (!on && stage != Idle && stage != Finishing)
+        fail("Se interrumpió la fuente. Comprueba el archivo guardado.");
+    };
+    connect(&screen, &QScreenCapture::activeChanged, this, lost);
+    connect(&window, &QWindowCapture::activeChanged, this, lost);
+    connect(&camera, &QCamera::activeChanged, this, lost);
+    connect(&screen, &QScreenCapture::errorOccurred, this,
+            [this](auto, QString s) { fail(s); });
+    connect(&window, &QWindowCapture::errorOccurred, this,
+            [this](auto, QString s) { fail(s); });
+    connect(&camera, &QCamera::errorOccurred, this,
+            [this](auto, QString s) { fail(s); });
+    connect(&encoder.recorder, &QMediaRecorder::errorOccurred, this,
+            [this](auto, QString s) { fail(s); });
+    connect(&encoder.recorder, &QMediaRecorder::recorderStateChanged, this,
+            [this](auto state) {
+              if (state == QMediaRecorder::StoppedState && stage != Idle)
+                reset();
+            });
+    refresh();
+  }
+};
+void open(QWidget *parent) {
+  Panel dialog(parent);
+  dialog.exec();
+}
+} // namespace Studio

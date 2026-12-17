@@ -8,12 +8,16 @@ permissions:
 jobs:
   linux:
     runs-on: ubuntu-24.04
+    container: debian:trixie
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - run: |
-          sudo apt-get update
-          sudo apt-get install -y qt6-base-dev qt6-pdf-dev qt6-qpa-plugins libxfixes-dev libx11-dev ninja-build xvfb xauth
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y cmake g++ pkg-config qt6-multimedia-dev qt6-base-dev qt6-pdf-dev qt6-qpa-plugins libxfixes-dev libx11-dev ninja-build xvfb xauth
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2
           ctest --test-dir build --output-on-failure
@@ -42,7 +46,7 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install aqtinstall
-          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -m qtpdf -O C:\Qt
+          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -m qtpdf qtmultimedia -O C:\Qt
           if ($LASTEXITCODE) { exit 1 }
           $qt = 'C:\Qt\6.8.3\msvc2022_64'
           $env:PATH = "$qt\bin;$env:PATH"
@@ -63,7 +67,9 @@ jobs:
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           $check = Start-Process portable\DOCapture.exe -ArgumentList '--self-test' -Wait -PassThru
           if ($check.ExitCode) { throw 'Fallo en el arranque portable' }
-          Compress-Archive portable\* DOCapture-0.5.2-Windows-Portable-x64.zip
+          $studio = Start-Process portable\DOCapture.exe -ArgumentList '--check-studio','-platform','offscreen' -Wait -PassThru
+          if ($studio.ExitCode) { throw 'Fallo en Studio portable' }
+          Compress-Archive portable\* DOCapture-0.6.0-Windows-Portable-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: DOCapture-Windows-portable

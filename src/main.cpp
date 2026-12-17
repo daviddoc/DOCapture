@@ -3,6 +3,7 @@
 #include "pdfview.h"
 #include "projectpath.h"
 #include "region.h"
+#include "studio.h"
 #include "texttools.h"
 #include <QtNetwork>
 #include <functional>
@@ -403,7 +404,7 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.5.2");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.6.0");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -672,6 +673,14 @@ public:
         },
         "Ctrl+Shift+F");
     bottom->addStretch();
+    button(
+        bottom, "Studio",
+        [this] {
+          if (!busy)
+            Studio::open(this);
+        },
+        "Ctrl+Shift+R")
+        ->setObjectName("primary");
     button(bottom, "−", [this] { canvas->adjust(.8); }, "Ctrl+-");
     button(bottom, "Ajustar", [this] { canvas->adjust(0); }, "Ctrl+0");
     button(bottom, "+", [this] { canvas->adjust(1.25); }, "Ctrl++");
@@ -884,6 +893,20 @@ int main(int argc, char **argv) {
       "solid #364251;padding:4px} QListWidget::item{padding:5px} "
       "QListWidget::item:selected{background:#285651} QScrollArea{border:0}");
   auto args = app.arguments();
+  if (args.contains("--check-studio")) {
+    QTimer::singleShot(350, [] {
+      if (auto d = qApp->activeModalWidget())
+        d->close();
+    });
+    Studio::open(nullptr);
+    return 0;
+  }
+  if (args.contains("--check-encoder")) {
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+      return 1;
+    return Studio::check(tmp.filePath("test.mp4"));
+  }
   if (args.contains("--check-screen")) {
     Capture cap(nullptr);
     int code = 1;

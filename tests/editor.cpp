@@ -3,6 +3,7 @@
 #include "pdfview.h"
 #include "projectpath.h"
 #include "region.h"
+#include "studio.h"
 #include "texttools.h"
 #include <QtTest>
 class EditorTest : public QObject {
@@ -15,6 +16,23 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void studioLayout() {
+    QCOMPARE(Studio::cropRect({800, 600}, {.25, .25, .5, .5}),
+             QRect(200, 150, 400, 300));
+    QImage bg(800, 600, QImage::Format_RGB32);
+    bg.fill(Qt::black);
+    QImage camera(160, 90, QImage::Format_RGB32);
+    camera.fill(Qt::red);
+    auto circle = Studio::compose(bg, camera, {}, bg.size(), 0, 1, 20, false);
+    auto square = Studio::compose(bg, camera, {}, bg.size(), 1, 1, 20, false);
+    QCOMPARE(circle.pixelColor(719, 519), QColor(Qt::red));
+    QCOMPARE(circle.pixelColor(666, 466), QColor(Qt::black));
+    QCOMPARE(square.pixelColor(666, 466), QColor(Qt::red));
+    QVERIFY(
+        Studio::compose(bg, {}, QRectF(2, 2, 1, 1), bg.size(), 0, 1, 20, false)
+            .isNull());
+  }
+
   void regionTextKeys() {
     QImage image(800, 500, QImage::Format_RGB32);
     image.fill(Qt::white);
