@@ -1,4 +1,5 @@
 #include "studio.h"
+#include "workspace.h"
 #include "tutorial.h"
 #include "mixer.h"
 #include <QtMultimedia>
@@ -16,8 +17,18 @@ QRect cropRect(QSize size, QRectF region) {
       .toAlignedRect()
       .intersected(page);
 }
+QRectF cameraBox(QSizeF target, int shape, int corner, int percent, QPointF position) {
+  if(target.isEmpty()) return {};
+  const double unit=qMin(target.width(),target.height());
+  const double h=unit*qBound(12,percent,40)/100.;
+  const double w=h*(shape==2?16./9:1);
+  const double dx=target.width()-w, dy=target.height()-h, margin=unit*.035;
+  if(position.x()>=0 && position.y()>=0)
+    return {dx*qMin(1.,position.x()),dy*qMin(1.,position.y()),w,h};
+  return {corner%2?dx-margin:margin,corner<2?dy-margin:margin,w,h};
+}
 QImage compose(const QImage &screen, const QImage &camera, QRectF region,
-               QSize output, int shape, int corner, int percent, bool mirror) {
+               QSize output, int shape, int corner, int percent, bool mirror, QPointF position) {
   auto source = cropRect(screen.size(), region);
   if (source.isEmpty() || output.isEmpty())
     return {};
@@ -30,12 +41,8 @@ QImage compose(const QImage &screen, const QImage &camera, QRectF region,
                 (output.height() - target.height()) / 2);
   p.drawImage(QRect(offset, target), screen, source);
   if (!camera.isNull()) {
-    double unit = qMin(target.width(), target.height()), margin = unit * .035,
-           h = unit * percent / 100., w = h * (shape == 2 ? 16. / 9 : 1);
-    QRectF box(
-        offset.x() + ((corner % 2) ? target.width() - margin - w : margin),
-        offset.y() + ((corner < 2) ? target.height() - margin - h : margin), w,
-        h);
+    double unit = qMin(target.width(), target.height());
+    auto box=cameraBox(target,shape,corner,percent,position).translated(offset);
     QPainterPath clip;
     if (!shape)
       clip.addEllipse(box);
@@ -59,7 +66,23 @@ QImage compose(const QImage &screen, const QImage &camera, QRectF region,
   return result;
 }
 class Preview : public QLabel {
-  QPointF anchor;
+  QPointF anchor, grabOffset;
+  int cameraDrag=0;
+  QRectF resizeStart;
+  QRectF displayRect() const {
+    auto size=pixmap().size();
+    return QRectF((width()-size.width())/2,(height()-size.height())/2,size.width(),size.height());
+  }
+  QRectF box() const {
+    auto r=displayRect();
+    return cameraBox(r.size(),shape,corner,percent,position).translated(r.topLeft());
+  }
+  int cameraHit(QPointF p) const {
+    if(!adjustCamera || selectable || pixmap().isNull()) return 0;
+    auto b=box();
+    if(QLineF(p,b.bottomRight()).length()<=11) return 2;
+    return b.contains(p)?1:0;
+  }
   bool drawing = false;
   QPointF rel(QPointF p) {
     auto s = pixmap().size();
@@ -74,6 +97,13 @@ class Preview : public QLabel {
     writing=false;
   }
   void mousePressEvent(QMouseEvent *e) override {
+    if(e->button()==Qt::LeftButton && (cameraDrag=cameraHit(e->position()))){
+      grabOffset=e->position()-box().topLeft();
+      anchor=e->position();
+      initialPercent=percent;
+      resizeStart=box().translated(-displayRect().topLeft());
+      return;
+    }
     if(interactive && !selectable && e->button()==Qt::LeftButton) {
       auto pos=rel(e->position());
       fx.point(pos,true);
@@ -93,6 +123,31 @@ class Preview : public QLabel {
     update();
   }
   void mouseMoveEvent(QMouseEvent *e) override {
+    if(adjustCamera && !selectable){
+      auto point=e->position();
+      int h=cameraDrag?cameraDrag:cameraHit(point);
+      setCursor(h==2?Qt::SizeFDiagCursor:h?Qt::SizeAllCursor:Qt::ArrowCursor);
+      if(cameraDrag){
+        auto r=displayRect(), b=box();
+        if(cameraDrag==1){
+          auto q=point-r.topLeft()-grabOffset;
+          position={qBound(0.,q.x()/qMax(1.,r.width()-b.width()),1.),
+                    qBound(0.,q.y()/qMax(1.,r.height()-b.height()),1.)};
+        }else{
+          auto delta=point-anchor;
+          double amount=qAbs(delta.x())>qAbs(delta.y())?delta.x()/(shape==2?16./9:1):delta.y();
+          percent=qBound(12,initialPercent+qRound(100*amount/qMax(1.,qMin(r.width(),r.height()))),40);
+        }
+        if(cameraDrag==2){
+          auto next=box();
+          position={qBound(0.,resizeStart.x()/qMax(1.,r.width()-next.width()),1.),
+                    qBound(0.,resizeStart.y()/qMax(1.,r.height()-next.height()),1.)};
+        }
+        if(adjusted) adjusted();
+        update();
+        return;
+      }
+    }
     if(interactive && !selectable) {
       auto pos=rel(e->position());
       fx.point(pos,e->buttons().testFlag(Qt::LeftButton));
@@ -105,6 +160,7 @@ class Preview : public QLabel {
     }
   }
   void mouseReleaseEvent(QMouseEvent *e) override {
+    if(cameraDrag){mouseMoveEvent(e);cameraDrag=0;return;}
     writing=false;
     if(interactive) fx.point(rel(e->position()),false);
     if (!drawing)
@@ -116,7 +172,36 @@ class Preview : public QLabel {
     update();
   }
   void paintEvent(QPaintEvent *e) override {
+    if(!summary.isEmpty()){
+      QPainter painter(this);
+      painter.fillRect(rect(),QColor("#10161f"));
+      painter.setRenderHint(QPainter::Antialiasing);
+      auto center=rect().center();
+      auto pos=center-QPoint(0,20);
+      if(height()>200){
+        Workspace::icon(summary.first()=="Solo audio"?Workspace::Audio:Workspace::Screen,true)
+          .paint(&painter,QRect(pos.x()-24,pos.y()-64,48,48));
+      }
+      for(int i=0;i<summary.size();i++){
+        auto f=font();
+        f.setPixelSize(i?14:18);
+        f.setBold(i==0);
+        painter.setFont(f);
+        painter.setPen(QColor(i?"#a8b8cb":"#f0f5ff"));
+        auto text=painter.fontMetrics().elidedText(summary.at(i),Qt::ElideMiddle,width()-24);
+        painter.drawText(QRect(0,pos.y()+i*27,width(),26),Qt::AlignCenter,text);
+      }
+      return;
+    }
     QLabel::paintEvent(e);
+    if(adjustCamera && !selectable && !pixmap().isNull()){
+      QPainter painter(this);
+      painter.setRenderHint(QPainter::Antialiasing);
+      painter.setPen(QPen(QColor("#60a5fa"),1.5));
+      painter.drawRect(box());
+      painter.setBrush(Qt::white);
+      painter.drawEllipse(box().bottomRight(),5,5);
+    }
     if (region.isEmpty() || !selectable)
       return;
     auto s = pixmap().size();
@@ -133,7 +218,12 @@ class Preview : public QLabel {
   }
 
 public:
+  QStringList summary;
   Tutorial fx;
+  bool adjustCamera=false;
+  int shape=0,corner=1,percent=23,initialPercent=23;
+  QPointF position{-1,-1};
+  std::function<void()> adjusted;
   bool interactive=false, pen=false, writing=false;
   bool selectable = false;
   QRectF region;
@@ -142,7 +232,8 @@ public:
     setFocusPolicy(Qt::ClickFocus);
     setAlignment(Qt::AlignCenter);
     setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-    setMinimumSize(320, 180);
+    setMinimumSize(210, 135);
+    setWordWrap(true);
     setStyleSheet("background:#10151d;border:0");
   }
 };
@@ -279,7 +370,36 @@ class Panel : public QDialog {
   bool failed = false;
   QSize sizeOut, before, sourceSize;
   QString output, error;
-  QWidget body, settings;
+  QWidget body, mixPanel;
+  QWidget *nav=nullptr;
+  QList<QPushButton*> sources;
+  QLabel counter{"00:00"};
+  QPushButton compact{"Barra"},annotate{"Anotar"},micToggle{"Silenciar voz"},webToggle{"Ocultar cámara"},
+      applyCrop{"Aplicar recorte"},clearCrop{"Restablecer encuadre"};
+  bool cameraPageActive=false, cameraOff=false, quick=false, wasMaximized=false;
+  void setCompact(bool small) {
+    if(small==body.isHidden()) return;
+    if(small){
+      wasMaximized=isMaximized();
+      before=size();
+      if(wasMaximized) showNormal();
+    }
+    body.setVisible(!small);
+    mixPanel.setVisible(!small);
+    nav->setVisible(!small && (stage==Idle || stage==Previewing));
+    annotate.setVisible(small && !soundOnly && stage!=Finishing);
+    status.setVisible(!small);
+    compact.setText(small?"Ampliar":"Barra");
+    setWindowFlag(Qt::WindowStaysOnTopHint,small);
+    layout()->activate();
+    if(small) resize(minimumSizeHint());
+    else resize(before);
+    if(!small && wasMaximized) showMaximized(); else show();
+  }
+  void resizeEvent(QResizeEvent *e) override {
+    QDialog::resizeEvent(e);
+    for(auto b:sources) b->setText(width()<990?QString():b->accessibleName());
+  }
   QCheckBox computer{"Sonido del equipo"},
       split{"Guardar pistas WAV separadas"}, only{"Solo audio · WAV"};
   QProgressBar meterVoice, meterSystem;
@@ -332,7 +452,7 @@ class Panel : public QDialog {
   QSpinBox countdown, percent;
   QCheckBox mirror{"Espejo"}, crop{"Recortar · arrastra en la vista previa"};
   QPushButton start{"Vista previa"}, record{"Grabar"}, pause{"Pausar"},
-      stop{"Detener"}, mute{"Silenciar"}, play{"Abrir archivo"};
+      stop{"Detener"}, mute{"Silenciar todo"}, play{"Abrir archivo"};
   QList<QPointer<QScreen>> screens;
   QList<QCapturableWindow> windows;
   QList<QCameraDevice> cameras;
@@ -360,7 +480,10 @@ class Panel : public QDialog {
       status.setText("Perfil vacío.");
       return;
     }
-    if(save) cfg.setValue("v",1);
+    if(save){
+      cfg.setValue("v",2);
+      cfg.setValue("position",preview.position);
+    }
     auto item=[&](QString key,int value){
       if(save) cfg.setValue(key,value);
       return cfg.value(key,value).toInt();
@@ -370,6 +493,8 @@ class Panel : public QDialog {
       c->setCurrentIndex(qBound(0,item("menu"+QString::number(index++),c->currentIndex()),c->count()-1));
     for(auto c:{&mirror,&live,&halo,&clicks,&zoom,&split,&gate,&duck,&only})
       c->setChecked(item("flag"+QString::number(index++),c->isChecked())!=0);
+    if(!save) preview.position=corner.currentIndex()==4?
+      cfg.value("position",QPointF(.5,.5)).toPointF():QPointF(-1,-1);
     radius.setValue(item("halo",radius.value()));
     percent.setValue(item("size",percent.value()));
     countdown.setValue(item("delay",countdown.value()));
@@ -382,7 +507,7 @@ class Panel : public QDialog {
   void refresh() {
     bool video=!only.isChecked();
     bool edit=video && live.isChecked();
-    live.setEnabled(stage==Idle && video);
+    live.setEnabled(video && stage!=Finishing && stage!=Countdown);
     for(auto b:{&gate,&duck,&split}) b->setEnabled(stage==Idle);
     savePreset.setEnabled(stage==Idle);
     loadPreset.setEnabled(stage==Idle);
@@ -394,12 +519,62 @@ class Panel : public QDialog {
     if(!edit) { board.setChecked(false); pen.setChecked(false); }
     bool idle = stage == Idle, checking = stage == Previewing,
          running = stage == Recording || stage == Paused;
-    settings.setEnabled(idle);
+    setProperty("canReturn",idle || checking);
+    nav->setVisible((idle || checking) && !body.isHidden());
+    QStringList summary;
+    if(idle){
+      QStringList inputs;
+      if(audio.currentIndex()>0) inputs<<"Micrófono";
+      if(computer.isChecked()) inputs<<"Equipo";
+      if(inputs.isEmpty()) inputs<<"Sin audio";
+      if(video && cam.currentIndex()>0) inputs<<"Cámara";
+      summary << (video?source.currentText():QString("Solo audio"))
+              << (video?format.currentText()+"   ·   "+scale.currentText()+"   ·   "+fps.currentText()+" fps":QString("WAV   ·   48 kHz"))
+              << inputs.join("   ·   ");
+    }
+    if(preview.summary!=summary){preview.summary=summary;preview.update();}
+    bool webcam=video && cam.currentIndex()>0;
+    if(idle) start.setText(video?"Vista previa":"Comprobar audio");
+    for(auto b:{&cam,&source,&scale,&fps,&format}) b->setEnabled(idle && video);
+    audio.setEnabled(idle);
+    computer.setEnabled(idle);
+    countdown.setEnabled(idle);
+    for(auto b:{&shape,&corner}) b->setEnabled(webcam);
+    mirror.setEnabled(webcam);
+    percent.setEnabled(webcam);
+    preview.shape=shape.currentIndex();
+    preview.corner=corner.currentIndex();
+    preview.percent=percent.value();
+    preview.adjustCamera=webcam && !cameraOff && cameraPageActive &&
+        !board.isChecked() && (checking || stage==Recording) && webFrame.isValid();
+    for(auto b:{&undoInk,&clean}) b->setEnabled(edit);
+    start.setVisible(idle);
+    record.setVisible(checking);
+    pause.setVisible(running);
+    stop.setVisible(!idle);
+    mute.setVisible(running && mixer.enabled() && computer.isChecked());
+    micToggle.setVisible(running && audio.currentIndex()>0);
+    micToggle.setEnabled(!mute.isChecked());
+    annotate.setVisible(body.isHidden() && !soundOnly && running);
+
+    compact.setVisible(running || stage==Countdown);
+    webToggle.setVisible(webcam && (checking || running));
+    webToggle.setText(cameraOff?"Activar cámara":"Ocultar cámara");
+    nav->setEnabled(idle || checking);
+    applyCrop.setVisible(checking && crop.isChecked());
+    clearCrop.setVisible(checking && !crop.isChecked() && !preview.region.isEmpty());
+    play.setVisible(idle && !failed && encoder.frames>0 && QFileInfo(output).size()>0);
+    voiceVolume.setEnabled(audio.currentIndex()>0);
+    muteVoice.setEnabled(audio.currentIndex()>0);
+    systemVolume.setEnabled(computer.isChecked());
+    muteSystem.setEnabled(computer.isChecked());
+    counter.setVisible(!idle && !checking);
     only.setEnabled(idle);
     start.setEnabled(idle);
     record.setEnabled(
-        checking && (soundOnly || (latest.isValid() && (!cam.currentIndex() ||
+        checking && (soundOnly || (latest.isValid() && (!cam.currentIndex() || cameraOff ||
                                                         webFrame.isValid()))));
+    stop.setText(checking?"Cerrar vista previa":stage==Countdown?"Cancelar":"Detener");
     stop.setEnabled(!idle && stage != Finishing);
     pause.setEnabled(running);
     pause.setText(stage == Paused ? "Reanudar" : "Pausar");
@@ -408,9 +583,12 @@ class Panel : public QDialog {
                     QFileInfo(output).size() > 0);
     crop.setEnabled(checking && !soundOnly);
     preview.selectable = checking && crop.isChecked();
-    preview.setCursor(preview.selectable ? Qt::CrossCursor : Qt::ArrowCursor);
+    if(!preview.adjustCamera || preview.selectable)
+      preview.setCursor(preview.selectable ? Qt::CrossCursor : Qt::ArrowCursor);
+    if(body.isHidden() && running){layout()->activate();resize(minimumSizeHint());}
   }
   void reject() override {
+    if(stage==Previewing) finish();
     if (stage != Idle) {
       finish();
       return;
@@ -419,6 +597,8 @@ class Panel : public QDialog {
   }
   void reset() {
     stage = Idle;
+    quick=false;
+    cameraOff=false;
     pump.stop();
     if (!mixer.stop()) {
       failed = true;
@@ -436,6 +616,7 @@ class Panel : public QDialog {
     latest = {};
     webFrame = {};
     preview.clear();
+    preview.setText("Esperando imagen…");
     preview.fx.strokes.clear();
     preview.fx.boardStrokes.clear();
     preview.fx.badge.invalidate();
@@ -445,11 +626,8 @@ class Panel : public QDialog {
     preview.region = {};
     crop.setChecked(false);
     mute.setChecked(false);
-    mute.setText("Silenciar");
-    if (body.isHidden()) {
-      body.show();
-      resize(before);
-    }
+    mute.setText("Silenciar todo");
+    if (body.isHidden()) setCompact(false);
     if (failed)
       status.setText("Error · " + error);
     else if (encoder.frames && QFileInfo(output).size() > 0)
@@ -492,10 +670,10 @@ class Panel : public QDialog {
     failed = false;
     output.clear();
     encoder.frames = 0;
+    soundOnly = only.isChecked();
     stage = Previewing;
     status.setText("Esperando permiso y fotogramas…");
     refresh();
-    soundOnly = only.isChecked();
     QAudioDevice device;
     if (audio.currentIndex()) {
       device = devices.at(audio.currentIndex() - 1);
@@ -515,6 +693,7 @@ class Panel : public QDialog {
       preview.setText("Solo audio · Comprueba los niveles antes de grabar");
       status.setText("Escucha local desactivada para evitar acoples.");
       refresh();
+      tryQuick();
       return;
     }
     int idx = source.currentIndex();
@@ -581,11 +760,16 @@ class Panel : public QDialog {
       fx.point(pos,pressed);
     }
     if(stage==Previewing) size=cropRect(image.size(),preview.region).size().scaled(size,Qt::KeepAspectRatio);
-    auto result=compose(image, webFrame.toImage(), preview.region, size,
+    auto result=compose(image, cameraOff?QImage():webFrame.toImage(), preview.region, size,
                    shape.currentIndex(), corner.currentIndex(), percent.value(),
-                   mirror.isChecked());
+                   mirror.isChecked(),preview.position);
     fx.paint(result);
     return result;
+  }
+  void tryQuick(){
+    if(!quick || !record.isEnabled()) return;
+    quick=false;
+    QTimer::singleShot(0,this,[this]{if(stage==Previewing) prepare();});
   }
   void prepare() {
     if (stage != Previewing || (!soundOnly && !latest.isValid()))
@@ -635,11 +819,10 @@ class Panel : public QDialog {
     stage = Countdown;
     refresh();
     clock.start();
-    before = size();
+    counter.setText(QString::number(delay)+" s");
     lastView=-100;
     if(!live.isChecked() || soundOnly){
-      body.hide();
-      resize(750, 185);
+      setCompact(true);
     }
     timer.start(50);
   }
@@ -652,12 +835,13 @@ class Panel : public QDialog {
         return;
       preview.setPixmap(QPixmap::fromImage(img));
       status.setText(
-          cam.currentIndex() && !webFrame.isValid() ? "Esperando cámara…"
+          cam.currentIndex() && !cameraOff && !webFrame.isValid() ? "Esperando cámara…"
           : crop.isChecked()
               ? "Marca la región. La cámara se añade al recorte al grabar."
               : "Vista previa · La cámara quedará integrada en el vídeo si "
                 "está activa.");
       refresh();
+      tryQuick();
       return;
     }
     if (!preview.region.isEmpty() && sourceSize != latest.size())
@@ -665,6 +849,7 @@ class Panel : public QDialog {
     if (stage == Countdown) {
       auto left = delay - clock.elapsed() / 1000;
       if (left > 0) {
+        counter.setText(QString::number(left)+" s");
         status.setText(
             QString("Grabación en %1 s · Puedes minimizar esta ventana.")
                 .arg(left));
@@ -693,14 +878,15 @@ class Panel : public QDialog {
     auto ms = elapsed + clock.elapsed();
     if (ms / 1000 != previous) {
       previous = ms / 1000;
-      status.setText(QString("● GRABANDO   %1:%2   ·   %3 × %4")
+      counter.setText(QString("%1:%2").arg(ms/60000,2,10,QChar('0')).arg(ms/1000%60,2,10,QChar('0')));
+      status.setText(QString("Grabando   %1:%2   ·   %3 × %4")
                          .arg(previous / 60, 2, 10, QChar('0'))
                          .arg(previous % 60, 2, 10, QChar('0'))
                          .arg(sizeOut.width())
                          .arg(sizeOut.height()));
     }
     if (soundOnly) {
-      status.setText(QString("● AUDIO   %1:%2   ·   WAV 48 kHz")
+      status.setText(QString("Audio   %1:%2   ·   WAV 48 kHz")
                          .arg(ms / 60000, 2, 10, QChar('0'))
                          .arg(ms / 1000 % 60, 2, 10, QChar('0')));
       return;
@@ -708,7 +894,7 @@ class Panel : public QDialog {
     auto img = render(sizeOut, false);
     if (img.isNull())
       return fail("Se perdió la imagen.");
-    if(live.isChecked() && ms-lastView>=66 && !isMinimized()){
+    if(!body.isHidden() && ms-lastView>=66 && !isMinimized()){
       preview.setPixmap(QPixmap::fromImage(img.scaled(preview.size(),Qt::KeepAspectRatio,Qt::FastTransformation)));
       lastView=ms;
     }
@@ -718,43 +904,160 @@ class Panel : public QDialog {
   }
 
 public:
-  Panel(QWidget *parent) : QDialog(parent) {
+  friend int checkInterface();
+  void beginQuick(){
+    if(stage!=Idle && stage!=Previewing) return;
+    quick=true;
+    if(stage==Idle) beginPreview();
+    else tryQuick();
+  }
+  Panel() {
+    setObjectName("studio");
     setWindowTitle("DOCapture Studio · Grabación");
     setWindowFlag(Qt::WindowMinimizeButtonHint);
-    resize(QSize(1040, 710).boundedTo(
-        QWidget::screen()->availableGeometry().size()));
+    setWindowFlag(Qt::WindowMaximizeButtonHint);
+    resize(QSize(1170,735).boundedTo(QWidget::screen()->availableGeometry().size()));
     auto layout = new QVBoxLayout(this);
-    layout->addWidget(&body, 1);
-    auto row = new QHBoxLayout(&body);
-    row->setContentsMargins(0, 0, 0, 0);
-    auto form = new QFormLayout(&settings);
-    form->setContentsMargins(0, 0, 0, 0);
-    row->addWidget(&settings);
-    auto right = new QVBoxLayout;
-    row->addLayout(right, 1);
-    right->addWidget(&preview, 1);
-    right->addWidget(&crop);
-    auto tools = new QHBoxLayout;
-    right->addLayout(tools);
-    for(auto button:{&live,&halo,&clicks,&zoom,&board}) tools->addWidget(button);
-    auto inkBar = new QHBoxLayout;
-    right->addLayout(inkBar);
+    layout->setContentsMargins(10,9,10,10);
+    layout->setSpacing(9);
+    auto bar=new QHBoxLayout;
+    layout->addLayout(bar);
+    nav=Workspace::navigation(true,[this]{if(stage==Previewing)finish();if(stage==Idle)reject();});
+    bar->addWidget(nav);
+    bar->addStretch();
+    counter.setObjectName("clock");
+    bar->addWidget(&counter);
+    start.setObjectName("primary");
+    record.setObjectName("record");
+    start.setFocus(Qt::OtherFocusReason);
+    stop.setObjectName("stop");
+    mute.setCheckable(true);
+    for(auto button:{&play,&start,&record,&pause,&micToggle,&mute,&webToggle,&annotate,&stop,&compact}){
+      button->setAutoDefault(false);
+      bar->addWidget(button);
+    }
+    layout->addWidget(&body,1);
+    auto row=new QHBoxLayout(&body);
+    row->setContentsMargins(0,0,0,0);
+    row->setSpacing(10);
+    auto rail=new QVBoxLayout;
+    rail->setSpacing(4);
+    row->addLayout(rail);
+    auto group=new QButtonGroup(this);
+    auto pages=new QStackedWidget;
+    pages->setObjectName("properties");
+    auto page=[&](QString label,int kind){
+      auto button=new QPushButton(Workspace::icon(kind),label);
+      button->setAccessibleName(label);
+      button->setToolTip(label);
+      button->setAutoDefault(false);
+      button->setCheckable(true);
+      button->setIconSize({20,20});
+      button->setObjectName("source");
+      rail->addWidget(button);
+      group->addButton(button,pages->count());
+      sources<<button;
+      auto scroll=new QScrollArea;
+      scroll->setWidgetResizable(true);
+      auto panel=new QWidget;
+      auto col=new QVBoxLayout(panel);
+      col->setContentsMargins(12,10,12,10);
+      col->setSpacing(10);
+      auto heading=new QLabel(label);
+      heading->setObjectName("heading");
+      col->addWidget(heading);
+      scroll->setWidget(panel);
+      pages->addWidget(scroll);
+      return col;
+    };
+    auto screenPage=page("Pantalla",Workspace::Screen);
+    auto cameraPage=page("Cámara",Workspace::Camera);
+    auto audioPage=page("Audio",Workspace::Audio);
+    auto tutorial=page("Anotar",Workspace::Draw);
+    auto exportPage=page("Salida",Workspace::Output);
+    rail->addStretch();
+    auto profiles=page("Perfiles",Workspace::Profiles);
+    sources.first()->setChecked(true);
+    connect(group,&QButtonGroup::idClicked,pages,&QStackedWidget::setCurrentIndex);
+    connect(pages,&QStackedWidget::currentChanged,this,[this](int i){
+      cameraPageActive=i==1;
+      refresh();
+    });
+    row->addWidget(&preview,1);
+    row->addWidget(pages);
+    pages->setFixedWidth(qMax(270,fontMetrics().horizontalAdvance("Guardar pistas WAV separadas")+74));
+    auto hint=[](QVBoxLayout *col,QString text){
+      auto note=new QLabel(text);
+      note->setObjectName("hint");
+      note->setWordWrap(true);
+      col->addWidget(note);
+    };
+    auto field=[](QVBoxLayout *col,QString name,QWidget *input){
+      auto caption=new QLabel(name);
+      caption->setBuddy(input);
+      input->setAccessibleName(name);
+      col->addWidget(caption);
+      col->addWidget(input);
+    };
+    for(auto c:{&source,&cam,&audio,&corner,&shape,&scale,&fps,&format,&colors,&preset}){
+      c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+      c->setMinimumContentsLength(6);
+      c->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
+      connect(c,&QComboBox::currentTextChanged,c,[c](QString text){c->setToolTip(text);});
+    }
+    field(screenPage,"Fuente",&source);
+    crop.setText("Recortar una región");
+    screenPage->addWidget(&crop);
+    screenPage->addWidget(&applyCrop);
+    screenPage->addWidget(&clearCrop);
+    hint(screenPage,portal?"Al iniciar la vista previa, elige una pantalla o ventana en el selector del sistema.":"Elige un monitor o una ventana e inicia la vista previa.");
+    hint(screenPage,"Para evitar el efecto espejo, coloca Studio fuera de la zona grabada.");
+    screenPage->addStretch();
+    field(cameraPage,"Dispositivo",&cam);
+    field(cameraPage,"Forma",&shape);
+    field(cameraPage,"Posición",&corner);
+    field(cameraPage,"Tamaño",&percent);
+    cameraPage->addWidget(&mirror);
+    hint(cameraPage,"Arrastra la cámara en la vista previa. Usa el tirador inferior para ajustar el tamaño.");
+    cameraPage->addStretch();
+    field(audioPage,"Micrófono",&audio);
+    for(auto c:{&computer,&only,&split,&gate,&duck}) audioPage->addWidget(c);
+    hint(audioPage,"Comprueba ambos niveles en el mezclador antes de grabar.");
+    audioPage->addStretch();
+    field(exportPage,"Formato de vídeo",&format);
+    field(exportPage,"Lado máximo",&scale);
+    field(exportPage,"Fotogramas por segundo",&fps);
+    field(exportPage,"Cuenta atrás",&countdown);
+    hint(exportPage,"Al pulsar Grabar podrás elegir el nombre y la carpeta de destino.");
+    exportPage->addStretch();
+    for(auto b:{&live,&pen,&board,&halo,&clicks,&zoom}) tutorial->addWidget(b);
+    live.setText("Anotar en la vista previa");
     colors.addItems({"Ámbar","Rojo","Turquesa","Blanco","Azul"});
     radius.setRange(12,80);
     radius.setValue(32);
-    radius.setPrefix("Halo ");
+    radius.setPrefix("Halo  ");
     radius.setSuffix(" px");
-    inkBar->addWidget(&pen);
-    inkBar->addWidget(&colors);
-    inkBar->addWidget(&radius);
+    tutorial->addWidget(&colors);
+    tutorial->addWidget(&radius);
+    auto inkBar=new QHBoxLayout;
+    tutorial->addLayout(inkBar);
     inkBar->addWidget(&undoInk);
     inkBar->addWidget(&clean);
-    auto captions=new QHBoxLayout;
-    right->addLayout(captions);
-    caption.setPlaceholderText("Atajo o rótulo, p. ej. Ctrl + C");
+    caption.setPlaceholderText("Atajo o rótulo");
     caption.setMaxLength(60);
-    captions->addWidget(&caption);
-    captions->addWidget(&showCaption);
+    tutorial->addWidget(&caption);
+    tutorial->addWidget(&showCaption);
+    hint(tutorial,"Activa Anotar para señalar sobre la vista previa. La pizarra cubre también la cámara.");
+    tutorial->addStretch();
+    preset.addItems({"Perfil 1","Perfil 2","Perfil 3"});
+    for(auto button:{&applyCrop,&clearCrop}) button->setAutoDefault(false);
+    profiles->addWidget(&preset);
+    profiles->addWidget(&loadPreset);
+    profiles->addWidget(&savePreset);
+    hint(profiles,"Los perfiles conservan la composición y los ajustes de grabación. Elige las fuentes en cada sesión.");
+    profiles->addStretch();
+    preview.setObjectName("studioPreview");
+    preview.setText("Esperando imagen…");
     connect(&showCaption,&QPushButton::clicked,this,[this]{
       preview.fx.caption=caption.text().trimmed();
       preview.fx.badge.start();
@@ -766,31 +1069,16 @@ public:
       if(!ink.isEmpty()) ink.removeLast();
     });
     connect(&clean,&QPushButton::clicked,this,[this]{preview.fx.ink().clear();});
-    connect(&board,&QCheckBox::toggled,this,[this](bool on){preview.fx.board=on;});
+    connect(&board,&QCheckBox::toggled,this,[this](bool on){preview.fx.board=on;refresh();});
     connect(&pen,&QCheckBox::toggled,this,[this](bool on){preview.pen=on;});
     connect(&colors,&QComboBox::currentIndexChanged,this,[this](int i){
       if(i>=0) preview.fx.color=QColor(QStringList{"#ffc233","#ff505c","#16d9b8","#ffffff","#389aff"}.at(i));
     });
-    auto dynamicsRow=new QHBoxLayout;
-    right->addLayout(dynamicsRow);
-    dynamicsRow->addWidget(&gate);
-    dynamicsRow->addWidget(&duck);
-    auto presets=new QHBoxLayout;
-    right->addLayout(presets);
-    preset.addItems({"Perfil 1","Perfil 2","Perfil 3"});
-    presets->addWidget(&preset);
-    presets->addWidget(&savePreset);
-    presets->addWidget(&loadPreset);
     connect(&savePreset,&QPushButton::clicked,this,[this]{profile(true);});
     connect(&loadPreset,&QPushButton::clicked,this,[this]{profile(false);});
     for(auto b:{&savePreset,&loadPreset,&undoInk,&clean,&showCaption}) b->setAutoDefault(false);
     for(auto b:{&live,&only}) connect(b,&QCheckBox::toggled,this,[this]{refresh();});
 
-    auto note = new QLabel("Activa Anotar para señalar en la vista previa (necesario en Wayland y ventanas). "
-                           "Mantén Studio fuera de la zona grabada. La pizarra tapa también la cámara.");
-    note->setWordWrap(true);
-    right->addWidget(note);
-    preview.setText("Vista previa inactiva");
     if (portal)
       source.addItem("Selector del sistema · Wayland");
     else {
@@ -834,32 +1122,54 @@ public:
     countdown.setRange(0, 15);
     countdown.setSuffix(" s");
     countdown.setValue(3);
-    for (auto c : {&source, &cam, &audio})
-      c->setMaximumWidth(250);
-    form->addRow("Fuente", &source);
-    form->addRow("Voz", &audio);
-    form->addRow(&computer);
-    form->addRow("Cámara", &cam);
-    form->addRow("Forma", &shape);
-    form->addRow("Posición", &corner);
-    form->addRow("Tamaño", &percent);
-    form->addRow(&mirror);
-    form->addRow("Lado máximo", &scale);
-    form->addRow("FPS", &fps);
-    form->addRow("Vídeo", &format);
-    form->addRow("Cuenta atrás", &countdown);
-    right->addWidget(&only);
-    right->addWidget(&split);
-    connect(&only, &QCheckBox::toggled, this, [this](bool on) {
-      for (auto box : {&cam, &source, &shape, &corner, &scale, &fps, &format})
-        box->setDisabled(on);
-      mirror.setDisabled(on);
-      percent.setDisabled(on);
+    corner.addItem("Libre");
+    connect(&corner,&QComboBox::activated,this,[this](int i){
+      preview.position=i==4?QPointF(.5,.5):QPointF(-1,-1);
+      refresh();
     });
+    preview.adjusted=[this]{
+      if(preview.position.x()>=0) corner.setCurrentIndex(4);
+      percent.setValue(preview.percent);
+    };
+    connect(&applyCrop,&QPushButton::clicked,this,[this]{
+      if(preview.region.isEmpty()){status.setText("Dibuja una región sobre la imagen.");return;}
+      QSignalBlocker hold(crop);
+      crop.setChecked(false);
+      refresh();
+    });
+    connect(&clearCrop,&QPushButton::clicked,this,[this]{
+      preview.region={};crop.setChecked(false);refresh();
+    });
+    connect(&annotate,&QPushButton::clicked,this,[this]{
+      setCompact(false);
+      live.setChecked(true);
+      sources.at(3)->click();
+      pen.setChecked(true);
+    });
+    connect(&micToggle,&QPushButton::clicked,&muteVoice,&QCheckBox::toggle);
+    connect(&muteVoice,&QCheckBox::toggled,this,[this](bool on){
+      micToggle.setText(on?"Activar voz":"Silenciar voz");
+    });
+    connect(&compact,&QPushButton::clicked,this,[this]{setCompact(!body.isHidden());});
+    connect(&webToggle,&QPushButton::clicked,this,[this]{
+      cameraOff=!cameraOff;
+      if(cameraOff){camera.stop();webFrame={};}
+      else camera.start();
+      refresh();
+    });
+    connect(&cam,&QComboBox::currentIndexChanged,this,[this]{refresh();});
+    connect(&audio,&QComboBox::currentIndexChanged,this,[this]{refresh();});
+    connect(&computer,&QCheckBox::toggled,this,[this]{refresh();});
+    for(auto button:{&shape,&corner,&source,&scale,&fps,&format}) connect(button,&QComboBox::currentIndexChanged,this,[this]{refresh();});
+    connect(&percent,&QSpinBox::valueChanged,this,[this]{refresh();});
+    auto mixLayout=new QVBoxLayout(&mixPanel);
+    mixLayout->setContentsMargins(10,6,10,6);
+    mixPanel.setObjectName("mixPanel");
+    layout->addWidget(&mixPanel);
     auto channel = [&](QCheckBox &silence, QSlider &slider, QProgressBar &meter,
                        QLabel &label, Track &track) {
       auto line = new QHBoxLayout;
-      layout->addLayout(line);
+      mixLayout->addLayout(line);
       silence.setMinimumWidth(150);
       line->addWidget(&silence);
       slider.setRange(0, 150);
@@ -869,6 +1179,7 @@ public:
       label.setMinimumWidth(52);
       label.setText("100 %");
       line->addWidget(&label);
+      meter.setFixedHeight(19);
       meter.setRange(0, 60);
       meter.setValue(0);
       meter.setFormat("—");
@@ -890,14 +1201,6 @@ public:
     status.setWordWrap(true);
     status.setTextFormat(Qt::PlainText);
     layout->addWidget(&status);
-    auto bar = new QHBoxLayout;
-    layout->addLayout(bar);
-    record.setObjectName("primary");
-    mute.setCheckable(true);
-    for (auto b : {&start, &record, &pause, &mute, &stop, &play}) {
-      b->setAutoDefault(false);
-      bar->addWidget(b);
-    }
     grab.setVideoSink(&display);
     web.setCamera(&camera);
     web.setVideoSink(&face);
@@ -909,7 +1212,7 @@ public:
             });
     connect(&face, &QVideoSink::videoFrameChanged, this,
             [this](QVideoFrame frame) {
-              if (stage != Idle && cam.currentIndex() && frame.isValid())
+              if (stage != Idle && !cameraOff && cam.currentIndex() && frame.isValid())
                 webFrame = frame;
             });
     connect(&start, &QPushButton::clicked, this, &Panel::beginPreview);
@@ -923,7 +1226,8 @@ public:
     });
     connect(&mute, &QPushButton::toggled, this, [this](bool on) {
       syncMute();
-      mute.setText(on ? "Activar audio" : "Silenciar");
+      mute.setText(on ? "Activar audio" : "Silenciar todo");
+      micToggle.setEnabled(!on);
     });
     connect(&pause, &QPushButton::clicked, this, [this] {
       if (stage == Recording) {
@@ -953,7 +1257,7 @@ public:
     };
     connect(&screen, &QScreenCapture::activeChanged, this, lost);
     connect(&window, &QWindowCapture::activeChanged, this, lost);
-    connect(&camera, &QCamera::activeChanged, this, lost);
+    connect(&camera,&QCamera::activeChanged,this,[this,lost](bool on){if(!cameraOff) lost(on);});
     connect(&screen, &QScreenCapture::errorOccurred, this,
             [this](auto, QString s) { fail(s); });
     connect(&window, &QWindowCapture::errorOccurred, this,
@@ -970,12 +1274,66 @@ public:
     refresh();
   }
 };
-void open(QWidget *parent) {
-  Panel dialog(parent);
-  dialog.exec();
+QDialog *create(){return new Panel;}
+void quickRecord(QDialog *panel){static_cast<Panel*>(panel)->beginQuick();}
+int checkInterface(){
+  Panel panel;
+  panel.show();
+  for(auto size:{QSize(800,600),QSize(1170,735)}){
+    panel.resize(size);
+    for(auto b:panel.findChildren<QPushButton*>("source")){
+      b->click();
+      qApp->processEvents();
+      qApp->processEvents();
+      if(panel.width()>size.width() || panel.height()>size.height()){qWarning()<<size<<panel.size();return 1;}
+      for(auto field:panel.findChildren<QPushButton*>())
+        if(field->isVisible() && field->width()<field->sizeHint().width()){qWarning()<<field->text()<<field->width()<<field->sizeHint();return 2;}
+    }
+  }
+  if(panel.QWidget::grab().isNull()) return 3;
+  panel.sources.at(1)->click();
+  QImage bg(960,540,QImage::Format_RGB32), camera(160,120,QImage::Format_RGB32);
+  bg.fill(QColor("#eef3f8"));
+  camera.fill(QColor("#116d88"));
+  panel.cam.addItem("Cámara de prueba");
+  panel.cam.setCurrentIndex(panel.cam.count()-1);
+  panel.latest=QVideoFrame(bg);
+  panel.webFrame=QVideoFrame(camera);
+  panel.stage=Panel::Previewing;
+  panel.refresh();
+  qApp->processEvents();
+  panel.tick();
+  if(!panel.record.isEnabled() || !panel.preview.adjustCamera) return 4;
+  auto &v=panel.preview;
+  auto rect=[&]{
+    auto s=v.pixmap().size();
+    return cameraBox(s,v.shape,v.corner,v.percent,v.position)
+      .translated((v.width()-s.width())/2,(v.height()-s.height())/2);
+  };
+  auto drag=[&](QPointF from,QPointF to){
+    QMouseEvent down(QEvent::MouseButtonPress,from,v.mapToGlobal(from),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent up(QEvent::MouseButtonRelease,to,v.mapToGlobal(to),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    qApp->sendEvent(&v,&down);
+    qApp->sendEvent(&v,&up);
+  };
+  auto middle=QRectF(v.rect()).center();
+  drag(rect().center(),middle);
+  if(QLineF(rect().center(),middle).length()>2 || panel.corner.currentIndex()!=4) return 5;
+  drag(rect().bottomRight(),rect().bottomRight()+QPointF(15,15));
+  if(panel.percent.value()<=23) return 6;
+  panel.stage=Panel::Recording;
+  panel.refresh();
+  panel.setCompact(true);
+  qApp->processEvents();
+  if(!panel.stop.isVisible() || !panel.pause.isVisible() || !panel.body.isHidden()) return 7;
+  panel.annotate.click();
+  if(panel.body.isHidden() || !v.interactive || !v.pen) return 8;
+  panel.stage=Panel::Idle;
+  panel.refresh();
+  if(!panel.start.isEnabled() || panel.stop.isVisible()) return 9;
+  return 0;
 }
 } // namespace Studio
-
 #ifdef Q_OS_WIN
 #include <windows.h>
 bool Studio::primaryPressed() {return (GetAsyncKeyState(VK_LBUTTON)&0x8000)!=0;}
@@ -992,3 +1350,4 @@ bool Studio::primaryPressed() {
       && (state&Button1Mask);
 }
 #endif
+

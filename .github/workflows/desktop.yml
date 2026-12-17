@@ -98,7 +98,7 @@ jobs:
           }
       - name: Comprimir ZIP portable
         run: |
-          Compress-Archive portable\* DOCapture-0.14.0-Windows-Portable-x64.zip
+          Compress-Archive portable\* DOCapture-0.15.0-Windows-Portable-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: DOCapture-Windows-portable

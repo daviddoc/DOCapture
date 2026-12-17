@@ -7,7 +7,7 @@ Icon=docapture
 Categories=Graphics;Utility;
 Terminal=false
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
-Actions=Region;Screen;
+Actions=Region;Screen;Studio;Record;
 
 [Desktop Action Region]
 Name=Capturar región
@@ -16,3 +16,11 @@ Exec=DOCapture --region
 [Desktop Action Screen]
 Name=Capturar monitor
 Exec=DOCapture --capture
+
+[Desktop Action Studio]
+Name=Abrir Studio
+Exec=DOCapture --studio
+
+[Desktop Action Record]
+Name=Iniciar grabación
+Exec=DOCapture --record

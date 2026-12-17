@@ -1,11 +1,21 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.14.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.15.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
 - [Diseño de DOCapture Studio](docs/STUDIO.md)
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
+
+## Studio 0.15
+
+Cambia de Captura a Studio en la cabecera o pulsa Ctrl + Mayús + R. El editor conserva el proyecto abierto. El cambio cierra la sesión rápida de capturas. También puedes abrir Studio desde la bandeja, el lanzador de Linux o con `--studio`. «Iniciar grabación» y `--record` solicitan la vista previa y el destino antes de iniciar la cuenta atrás. El micrófono, la cámara y el audio del equipo están desactivados al abrir Studio.
+
+1. Elige Pantalla, Cámara y Audio antes de iniciar la vista previa. En Wayland, el sistema muestra las fuentes disponibles. Para cambiar el dispositivo, cierra la vista previa.
+2. En Pantalla puedes recortar y aplicar el encuadre. En Cámara, arrastra la imagen del locutor o cambia el tamaño con el tirador inferior derecho. La posición libre se guarda en el perfil.
+3. En Salida elige formato, tamaño máximo, FPS y cuenta atrás. Durante la grabación puedes pausar, detener, silenciar la voz, silenciar toda la mezcla y apagar la cámara si estaba seleccionada.
+4. Si no activaste Anotar, al iniciar la cuenta atrás Studio se reduce a una barra que puedes minimizar. El escritorio decide si permanece encima. Ampliar recupera el panel. Anotar abre la previsualización con el lápiz activo. Los trazos se hacen en la vista previa. Coloca la barra y el panel fuera del área capturada para evitar incluirlos en el vídeo.
+5. Cuando termine la grabación, abre el archivo o vuelve a Captura. Los dispositivos deben elegirse al entrar de nuevo.
 
 ## Lens 0.14
 
@@ -53,7 +63,7 @@ La interfaz utiliza la paleta azul Midnight de DOCA Voice. En Capas puedes renom
 
 Los proyectos .docap v3 conservan las propiedades de las capas y el marco. Se pueden abrir los documentos v1 y v2. Conserva una copia al trabajar con versiones anteriores. El proyecto contiene la imagen original y las capas ocultas. Si necesitas ocultar información, utiliza Cubrir y comparte exclusivamente el PNG tras revisarlo.
 
-## Studio 0.8
+## Herramientas de tutoriales
 
 Activa **Anotar** antes de la vista previa para mantener el panel abierto. Selecciona una ventana o coloca Studio fuera de la captura. Mueve el ratón en la vista previa para el halo y la lupa. Activa Lápiz para dibujar. La pizarra cubre también la cámara y conserva sus propios trazos. Los rótulos se escriben en el campo de atajos y se muestran con Intro durante 2,5 s. Se graban en el vídeo. No se registra el teclado global. En Windows y X11, al capturar un monitor completo sin Anotar, el halo, la lupa y los pulsos de clic siguen al puntero del monitor. Los clics muy rápidos pueden no detectarse.
 

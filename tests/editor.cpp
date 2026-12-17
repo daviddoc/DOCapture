@@ -55,7 +55,7 @@ private slots:
         p.drawImage(QRect(i*240+22,54,196,200),shots[i],QRect(182,165,196,200));
       }
       p.end();
-      QVERIFY(out.save("DOCapture-Lupa-0.14.0.png"));
+      QVERIFY(out.save("DOCapture-Lupa-0.15.0.png"));
     }
   }
   void layerControls(){
@@ -230,6 +230,20 @@ private slots:
     input.close();
     QVERIFY(!file.begin(path));
     QCOMPARE(QFileInfo(path).size(), 192044);
+  }
+  void studioPlacement(){
+    QImage screen(800,450,QImage::Format_RGB32),camera(200,100,QImage::Format_RGB32);
+    screen.fill(Qt::white);
+    camera.fill(Qt::red);
+    for(int shape:{0,1,2}) for(auto pos:{QPointF(0,0),QPointF(.45,.25),QPointF(1,1)}){
+      auto r=Studio::cameraBox(screen.size(),shape,0,30,pos);
+      QVERIFY(QRectF(screen.rect()).contains(r));
+      auto smaller=Studio::cameraBox(QSize(400,225),shape,0,30,pos);
+      QCOMPARE(smaller.center()*2,r.center());
+      auto frame=Studio::compose(screen,camera,{},screen.size(),shape,0,30,false,pos);
+      QCOMPARE(frame.pixelColor(r.center().toPoint()),QColor(Qt::red));
+      QCOMPARE(frame.pixelColor(400,440),QColor(Qt::white));
+    }
   }
   void studioScreen() {
     if (!qEnvironmentVariableIsSet("DOCAPTURE_TEST_VIRTUAL_SCREEN"))

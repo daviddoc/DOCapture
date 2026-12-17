@@ -5,6 +5,7 @@
 #include "projectpath.h"
 #include "region.h"
 #include "studio.h"
+#include "workspace.h"
 #include "texttools.h"
 #include <QtNetwork>
 #include <functional>
@@ -121,6 +122,7 @@ class Editor : public QMainWindow {
   QList<QPushButton *> tools;
   QPushButton *undoBtn, *redoBtn, *color;
   QSystemTrayIcon *tray = nullptr;
+  QPointer<QDialog> studio;
   bool dirty = false, busy = false;
   QStringList names = {"Mover",      "Recortar", "Flecha",    "Rectángulo",
                        "Elipse",     "Paso",     "Texto",     "Lápiz",
@@ -576,7 +578,7 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.14.0");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.15.0");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -673,6 +675,9 @@ public:
     auto options=new QDialog(this);
     options->setWindowTitle("Opciones de captura");
     options->setMinimumWidth(330);
+    top->addWidget(Workspace::navigation(false,[this]{showStudio();}));
+    auto studioKey=new QShortcut(QKeySequence("Ctrl+Shift+R"),this);
+    connect(studioKey,&QShortcut::activated,this,[this]{showStudio();});
     auto capture=button(top,"Capturar",[this]{ take(region->isChecked()); },"Ctrl+N");
     capture->setObjectName("primary");
     auto arrow=button(top,"Opciones de captura",[options]{options->exec();});
@@ -694,8 +699,7 @@ public:
     undoBtn->setText({});redoBtn->setText({});
     undoBtn->setIcon(toolIcon(20));redoBtn->setIcon(toolIcon(21));
     top->addStretch();
-    auto studio=flat(button(top,"Studio",[this]{if(!busy) Studio::open(this);},"Ctrl+Shift+R"));
-    studio->setIcon(toolIcon(23));
+
     flat(button(top,"Copiar",[this]{
       if(!canvas->doc().image.isNull()){
         qApp->clipboard()->setImage(canvas->renderImage());info("Imagen copiada");
@@ -1092,16 +1096,25 @@ public:
       menu->addAction("Copiar texto de una región", this,
                       [this] { take(true, true); });
       menu->addAction("Capturar región", this, [this] { take(true); });
+      menu->addAction("Capturar escritorio",this,[this]{take(false,false,true);});
+      menu->addSeparator();
+      menu->addAction("Abrir Studio",this,[this]{showStudio();});
+      menu->addAction("Iniciar grabación…",this,[this]{showStudio(true);});
+      menu->addSeparator();
       auto endSession=menu->addAction("Detener sesión rápida",&cap,&Capture::stopRapid);
       endSession->setVisible(false);
       connect(&cap,&Capture::rapidChanged,endSession,[endSession](bool on,QString){endSession->setVisible(on);});
       menu->addAction("Mostrar editor", this, [this] { reveal(); });
-      menu->addAction("Salir", this, [this] { close(); });
+      menu->addAction("Salir", this, [this] {
+        if(studio && studio->property("canReturn").toBool()) studio->close();
+        close();
+      });
       tray->setContextMenu(menu);
       tray->setToolTip("DOCapture");
       connect(tray, &QSystemTrayIcon::activated, this, [this](auto reason) {
-        if (reason == QSystemTrayIcon::Trigger)
-          reveal();
+        if (reason == QSystemTrayIcon::Trigger){
+          if(studio) showStudio();else reveal();
+        }
       });
       tray->show();
       view->addAction("Minimizar a la bandeja",this,[this]{hide();});
@@ -1222,7 +1235,37 @@ public:
     }
   }
   bool afterCrop = false, quickRegion = false;
+  void showStudio(bool quick=false){
+    if(busy || qApp->activeModalWidget()) return;
+    if(!studio){
+      cap.stopRapid();
+      studio=Studio::create();
+      studio->setWindowIcon(windowIcon());
+      studio->setAttribute(Qt::WA_DeleteOnClose);
+      connect(studio,&QDialog::finished,this,[this]{
+        studio=nullptr;
+        reveal();
+      });
+      studio->setScreen(screen());
+      auto available=screen()->availableGeometry();
+      auto pos=(isVisible()?geometry():available).center()-studio->rect().center();
+      pos.setX(qMax(available.left(),qMin(pos.x(),available.right()-studio->width()+1)));
+      pos.setY(qMax(available.top(),qMin(pos.y(),available.bottom()-studio->height()+1)));
+      studio->move(pos);
+      hide();
+    }
+    if(studio->isMinimized()) studio->showNormal();
+    else studio->show();
+    studio->raise();
+    studio->activateWindow();
+    if(quick) QTimer::singleShot(0,studio,[this]{if(studio) Studio::quickRecord(studio);});
+  }
   void reveal() {
+    if(studio){
+      if(studio->property("canReturn").toBool()) studio->close();
+      else showStudio();
+      return;
+    }
     if (busy)
       return;
     if (isMaximized())
@@ -1236,7 +1279,12 @@ public:
     return waylandMode?waylandMode->currentData().toInt():
       (screens->currentIndex()==0?Capture::Desktop:Capture::Automatic);
   }
-  void take(bool crop, bool quick = false) {
+  void take(bool crop, bool quick = false, bool desktop=false) {
+    if(studio){
+      if(!studio->property("canReturn").toBool()){showStudio();return;}
+      studio->close();
+      if(studio) return;
+    }
     if (busy || QApplication::activeModalWidget())
       return;
 
@@ -1244,15 +1292,16 @@ public:
     afterCrop = crop;
     quickRegion = quick;
     hide();
-    QTimer::singleShot(300 + 1000 * delay->value(), this, [this] {
+    QTimer::singleShot(300 + 1000 * delay->value(), this, [this,desktop] {
       int i = screens->currentIndex() - (Capture::portal()?0:2);
       auto s =
           i < 0 ? qApp->screenAt(QCursor::pos()) : qApp->screens().value(i);
       target = s ? s : qApp->primaryScreen();
-      cap.grab(target, cursor->isChecked(),mode());
+      cap.grab(target, cursor->isChecked(),desktop?Capture::Desktop:mode());
     });
   }
   void closeEvent(QCloseEvent *e) override {
+    if(studio){e->ignore();showStudio();return;}
     if (confirm()) {
       cap.stopRapid();
       e->accept();
@@ -1354,6 +1403,22 @@ int main(int argc, char **argv) {
     QTabBar::tab:selected {color:#81baff;border-bottom:2px solid #60a5fa}
     QStatusBar {color:#a7b3c5;border-top:1px solid #303947}
     QStatusBar::item {border:0}
+    QPushButton#space,QPushButton#source {background:transparent;color:#bfd0e4;border:1px solid transparent;padding:7px 10px}
+    QPushButton#source {text-align:left;padding:9px}
+    QPushButton#space:hover,QPushButton#source:hover {background:#263548}
+    QPushButton#space:checked,QPushButton#source:checked {background:#203c5a;color:#a8d1ff;border-color:#365878}
+    QPushButton#space:focus,QPushButton#source:focus {border:1px solid #60a5fa}
+    QLabel#heading {font-weight:bold;font-size:17px;padding-bottom:5px}
+    QLabel#hint {color:#a7b9d1}
+    QLabel#clock {font-weight:bold;font-size:16px;padding:3px 6px}
+    QWidget#mixPanel {border-top:1px solid #374253}
+    QStackedWidget#properties {border-left:1px solid #374253}
+    QProgressBar {background:#0d141e;border:1px solid #344256;border-radius:4px;text-align:center}
+    QProgressBar::chunk {background:#3988e3;border-radius:3px}
+    QPushButton#record:enabled {background:#be3348;color:white;border:1px solid #fd6a7c}
+    QPushButton#stop:enabled {color:#ffabb6;border-color:#9c4a59;background:#462831}
+    QSlider::groove:horizontal {background:#35445a;height:5px;border-radius:2px}
+    QSlider::handle:horizontal {background:#b3d5ff;width:13px;border-radius:6px;margin:-4px 0}
   )CSS");
   auto args = app.arguments();
   if(args.contains("--check-interface")){
@@ -1362,12 +1427,23 @@ int main(int argc, char **argv) {
     return w.checkInterface()?0:1;
   }
   if (args.contains("--check-studio")) {
-    QTimer::singleShot(350, [] {
-      if (auto d = qApp->activeModalWidget())
-        d->close();
-    });
-    Studio::open(nullptr);
-    return 0;
+    int result=Studio::checkInterface();
+    if(result) return result;
+    Editor editor(true);
+    editor.show();
+    app.processEvents();
+    editor.showStudio();
+    app.processEvents();
+    auto active=app.activeWindow();
+    if(editor.isVisible()) return 10;
+    auto windows=app.topLevelWidgets();
+    for(auto window:windows)
+      if(window->isVisible() && window->objectName()=="studio") active=window;
+    if(!active || active->objectName()!="studio") return 11;
+    for(auto button:active->findChildren<QPushButton*>("space"))
+      if(!button->isChecked()) button->click();
+    app.processEvents();
+    return editor.isVisible()?0:12;
   }
   if (args.contains("--check-encoder")) {
     QTemporaryDir tmp;
@@ -1394,7 +1470,9 @@ int main(int argc, char **argv) {
                                                    QCryptographicHash::Sha256)
                               .toHex()
                               .left(16));
-  QByteArray cmd = args.contains("--ocr")       ? "ocr"
+  QByteArray cmd = args.contains("--studio") ? "studio"
+                   : args.contains("--record") ? "record"
+                   : args.contains("--ocr")       ? "ocr"
                    : args.contains("--region")  ? "region"
                    : args.contains("--capture") ? "capture"
                                                 : "show";
@@ -1419,6 +1497,8 @@ int main(int argc, char **argv) {
   auto invoke = [&](QByteArray c) {
     if (c == "show")
       editor.reveal();
+    else if (c == "studio" || c == "record")
+      editor.showStudio(c == "record");
     else if (c == "ocr")
       editor.take(true, true);
     else if (c == "capture" || c == "region")
