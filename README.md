@@ -1,11 +1,17 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.10.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.11.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
 - [Diseño de DOCapture Studio](docs/STUDIO.md)
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
+
+## Capturas en KDE y lupa 0.11
+
+En KDE Plasma con Wayland y Spectacle instalado, Captura ofrece Monitor actual (predeterminado), Todo el escritorio y Selector del sistema. Los dos primeros llaman a Spectacle en segundo plano y permiten incluir el cursor. Activa Seleccionar región para abrir directamente el recorte de DOCapture. Sin Spectacle se conserva el portal interactivo. Si falla la captura directa puedes elegir el selector del sistema. En Kubuntu el paquete es kde-spectacle. Reinicia DOCapture después de instalarlo. El vídeo de Studio mantiene su selector de fuentes.
+
+En el selector de región, X alterna entre cruz, cuadrado y los dos juntos. M muestra u oculta la lupa. La última mira elegida se guarda al salir de la selección y se puede modificar en Preferencias.
 
 ## Interfaz 0.10
 

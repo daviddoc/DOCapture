@@ -3,6 +3,7 @@
 #include <windows.h>
 #else
 #include <QtDBus>
+#include "kdecapture.h"
 #include <X11/Xlib.h>
 #include <X11/extensions/Xfixes.h>
 #include <X11/keysym.h>
@@ -99,7 +100,28 @@ bool Capture::hotkey(bool enabled, int index) {
 #endif
   return enabled == registered;
 }
-void Capture::grab(QScreen *screen, bool cursor) {
+bool Capture::kdeDirect() {
+#ifdef Q_OS_WIN
+  return false;
+#else
+  return portal() && !KdeCapture::program().isEmpty();
+#endif
+}
+void Capture::grab(QScreen *screen, bool cursor, int waylandMode) {
+  directImage=false;
+#ifndef Q_OS_WIN
+  if (waylandMode!=2 && kdeDirect()) {
+    KdeCapture::start(this,KdeCapture::program(),waylandMode==1,cursor,[this](QImage image) {
+      if(image.isNull()){
+        emit ready({}, "Spectacle no devolvió la captura. Elige «Selector del sistema» en Captura.");
+        return;
+      }
+      directImage=true;
+      emit ready(image,{});
+    });
+    return;
+  }
+#endif
 #ifndef Q_OS_WIN
   if (portal()) {
     auto bus = QDBusConnection::sessionBus();

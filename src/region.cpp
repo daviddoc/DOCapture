@@ -120,11 +120,12 @@ void Region::paintEvent(QPaintEvent *) {
     p.setPen(QColor("#dbeafe"));
     p.drawText(box, Qt::AlignCenter, s);
   };
-  if (area.isEmpty())
-    badge(QRect(width() / 2 - 280, 18, 560, 38),
-          "Arrastra para seleccionar   ·   M  Lupa   ·   Ctrl+A  Todo   ·   "
-          "Esc  Salir" +
-              QString(previous.isEmpty() ? "" : "   ·   R  Repetir"));
+  if (area.isEmpty()) {
+    QString text="Arrastra · M Lupa · X Mira · Ctrl+A Todo · Esc Salir";
+    if(!previous.isEmpty()) text+=" · R Repetir";
+    int w=qMin(width()-10,p.fontMetrics().horizontalAdvance(text)+28);
+    badge(QRect((width()-w)/2,18,w,38),p.fontMetrics().elidedText(text,Qt::ElideRight,w-12));
+  }
   else
     badge(QRect(qBound(0, int(r.left()), qMax(0, width() - 180)),
                 r.top() > 43 ? r.top() - 38 : r.top() + 8, 180, 29),
@@ -141,11 +142,24 @@ void Region::paintEvent(QPaintEvent *) {
     p.setPen(QPen(QColor("#60a5fa"), 2));
     p.setBrush(Qt::NoBrush);
     p.drawRect(box);
-    p.drawRect(QRect(box.center() - QPoint(3, 3), QSize(6, 6)));
-    badge(QRect(u, v + 158, 155, 28), QString("%1, %2  %3")
-                                          .arg(pos.x())
-                                          .arg(pos.y())
-                                          .arg(source.pixelColor(pos).name()));
+    const QPoint c=box.center();
+    auto drawMarker=[&](QColor color,int thickness){
+      p.setPen(QPen(color,thickness,Qt::SolidLine,Qt::FlatCap));
+      if(marker!=Cross)
+        p.drawRect(QRect(c-QPoint(3,3),QSize(6,6)));
+      if(marker!=Square){
+        int gap=marker==Both?6:3;
+        for(int sign:{-1,1}){
+          p.drawLine(c+QPoint(sign*gap,0),c+QPoint(sign*58,0));
+          p.drawLine(c+QPoint(0,sign*gap),c+QPoint(0,sign*58));
+        }
+      }
+    };
+    drawMarker(QColor("#07101c"),3);
+    drawMarker(QColor("#60a5fa"),1);
+    auto label=QString("%1, %2  %3").arg(pos.x()).arg(pos.y()).arg(source.pixelColor(pos).name());
+    int w=qMax(155,p.fontMetrics().horizontalAdvance(label)+16);
+    badge(QRect(qBound(0,u,qMax(0,width()-w)),v+158,w,28),label);
   }
 }
 void Region::mousePressEvent(QMouseEvent *e) {
@@ -212,6 +226,10 @@ void Region::finish(int code) {
 void Region::keyPressEvent(QKeyEvent *e) {
   if (e->key() == Qt::Key_Escape) {
     reject();
+    return;
+  }
+  if (e->key()==Qt::Key_X && e->modifiers()==Qt::NoModifier) {
+    if(!e->isAutoRepeat()) setMarker((marker+1)%3);
     return;
   }
   if (e->key() == Qt::Key_M) {

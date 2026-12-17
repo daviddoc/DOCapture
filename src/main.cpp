@@ -100,6 +100,7 @@ class Editor : public QMainWindow {
   Capture cap{this};
   QSettings cfg{folder() + "/capture.ini", QSettings::IniFormat};
   QComboBox *screens = new QComboBox;
+  QComboBox *waylandMode = nullptr;
   QSpinBox *delay = new QSpinBox, *stroke = new QSpinBox;
   QCheckBox *cursor = new QCheckBox("Incluir cursor"),
             *region = new QCheckBox("Seleccionar región"),
@@ -214,11 +215,16 @@ class Editor : public QMainWindow {
     form.addRow(&labels);
     form.addRow("Espacio entre imágenes", &gap);
     form.addRow("Grosor al iniciar", &width);
+    QComboBox marker;
+    marker.addItems({"Cruz","Cuadrado","Cruz y cuadrado"});
+    marker.setCurrentIndex(qBound(0,cfg.value("loupeMarker",0).toInt(),2));
+    form.addRow("Mira de la lupa (X)",&marker);
     QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     form.addRow(&buttons);
     connect(&buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
     connect(&buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
     if (d.exec()) {
+      cfg.setValue("loupeMarker",marker.currentIndex());
       cfg.setValue("icons", icon.value());
       cfg.setValue("labels", labels.isChecked());
       cfg.setValue("gap", gap.value());
@@ -499,7 +505,7 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.10.0");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.11.0");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -697,6 +703,19 @@ public:
     monitors();
     screens->setVisible(!Capture::portal());
     box->addWidget(screens);
+    if(Capture::kdeDirect()){
+      waylandMode=new QComboBox;
+      waylandMode->setAccessibleName("Captura de pantalla en KDE");
+      waylandMode->addItems({"Monitor actual","Todo el escritorio","Selector del sistema"});
+      waylandMode->setCurrentIndex(qBound(0,cfg.value("kdeMode",0).toInt(),2));
+      waylandMode->setToolTip("Monitor actual y escritorio usan Spectacle en segundo plano.");
+      box->addWidget(waylandMode);
+      connect(waylandMode,&QComboBox::currentIndexChanged,this,[this](int mode){
+        cfg.setValue("kdeMode",mode);
+        cursor->setVisible(mode!=2);
+        lastRect={};
+      });
+    }
     connect(qApp, &QGuiApplication::screenAdded, this, [this] { monitors(); });
     connect(qApp, &QGuiApplication::screenRemoved, this,
             [this] { monitors(); });
@@ -732,10 +751,11 @@ public:
     if (Capture::portal()) {
       keys->hide();
       refresh->hide();
-      cursor->hide();
+      cursor->setVisible(waylandMode && waylandMode->currentIndex()!=2);
       shortcut->hide();
       auto help = new QLabel(
-          "El sistema controla el cursor.\nAtajo de KDE · --region");
+          waylandMode ? "Atajo de KDE · --region" :
+          "Selector del sistema. En KDE instala Spectacle para la captura directa.");
       help->setWordWrap(true);
       box->addWidget(help);
     }
@@ -910,12 +930,14 @@ public:
       }
       Region picker(img, img.size() == lastSize ? lastRect : QRect(),
                     quickRegion);
-      if (target) {
+      picker.setMarker(cfg.value("loupeMarker",0).toInt());
+      if (target && !cap.directImage) {
         picker.setScreen(target);
         picker.move(target->geometry().topLeft());
       }
       picker.setWindowState(Qt::WindowFullScreen);
       int action = picker.exec();
+      cfg.setValue("loupeMarker",picker.markerStyle());
       if (quickRegion && action == Region::Edit)
         action = Region::QuickText;
       if (action == QDialog::Rejected) {
@@ -1104,7 +1126,7 @@ public:
       auto s =
           i < 0 ? qApp->screenAt(QCursor::pos()) : qApp->screens().value(i);
       target = s ? s : qApp->primaryScreen();
-      cap.grab(target, cursor->isChecked());
+      cap.grab(target, cursor->isChecked(),waylandMode?waylandMode->currentIndex():2);
     });
   }
   void closeEvent(QCloseEvent *e) override {

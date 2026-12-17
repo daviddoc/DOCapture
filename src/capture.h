@@ -13,7 +13,9 @@ public:
   ~Capture();
   bool hotkey(bool enabled, int index = 0);
   static bool portal();
-  void grab(QScreen *screen, bool cursor);
+  static bool kdeDirect();
+  void grab(QScreen *screen, bool cursor, int waylandMode = 2);
+  bool directImage = false;
 public slots:
   void response(uint code, const QVariantMap &data);
 signals:

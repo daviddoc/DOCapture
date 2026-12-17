@@ -5,6 +5,9 @@ class Region : public QDialog {
 public:
   enum Action { Edit = 20, Copy, Save, Pin, Ocr, Lens, QuickText };
   explicit Region(QImage image, QRect last = {}, bool quick = false);
+  enum Marker { Cross, Square, Both };
+  void setMarker(int value) { marker = qBound(0,value,2); update(); }
+  int markerStyle() const { return marker; }
   QRect selection() const { return area; }
   QImage resultImage() const {
     return area.isEmpty() ? QImage() : source.copy(area);
@@ -24,6 +27,7 @@ private:
   QPoint anchor, hover;
   QWidget *bar;
   bool loupe = true;
+  int marker = Cross;
   int drag = 0;
   QRectF frame() const;
   QRectF displayArea() const;

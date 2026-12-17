@@ -1,3 +1,4 @@
+#include "kdecapture.h"
 #include "tutorial.h"
 #include "canvas.h"
 #include "lens.h"
@@ -19,6 +20,88 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void loupeMarker(){
+    QImage page(640,480,QImage::Format_RGB32);
+    page.fill(QColor("#f4f7fc"));
+    QPainter painter(&page);
+    painter.fillRect(0,0,180,480,QColor("#254c85"));
+    painter.fillRect(0,0,640,150,QColor("#8bcaff"));
+    painter.end();
+    Region region(page);
+    region.resize(page.size());
+    region.show();
+    QCoreApplication::processEvents();
+    QPointF pos(180,150);
+    QMouseEvent move(QEvent::MouseMove,pos,pos,Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+    QApplication::sendEvent(&region,&move);
+    QList<QImage> shots;
+    for(int i=0;i<3;++i){
+      QCOMPARE(region.markerStyle(),i);
+      shots<<region.grab().toImage();
+      QTest::keyClick(&region,Qt::Key_X);
+    }
+    QCOMPARE(region.markerStyle(),0);
+    QVERIFY(shots[0]!=shots[1] && shots[1]!=shots[2] && shots[2]!=shots[0]);
+    QTest::keyClick(&region,Qt::Key_A,Qt::ControlModifier);
+    QCOMPARE(region.resultImage().pixelColor(180,150),page.pixelColor(180,150));
+    if(qEnvironmentVariableIsSet("DOCAPTURE_MARKER_PREVIEW")){
+      QImage out(720,272,QImage::Format_RGB32);
+      out.fill(QColor("#191f29"));
+      QPainter p(&out);
+      p.setPen(QColor("#dbeafe"));
+      QFont f=p.font();f.setPixelSize(18);f.setBold(true);p.setFont(f);
+      QStringList labels{"Cruz","Cuadrado","Cruz y cuadrado"};
+      for(int i=0;i<3;i++){
+        p.drawText(QRect(i*240,6,240,44),Qt::AlignCenter,labels[i]);
+        p.drawImage(QRect(i*240+22,54,196,200),shots[i],QRect(182,165,196,200));
+      }
+      p.end();
+      QVERIFY(out.save("DOCapture-Lupa-0.11.0.png"));
+    }
+  }
+#ifdef Q_OS_LINUX
+  void kdeBackground(){
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    QImage page(90,60,QImage::Format_RGB32);
+    page.fill(Qt::cyan);
+    QVERIFY(page.save(tmp.filePath("sample.png")));
+    QFile fake(tmp.filePath("spectacle"));
+    QVERIFY(fake.open(QIODevice::WriteOnly));
+    fake.write(R"script(#!/bin/sh
+set -eu
+[ "$1" = "--background" ]
+[ "$2" = "--nonotify" ]
+case "$3" in
+  --current) [ "$4" = "--pointer" ]; shift ;;
+  --fullscreen) ;;
+  *) exit 2 ;;
+esac
+[ "$4" = "--output" ]
+[ "$#" = 5 ]
+cp "$(dirname "$0")/sample.png" "$5"
+echo "$5" >"$(dirname "$0")/last"
+)script");
+    fake.close();
+    QVERIFY(fake.setPermissions(QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
+    for(bool desktop:{false,true}){
+      int replies=0;
+      QImage result;
+      QObject owner;
+      KdeCapture::start(&owner,fake.fileName(),desktop,!desktop,[&](QImage im){result=im;++replies;});
+      QTRY_COMPARE_WITH_TIMEOUT(replies,1,5000);
+      QCOMPARE(result.size(),page.size());
+      QCOMPARE(result.pixelColor(1,1),QColor(Qt::cyan));
+      QFile last(tmp.filePath("last"));
+      QVERIFY(last.open(QIODevice::ReadOnly));
+      QVERIFY(!QFile::exists(QString::fromUtf8(last.readAll().trimmed())));
+    }
+    bool failed=false;
+    QObject owner;
+    KdeCapture::start(&owner,tmp.filePath("missing"),false,false,[&](QImage img){failed=img.isNull();});
+    QTRY_VERIFY_WITH_TIMEOUT(failed,3000);
+  }
+#endif
   void layerControls(){
     Canvas editor;
     QImage bg(240,150,QImage::Format_RGB32);
