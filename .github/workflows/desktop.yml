@@ -84,7 +84,7 @@ jobs:
       - name: Verificar arranque sin Qt en el PATH
         run: |
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          foreach ($mode in '--self-test','--check-studio') {
+          foreach ($mode in '--self-test','--check-interface','--check-studio') {
             $process = Start-Process portable\DOCapture.exe -ArgumentList $mode -PassThru
             if (!$process.WaitForExit(30000)) {
               $process.Kill()
@@ -94,7 +94,7 @@ jobs:
           }
       - name: Comprimir ZIP portable
         run: |
-          Compress-Archive portable\* DOCapture-0.9.0-Windows-Portable-x64.zip
+          Compress-Archive portable\* DOCapture-0.10.0-Windows-Portable-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: DOCapture-Windows-portable

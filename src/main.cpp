@@ -7,6 +7,7 @@
 #include "texttools.h"
 #include <QtNetwork>
 #include <functional>
+#include <algorithm>
 #include <utility>
 
 static QIcon toolIcon(int tool) {
@@ -163,8 +164,9 @@ class Editor : public QMainWindow {
     propertyHint->setText(help);
     propertyHint->setVisible(!help.isEmpty());
   }
+  QPushButton *removeButton=nullptr;
   void applyAppearance() {
-    int px = cfg.value("icons", 20).toInt();
+    int px = qBound(16,cfg.value("icons", 20).toInt(),32);
     bool labels = cfg.value("labels", true).toBool();
     for (int i = 0; i < tools.size(); i++) {
       auto b = tools[i];
@@ -173,7 +175,16 @@ class Editor : public QMainWindow {
       b->setStyleSheet(labels ? "text-align:left;padding:4px 7px"
                               : "padding:5px");
     }
-    toolArea->setFixedWidth((labels ? 130 : 38) + px);
+    int widest=0;
+    for(auto b:tools) {
+      b->ensurePolished();
+      widest=qMax(widest,b->sizeHint().width());
+    }
+    removeButton->setText(labels?"Eliminar":QString());
+    removeButton->setIcon(labels?QIcon():style()->standardIcon(QStyle::SP_TrashIcon));
+    removeButton->setAccessibleName("Eliminar");
+    widest=qMax(widest,removeButton->sizeHint().width());
+    toolArea->setFixedWidth(widest+style()->pixelMetric(QStyle::PM_ScrollBarExtent)+12);
   }
   void settingsDialog() {
     QDialog d(this);
@@ -379,6 +390,8 @@ class Editor : public QMainWindow {
   QPushButton *button(QBoxLayout *row, QString title, Fn fn,
                       QString keys = {}) {
     auto *b = new QPushButton(title);
+    b->setSizePolicy(QSizePolicy::Minimum,QSizePolicy::Fixed);
+    b->setAccessibleName(title);
     row->addWidget(b);
     connect(b, &QPushButton::clicked, this, fn);
     if (!keys.isEmpty()) {
@@ -479,13 +492,14 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.9.0");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.10.0");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
       tools[i]->setChecked(canvas->tool == i);
     color->setStyleSheet("background:" + canvas->ink.name() + ";color:" +
                          (canvas->ink.lightness() > 130 ? "black" : "white"));
+    QSignalBlocker strokeSync(stroke),opacitySync(opacity);
     stroke->setValue(canvas->widthPx);
     refreshStyle();
     const Mark *mark=canvas->selected>=0?&doc.marks.at(canvas->selected):nullptr;
@@ -534,6 +548,8 @@ class Editor : public QMainWindow {
   }
   void monitors() {
     auto last = screens->currentText();
+    screens->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    screens->setMinimumContentsLength(12);
     screens->clear();
     screens->addItem("Monitor del cursor");
     for (auto s : qApp->screens())
@@ -611,7 +627,7 @@ public:
     left->setSpacing(3);
     toolArea->setWidget(rail);
     toolArea->setWidgetResizable(true);
-    toolArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    toolArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     body->addWidget(toolArea);
     canvas->widthPx = qBound(1, cfg.value("width", 6).toInt(), 36);
     for (int t : {Arrow, Step, Box, Lens, Picture})
@@ -628,30 +644,56 @@ public:
       b->setAccessibleName(names[i]);
       tools << b;
     }
-    applyAppearance();
     left->addStretch();
-    button(left, "Eliminar", [this] { canvas->erase(); }, "Delete");
+    removeButton=button(left, "Eliminar", [this] { canvas->erase(); }, "Delete");
+    applyAppearance();
     auto scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
     scroll->setWidget(canvas);
     body->addWidget(scroll, 1);
     auto right = new QWidget;
-    right->setFixedWidth(217);
-    auto box = new QVBoxLayout(right);
-    box->setContentsMargins(5, 2, 5, 2);
+    auto inspector = new QVBoxLayout(right);
+    inspector->setContentsMargins(2,0,3,2);
+    inspector->setSpacing(6);
     auto rightScroll = new QScrollArea;
-    rightScroll->setFixedWidth(238);
+    rightScroll->setObjectName("inspector");
     rightScroll->setWidgetResizable(true);
-    rightScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     rightScroll->setWidget(right);
     body->addWidget(rightScroll);
-    box->addWidget(new QLabel("<b>CAPTURA</b>"));
+    auto section=[&](QString label,QString id,int stretch=0){
+      auto heading=new QPushButton(label);
+      heading->setObjectName("section");
+      heading->setCheckable(true);
+      heading->setAccessibleName(label);
+      heading->setToolTip("Mostrar u ocultar " + label.toLower());
+      inspector->addWidget(heading);
+      auto panel=new QWidget;
+      auto inner=new QVBoxLayout(panel);
+      inner->setContentsMargins(2,0,2,1);
+      inner->setSpacing(5);
+      inspector->addWidget(panel,stretch);
+      QString key="panels/"+id;
+      auto change=[panel,heading](bool open){
+        panel->setVisible(open);
+        heading->setIcon(QIcon(open?":/ui/up.xpm":":/ui/down.xpm"));
+        heading->setIconSize(QSize(12,8));
+      };
+      heading->setChecked(cfg.value(key,true).toBool());
+      change(heading->isChecked());
+      connect(heading,&QPushButton::toggled,this,[this,key,change,testing](bool open){
+        change(open);
+        if(!testing) cfg.setValue(key,open);
+      });
+      return inner;
+    };
+    auto box=section("Captura","capture");
     monitors();
     screens->setVisible(!Capture::portal());
     box->addWidget(screens);
     connect(qApp, &QGuiApplication::screenAdded, this, [this] { monitors(); });
     connect(qApp, &QGuiApplication::screenRemoved, this,
             [this] { monitors(); });
+    delay->setAccessibleName("Retardo de captura");
     delay->setRange(0, 60);
     delay->setPrefix("Retardo   ");
     delay->setSuffix(" s");
@@ -686,11 +728,11 @@ public:
       cursor->hide();
       shortcut->hide();
       auto help = new QLabel(
-          "El portal gestiona el cursor.\nAtajo de KDE: usa --region");
+          "El sistema controla el cursor.\nAtajo de KDE · --region");
       help->setWordWrap(true);
       box->addWidget(help);
     }
-    box->addWidget(new QLabel("<b>ANOTACIÓN</b>"));
+    box=section("Anotación","annotation");
     auto style = new QHBoxLayout;
     box->addLayout(style);
     color = button(style, "Color", [this] {
@@ -700,24 +742,29 @@ public:
         sync();
       }
     });
+    stroke->setAccessibleName("Grosor");
     stroke->setRange(1, 36);
     stroke->setSuffix(" px");
     style->addWidget(stroke);
-    connect(stroke, &QSpinBox::editingFinished, this, [this] {
+    stroke->setKeyboardTracking(false);
+    connect(stroke, &QSpinBox::valueChanged, this, [this] {
       if (stroke->value() != canvas->widthPx)
         canvas->style(canvas->ink, stroke->value());
     });
+    styles->setAccessibleName("Estilo de anotación");
     box->addWidget(styles);
     propertyHint->setWordWrap(true);
     box->addWidget(propertyHint);
+    propertyHint->setStyleSheet("color:#b4c6df");
     connect(styles, &QComboBox::activated, this, [this](int value) {
       int i = canvas->selected,
           t = i >= 0 ? canvas->doc().marks.at(i).type : canvas->tool;
       cfg.setValue(QString("style/%1").arg(t), value);
       canvas->variant(t, value);
     });
-    box->addWidget(new QLabel("<b>CAPAS</b>"));
-    layers->setMinimumHeight(110);
+    box=section("Capas","layers",1);
+    layers->setMinimumHeight(100);
+    layers->setAccessibleName("Capas");
     box->addWidget(layers, 1);
     connect(layers, &QListWidget::currentRowChanged, this, [this](int r) {
       if (r >= 0)
@@ -730,19 +777,21 @@ public:
     box->addLayout(flags);
     flags->addWidget(shown);
     flags->addWidget(locked);
+    opacity->setAccessibleName("Opacidad");
     opacity->setRange(0,100);
     opacity->setPrefix("Opacidad   ");
     opacity->setSuffix(" %");
     box->addWidget(opacity);
     for(auto c:{shown,locked})
       connect(c,&QCheckBox::clicked,this,[this]{applyLayer();});
-    connect(opacity,&QSpinBox::editingFinished,this,[this]{applyLayer();});
+    opacity->setKeyboardTracking(false);
+    connect(opacity,&QSpinBox::valueChanged,this,[this]{applyLayer();});
     connect(titleEdit,&QLineEdit::editingFinished,this,[this]{applyLayer();});
     auto organize=new QHBoxLayout;
     box->addLayout(organize);
     button(organize,"Organizar",[this]{arrangeDialog();},"Ctrl+Shift+G");
     button(organize,"Marco",[this]{frameDialog();});
-    box->addWidget(new QLabel("<b>TEXTO</b>"));
+    box=section("Texto y OCR","text");
     auto txt = new QHBoxLayout;
     box->addLayout(txt);
     button(
@@ -776,6 +825,16 @@ public:
         moreText, "Portapapeles", [this] { TextTools::clipboard(this, cfg); },
         "Ctrl+Shift+V");
     button(moreText, "Motores", [this] { TextTools::engines(this, cfg); });
+    right->ensurePolished();
+    int natural=0;
+    for(int i=1;i<inspector->count();i+=2) {
+      auto panel=inspector->itemAt(i)->widget();
+      natural=qMax(natural,panel->layout()->minimumSize().width());
+    }
+    const auto fm=delay->fontMetrics();
+    int panelWidth=std::max({260,natural+12,2*fm.horizontalAdvance("PDF buscable")+62,
+                          fm.horizontalAdvance("Redondeado y sombra")+72});
+    rightScroll->setFixedWidth(panelWidth+this->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
     auto bottom = new QHBoxLayout;
     v->addLayout(bottom);
     undoBtn = button(bottom, "Deshacer", [this] { canvas->undo(); }, "Ctrl+Z");
@@ -790,6 +849,12 @@ public:
         },
         "Ctrl+Shift+F");
     bottom->addStretch();
+    auto panels=button(bottom,"Paneles",[this,rightScroll]{
+      bool show=rightScroll->isHidden();
+      rightScroll->setVisible(show);
+      toolArea->setVisible(show);
+    },"F6");
+    panels->setToolTip("Mostrar u ocultar los paneles laterales · F6");
     button(
         bottom, "Studio",
         [this] {
@@ -897,6 +962,43 @@ public:
       button(bottom, "A bandeja", [this] { hide(); });
     }
   }
+  bool checkInterface() {
+    for(const auto path:{":/ui/up.xpm",":/ui/down.xpm",":/ui/check.xpm"})
+      if(QPixmap(path).isNull()) return false;
+    auto inspector=findChild<QScrollArea*>("inspector");
+    if(!inspector) return false;
+    for(auto button:findChildren<QPushButton*>("section")) button->setChecked(true);
+    QImage base(400,250,QImage::Format_RGB32);
+    base.fill(Qt::white);
+    canvas->load({base,{{Arrow,{35,40},{230,180},QColor("#2563eb"),6}}});
+    canvas->select(0);
+    show();
+    for(auto size:{QSize(800,600),QSize(1024,680),QSize(1843,1050)}) {
+      resize(size);
+      qApp->processEvents();
+      for(auto b:findChildren<QPushButton*>()) {
+        if(b->isVisible() && b->width()<b->sizeHint().width()){
+          qWarning()<<"Clipped"<<b->text()<<b->size()<<b->sizeHint();
+          return false;
+        }
+      }
+      if(inspector->horizontalScrollBar()->maximum() || toolArea->horizontalScrollBar()->maximum())
+        return false;
+    }
+    auto click=[](QSpinBox *field,bool up){
+      QPointF pt(field->width()-13,up?8:field->height()-8);
+      QMouseEvent down(QEvent::MouseButtonPress,pt,field->mapToGlobal(pt),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+      QMouseEvent release(QEvent::MouseButtonRelease,pt,field->mapToGlobal(pt),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+      qApp->sendEvent(field,&down);
+      qApp->sendEvent(field,&release);
+    };
+    click(stroke,true);
+    click(opacity,false);
+    if(canvas->doc().marks.at(0).width!=7 || canvas->doc().marks.at(0).opacity!=99) return false;
+    click(stroke,false);
+    click(opacity,true);
+    return canvas->doc().marks.at(0).width==6 && canvas->doc().marks.at(0).opacity==100;
+  }
   QCheckBox *refresh = nullptr;
   int pending = 0;
   QPointer<QScreen> target;
@@ -992,7 +1094,7 @@ int main(int argc, char **argv) {
 #ifndef Q_OS_WIN
   const auto old = QDir::cleanPath(folder() + "/../DOCA-Capture/capture.ini");
   const auto current = folder() + "/capture.ini";
-  if (!app.arguments().contains("--self-test") && QFile::exists(old) &&
+  if (!app.arguments().contains("--self-test") && !app.arguments().contains("--check-interface") && QFile::exists(old) &&
       !QFile::exists(current)) {
     QDir().mkpath(folder());
     QFile::copy(old, current);
@@ -1005,20 +1107,67 @@ int main(int argc, char **argv) {
   palette.setColor(QPalette::Accent,QColor("#60a5fa"));
   palette.setColor(QPalette::Link,QColor("#60a5fa"));
   app.setPalette(palette);
-  app.setStyleSheet(
-      "QWidget{background:#1b212a;color:#ecf0f7;font-size:14px} "
-      "QPushButton,QComboBox,QSpinBox{background:#2b3340;border:1px solid "
-      "#394554;border-radius:6px;padding:7px} "
-      "QPushButton:hover{background:#384757} "
-      "QPushButton:checked,QPushButton#primary{background:#60a5fa;color:#"
-      "0b1c34} QPushButton:disabled{color:#838991} "
-      "QListWidget,QPlainTextEdit,QLineEdit{background:#11161e;border:1px "
-      "solid #364251;padding:4px} QListWidget::item{padding:5px} "
-      "QListWidget::item:selected{background:#1e3a5f;color:#dbeafe;border-left:3px solid #60a5fa}"
-      "QPushButton:focus,QComboBox:focus,QSpinBox:focus,QLineEdit:focus,QPlainTextEdit:focus{border:1px solid #60a5fa}"
-      "QSlider::sub-page:horizontal,QProgressBar::chunk{background:#60a5fa}"
-      "QLineEdit,QPlainTextEdit,QTextEdit{selection-background-color:#2563eb;selection-color:white} QScrollArea{border:0}");
+  app.setStyleSheet(R"CSS(
+    QWidget {background:#191f29;color:#e8eef8;font-size:14px}
+    QToolTip {color:#f5f9ff;background:#263852;border:1px solid #6084ac;padding:5px}
+    QPushButton,QComboBox,QAbstractSpinBox {
+      background:#2a3444;border:1px solid #404d60;border-radius:6px;
+      padding:6px 8px;min-height:18px
+    }
+    QPushButton:hover,QComboBox:hover,QAbstractSpinBox:hover {background:#35445a;border-color:#637996}
+    QPushButton:pressed {background:#1e3a5f}
+    QPushButton:checked,QPushButton#primary {background:#60a5fa;color:#081c35;border-color:#74b2fd}
+    QPushButton:checked:hover,QPushButton#primary:hover {background:#8ac2ff}
+    QPushButton#primary:pressed {background:#4692eb}
+    QPushButton:disabled,QPushButton#primary:disabled,QComboBox:disabled,QAbstractSpinBox:disabled {
+      color:#97a6bb;background:#222b37;border-color:#344051
+    }
+    QPushButton#section,QPushButton#section:checked {
+      text-align:left;padding:3px 5px;background:#202c3c;color:#b9d8ff;
+      border:1px solid #2e4058;border-radius:5px;font-weight:bold
+    }
+    QPushButton#section:hover {background:#2b3e57}
+    QCheckBox {spacing:7px;min-height:20px}
+    QCheckBox::indicator {width:15px;height:15px;border:1px solid #8597b0;border-radius:4px;background:#111923}
+    QCheckBox::indicator:hover {border-color:#9aceff}
+    QCheckBox::indicator:checked {background:#60a5fa;border-color:#60a5fa;image:url(:/ui/check.xpm)}
+    QCheckBox::indicator:disabled {background:#2c3542;border-color:#4b586b}
+    QCheckBox::indicator:checked:disabled {background:#71829a}
+    QCheckBox:disabled {color:#94a3b8}
+    QListWidget,QPlainTextEdit,QLineEdit,QComboBox QAbstractItemView {
+      background:#101722;border:1px solid #36465c;border-radius:4px;padding:4px;
+      selection-background-color:#2563eb;selection-color:white
+    }
+    QAbstractSpinBox,QComboBox {padding-right:30px}
+    QAbstractSpinBox QLineEdit,QComboBox QLineEdit {border:0;background:transparent;padding:0}
+    QAbstractSpinBox::up-button,QAbstractSpinBox::down-button,QComboBox::drop-down {
+      subcontrol-origin:border;width:26px;background:#374960;border-left:1px solid #4d627d
+    }
+    QAbstractSpinBox::up-button {subcontrol-position:top right;border-top-right-radius:6px;border-bottom:1px solid #202c3c}
+    QAbstractSpinBox::down-button {subcontrol-position:bottom right;border-bottom-right-radius:6px}
+    QComboBox::drop-down {subcontrol-position:top right;border-top-right-radius:6px;border-bottom-right-radius:6px}
+    QAbstractSpinBox::up-button:hover,QAbstractSpinBox::down-button:hover,QComboBox::drop-down:hover {background:#2563eb}
+    QAbstractSpinBox::up-button:pressed,QAbstractSpinBox::down-button:pressed {background:#1e3a5f}
+    QAbstractSpinBox::up-arrow {image:url(:/ui/up.xpm);width:12px;height:8px}
+    QAbstractSpinBox::down-arrow,QComboBox::down-arrow {image:url(:/ui/down.xpm);width:12px;height:8px}
+    QListWidget::item {padding:5px}
+    QListWidget::item:selected {background:#1e3a5f;color:#dbeafe;border-left:3px solid #60a5fa}
+    QPushButton#section:focus,QPushButton:focus,QComboBox:focus,QAbstractSpinBox:focus,QLineEdit:focus,QPlainTextEdit:focus {border:1px solid #60a5fa}
+    QSlider::sub-page:horizontal,QProgressBar::chunk {background:#60a5fa}
+    QTextEdit {selection-background-color:#2563eb;selection-color:white}
+    QScrollArea {border:0}
+    QScrollBar:vertical {background:#131b27;width:13px;margin:0}
+    QScrollBar::handle:vertical {background:#536986;min-height:28px;border-radius:4px;margin:2px}
+    QScrollBar::handle:vertical:hover {background:#80baff}
+    QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0}
+    QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {background:transparent}
+  )CSS");
   auto args = app.arguments();
+  if(args.contains("--check-interface")){
+    app.setFont(QFont(QFontDatabase::systemFont(QFontDatabase::FixedFont)));
+    Editor w(true);
+    return w.checkInterface()?0:1;
+  }
   if (args.contains("--check-studio")) {
     QTimer::singleShot(350, [] {
       if (auto d = qApp->activeModalWidget())
