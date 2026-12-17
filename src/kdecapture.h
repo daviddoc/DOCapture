@@ -1,68 +1,82 @@
 #pragma once
-#include <QtCore>
+#include <QtDBus>
 #include <QImage>
+#include <QSocketNotifier>
+#include <QTimer>
 #include <functional>
-#include <memory>
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
 
-namespace KdeCapture {
-inline QString program() {
-  if (!qEnvironmentVariableIsSet("KDE_FULL_SESSION") &&
-      !qEnvironmentVariableIsSet("KDE_SESSION_VERSION") &&
-      !qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE", Qt::CaseInsensitive))
-    return {};
-  return QStandardPaths::findExecutable("spectacle", {"/usr/bin", "/usr/local/bin"});
-}
-
-inline void start(QObject *owner, const QString &exe, bool desktop, bool cursor,
-                  std::function<void(QImage)> done) {
-  auto dir=std::make_shared<QTemporaryDir>();
-  if(!dir->isValid() || exe.isEmpty()) { done({}); return; }
-  const auto path=dir->filePath("capture.png");
-  auto process=new QProcess(owner);
-  auto poll=new QTimer(process);
-  poll->setInterval(100);
-  auto finish=[process,dir,done](QImage img){
-    if(process->property("completed").toBool()) return;
-    process->setProperty("completed",true);
-    if(process->state()!=QProcess::NotRunning) process->kill();
-    dir->remove();
-    process->deleteLater();
-    done(img);
-  };
-  QObject::connect(process,&QProcess::errorOccurred,process,[finish](QProcess::ProcessError){
-    finish({});
-  });
-  // An existing Spectacle instance may finish writing after the launcher exits.
-  auto check=[path,finish,poll,tries=0]() mutable {
-    QImage img;
-    if(QFileInfo(path).size()>0 && img.load(path,"PNG")) {
-      poll->stop();
-      finish(img);
-    } else if(++tries>=30) {
-      poll->stop();
-      finish({});
-    }
-  };
-  QObject::connect(poll,&QTimer::timeout,process,check);
-  QObject::connect(process,&QProcess::finished,process,
-      [finish,poll,check](int code,QProcess::ExitStatus status) mutable {
-        if(code!=0 || status!=QProcess::NormalExit){finish({});return;}
-        poll->start();
-        check();
-      });
-  QTimer::singleShot(15000,process,[finish]{finish({});});
-  auto env=QProcessEnvironment::systemEnvironment();
-  // Spectacle must use the system Qt and KDE libraries, even from an AppImage.
-  if(env.contains("APPIMAGE") || env.contains("APPDIR")){
-    env.remove("LD_LIBRARY_PATH");
-    env.remove("QT_PLUGIN_PATH");
-    env.remove("QT_QPA_PLATFORM_PLUGIN_PATH");
-    env.remove("QML2_IMPORT_PATH");
+// Authorization remains with KWin. Receive the pixels on an anonymous pipe.
+class KdeCapture final : public QObject {
+  int fd=-1, width=0, height=0, stride=0;
+  QSocketNotifier *reader=nullptr;
+  QByteArray bytes;
+  qsizetype received=0;
+  QImage::Format format=QImage::Format_Invalid;
+  QString screen;
+  std::function<void(QImage,QString,QString)> done;
+  void finish(QImage image={}, QString error={}) {
+    if(!done) return;
+    if(reader) reader->setEnabled(false);
+    if(fd>=0){::close(fd);fd=-1;}
+    auto callback=std::move(done);
+    done={};
+    deleteLater();
+    callback(image,screen,error);
   }
-  process->setProcessEnvironment(env);
-  QStringList args{"--background","--nonotify",desktop?"--fullscreen":"--current"};
-  if(cursor) args<<"--pointer";
-  args<<"--output"<<path;
-  process->start(exe,args);
-}
-}
+  void drain() {
+    while(received<bytes.size()){
+      auto n=::read(fd,bytes.data()+received,qMin<qsizetype>(bytes.size()-received,262144));
+      if(n>0){received+=n;continue;}
+      if(n<0 && errno==EINTR) continue;
+      if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) return;
+      return finish({}, "Respuesta incompleta de KWin.");
+    }
+    finish(QImage(reinterpret_cast<const uchar*>(bytes.constData()),width,height,stride,format).copy());
+  }
+public:
+  static inline const QString service="org.kde.KWin.ScreenShot2";
+  explicit KdeCapture(QObject *owner):QObject(owner){}
+  ~KdeCapture() override {if(fd>=0) ::close(fd);}
+  void start(QString output,bool desktop,bool cursor,
+             std::function<void(QImage,QString,QString)> callback) {
+    done=std::move(callback);
+    int fds[2];
+    if(::pipe2(fds,O_CLOEXEC|O_NONBLOCK)<0) return finish({},"No se pudo abrir la captura.");
+    fd=fds[0];
+    QDBusUnixFileDescriptor writer;
+    writer.giveFileDescriptor(fds[1]);
+    QString method=desktop?"CaptureWorkspace":output.isEmpty()?"CaptureActiveScreen":"CaptureScreen";
+    auto msg=QDBusMessage::createMethodCall(service,"/org/kde/KWin/ScreenShot2",service,method);
+    if(!desktop && !output.isEmpty()) msg<<output;
+    msg<<QVariantMap{{"include-cursor",cursor},{"native-resolution",!desktop}}<<QVariant::fromValue(writer);
+    auto w=new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg,12000),this);
+    connect(w,&QDBusPendingCallWatcher::finished,this,[this,w]{
+      if(!done) return;
+      QDBusPendingReply<QVariantMap> reply=*w;
+      w->deleteLater();
+      if(reply.isError()) return finish({},reply.error().name());
+      auto info=reply.value();
+      width=info["width"].toInt();
+      height=info["height"].toInt();
+      stride=info["stride"].toInt();
+      int f=info["format"].toInt();
+      screen=info["screen"].toString();
+      if(info["type"].toString()!="raw" || width<=0 || height<=0 ||
+         width>32768 || height>32768 || stride<=0 || stride%4 ||
+         qint64(stride)*height>256*1024*1024 || f<=0 || f>=QImage::NImageFormats)
+        return finish({},"Formato de pantalla no compatible.");
+      format=QImage::Format(f);
+      QImage row(width,1,format);
+      if(row.isNull() || row.bytesPerLine()>stride || row.depth()<24)
+        return finish({},"Formato de píxel no compatible.");
+      bytes.resize(qsizetype(stride)*height);
+      reader=new QSocketNotifier(fd,QSocketNotifier::Read,this);
+      connect(reader,&QSocketNotifier::activated,this,[this]{if(done) drain();});
+      drain();
+    });
+    QTimer::singleShot(15000,this,[this]{finish({},"Tiempo de espera de KWin agotado.");});
+  }
+};

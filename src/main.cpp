@@ -505,7 +505,7 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.11.0");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.12.0");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -564,7 +564,7 @@ class Editor : public QMainWindow {
     screens->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     screens->setMinimumContentsLength(12);
     screens->clear();
-    screens->addItem("Monitor del cursor");
+    if(!Capture::portal()) screens->addItem("Monitor del cursor");
     for (auto s : qApp->screens())
       screens->addItem(s->name().isEmpty()
                            ? QString("Monitor %1").arg(screens->count())
@@ -703,18 +703,56 @@ public:
     monitors();
     screens->setVisible(!Capture::portal());
     box->addWidget(screens);
-    if(Capture::kdeDirect()){
+    if(Capture::portal()){
+      cursor->setParent(screens->parentWidget());
+      bool native=Capture::kdeDirect();
       waylandMode=new QComboBox;
-      waylandMode->setAccessibleName("Captura de pantalla en KDE");
-      waylandMode->addItems({"Monitor actual","Todo el escritorio","Selector del sistema"});
-      waylandMode->setCurrentIndex(qBound(0,cfg.value("kdeMode",0).toInt(),2));
-      waylandMode->setToolTip("Monitor actual y escritorio usan Spectacle en segundo plano.");
+      waylandMode->setAccessibleName("Motor de captura en Wayland");
+      waylandMode->addItem(native?"Auto · monitor activo":"Auto · escritorio",Capture::Automatic);
+      if(native) {
+        waylandMode->addItem("KWin · escritorio",Capture::Desktop);
+        waylandMode->addItem("KWin · elegir monitor",Capture::Monitor);
+      }
+      waylandMode->addItem("Portal · escritorio",Capture::Standard);
+      waylandMode->addItem("Selector del sistema",Capture::Interactive);
+      waylandMode->addItem("Sesión rápida",Capture::Quick);
       box->addWidget(waylandMode);
-      connect(waylandMode,&QComboBox::currentIndexChanged,this,[this](int mode){
-        cfg.setValue("kdeMode",mode);
-        cursor->setVisible(mode!=2);
-        lastRect={};
+      auto stop=new QPushButton("Detener sesión rápida");
+      stop->setStyleSheet("background:#843942;color:white");
+      statusBar()->addPermanentWidget(stop);
+      stop->hide();
+      connect(stop,&QPushButton::clicked,&cap,&Capture::stopRapid);
+      connect(&cap,&Capture::rapidChanged,this,[this,stop](bool active,QString message){
+        stop->setVisible(active);
+        if(!active) lastRect={};
+        info(message);
       });
+      auto hint=new QLabel;
+      hint->setWordWrap(true);
+      hint->setStyleSheet("color:#b4c6df");
+      box->addWidget(hint);
+      auto updateMode=[this,hint,native]{
+        int mode=waylandMode->currentData().toInt();
+        bool direct=native && (mode==Capture::Automatic || mode==Capture::Desktop || mode==Capture::Monitor);
+        screens->setVisible(mode==Capture::Monitor);
+        cursor->setHidden(!direct);
+        hint->setText(mode==Capture::Quick ?
+          "Comparte una fuente hasta que la detengas o pasen 15 min sin capturar." :
+          mode==Capture::Interactive ? "El sistema gestiona el selector y el cursor." :
+          direct ? "KWin si está autorizado. El portal puede pedir permiso." :
+          "El portal puede incluir todos los monitores y pedir permiso.");
+      };
+      int saved=cfg.value("linuxCapture",cfg.value("kdeMode",0)).toInt();
+      waylandMode->setCurrentIndex(qMax(0,waylandMode->findData(saved==Capture::Quick?0:saved)));
+      updateMode();
+      connect(waylandMode,&QComboBox::currentIndexChanged,this,[this,updateMode]{
+        cap.stopRapid();
+        lastRect={};
+        int mode=waylandMode->currentData().toInt();
+        if(mode!=Capture::Quick) cfg.setValue("linuxCapture",mode);
+        updateMode();
+      });
+      connect(screens,&QComboBox::currentIndexChanged,this,[this]{lastRect={};});
     }
     connect(qApp, &QGuiApplication::screenAdded, this, [this] { monitors(); });
     connect(qApp, &QGuiApplication::screenRemoved, this,
@@ -751,13 +789,7 @@ public:
     if (Capture::portal()) {
       keys->hide();
       refresh->hide();
-      cursor->setVisible(waylandMode && waylandMode->currentIndex()!=2);
       shortcut->hide();
-      auto help = new QLabel(
-          waylandMode ? "Atajo de KDE · --region" :
-          "Selector del sistema. En KDE instala Spectacle para la captura directa.");
-      help->setWordWrap(true);
-      box->addWidget(help);
     }
     box=section("Anotación","annotation");
     auto style = new QHBoxLayout;
@@ -931,7 +963,13 @@ public:
       Region picker(img, img.size() == lastSize ? lastRect : QRect(),
                     quickRegion);
       picker.setMarker(cfg.value("loupeMarker",0).toInt());
-      if (target && !cap.directImage) {
+      if(!cap.capturedOutput.isEmpty()){
+        for(auto monitor:qApp->screens()) if(monitor->name()==cap.capturedOutput){
+          picker.setScreen(monitor);
+          picker.move(monitor->geometry().topLeft());
+          break;
+        }
+      } else if (target && !cap.directImage) {
         picker.setScreen(target);
         picker.move(target->geometry().topLeft());
       }
@@ -981,6 +1019,9 @@ public:
       menu->addAction("Copiar texto de una región", this,
                       [this] { take(true, true); });
       menu->addAction("Capturar región", this, [this] { take(true); });
+      auto endSession=menu->addAction("Detener sesión rápida",&cap,&Capture::stopRapid);
+      endSession->setVisible(false);
+      connect(&cap,&Capture::rapidChanged,endSession,[endSession](bool on,QString){endSession->setVisible(on);});
       menu->addAction("Mostrar editor", this, [this] { reveal(); });
       menu->addAction("Salir", this, [this] { close(); });
       tray->setContextMenu(menu);
@@ -1122,15 +1163,16 @@ public:
     quickRegion = quick;
     hide();
     QTimer::singleShot(300 + 1000 * delay->value(), this, [this] {
-      int i = screens->currentIndex() - 1;
+      int i = screens->currentIndex() - (Capture::portal()?0:1);
       auto s =
           i < 0 ? qApp->screenAt(QCursor::pos()) : qApp->screens().value(i);
       target = s ? s : qApp->primaryScreen();
-      cap.grab(target, cursor->isChecked(),waylandMode?waylandMode->currentIndex():2);
+      cap.grab(target, cursor->isChecked(),waylandMode?waylandMode->currentData().toInt():Capture::Automatic);
     });
   }
   void closeEvent(QCloseEvent *e) override {
     if (confirm()) {
+      cap.stopRapid();
       e->accept();
       qApp->quit();
     } else
@@ -1141,6 +1183,7 @@ int main(int argc, char **argv) {
   QApplication app(argc, argv);
   app.setQuitOnLastWindowClosed(false);
   app.setApplicationName("DOCapture");
+  app.setDesktopFileName("docapture");
 #ifndef Q_OS_WIN
   const auto old = QDir::cleanPath(folder() + "/../DOCA-Capture/capture.ini");
   const auto current = folder() + "/capture.ini";

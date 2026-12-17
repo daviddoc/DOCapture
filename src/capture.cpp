@@ -4,6 +4,7 @@
 #else
 #include <QtDBus>
 #include "kdecapture.h"
+#include "rapid.h"
 #include <X11/Xlib.h>
 #include <X11/extensions/Xfixes.h>
 #include <X11/keysym.h>
@@ -23,6 +24,9 @@ Capture::~Capture() {
   qApp->removeNativeEventFilter(this);
 }
 bool Capture::portal() {
+#ifdef DOCAPTURE_TEST_PORTAL
+  return true;
+#endif
   return QGuiApplication::platformName().startsWith("wayland");
 }
 bool Capture::nativeEventFilter(const QByteArray &, void *event, qintptr *) {
@@ -101,29 +105,22 @@ bool Capture::hotkey(bool enabled, int index) {
   return enabled == registered;
 }
 bool Capture::kdeDirect() {
-#ifdef Q_OS_WIN
-  return false;
+#ifdef Q_OS_LINUX
+  auto bus=QDBusConnection::sessionBus();
+  return portal() && bus.interface() &&
+    bus.interface()->isServiceRegistered(KdeCapture::service).value();
 #else
-  return portal() && !KdeCapture::program().isEmpty();
+  return false;
 #endif
 }
-void Capture::grab(QScreen *screen, bool cursor, int waylandMode) {
-  directImage=false;
-#ifndef Q_OS_WIN
-  if (waylandMode!=2 && kdeDirect()) {
-    KdeCapture::start(this,KdeCapture::program(),waylandMode==1,cursor,[this](QImage image) {
-      if(image.isNull()){
-        emit ready({}, "Spectacle no devolvió la captura. Elige «Selector del sistema» en Captura.");
-        return;
-      }
-      directImage=true;
-      emit ready(image,{});
-    });
-    return;
-  }
+void Capture::stopRapid(){
+#ifdef Q_OS_LINUX
+  if(rapid) rapid->stop("Sesión rápida finalizada.");
 #endif
+}
+void Capture::portalShot(bool interactive) {
 #ifndef Q_OS_WIN
-  if (portal()) {
+    const auto id=++requestId;
     auto bus = QDBusConnection::sessionBus();
     QString token = "doca" + QUuid::createUuid().toString(QUuid::Id128);
     requestPath = "/org/freedesktop/portal/desktop/request/" +
@@ -137,7 +134,7 @@ void Capture::grab(QScreen *screen, bool cursor, int waylandMode) {
         service, "/org/freedesktop/portal/desktop",
         "org.freedesktop.portal.Screenshot", "Screenshot");
     msg << QString()
-        << QVariantMap{{"interactive", true}, {"handle_token", token}};
+        << QVariantMap{{"interactive", interactive}, {"handle_token", token}};
     auto *w = new QDBusPendingCallWatcher(bus.asyncCall(msg), this);
     auto path = requestPath;
     connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, path] {
@@ -152,15 +149,63 @@ void Capture::grab(QScreen *screen, bool cursor, int waylandMode) {
         b.disconnect(service, path, request, "Response", this,
                      SLOT(response(uint, QVariantMap)));
         requestPath = r.value().path();
-        b.connect(service, requestPath, request, "Response", this,
-                  SLOT(response(uint, QVariantMap)));
+        if(!b.connect(service, requestPath, request, "Response", this,
+                  SLOT(response(uint, QVariantMap))))
+          response(2,{{"error","No se pudo recibir la respuesta del portal."}});
       }
     });
-    QTimer::singleShot(120000, this, [this, token] {
-      if (requestPath.endsWith(token))
+    QTimer::singleShot(120000, this, [this, id] {
+      if (id==requestId && !requestPath.isEmpty())
         response(2, {{"error", "Tiempo de espera agotado."}});
     });
-    return;
+#endif
+}
+void Capture::grab(QScreen *screen, bool cursor, int waylandMode) {
+  directImage=false;
+  capturedOutput.clear();
+#ifdef Q_OS_LINUX
+  if(portal()){
+    directImage=true;
+    if(waylandMode==Quick){
+      if(!rapid) {
+        rapid=new RapidSession(this,[this](QString reason){
+          auto old=std::exchange(rapid,nullptr);
+          if(old) old->deleteLater();
+          emit rapidChanged(false,reason);
+        });
+        emit rapidChanged(true,"Sesión rápida · Compartiendo pantalla");
+      }
+      rapid->request([this](QImage img,QString error){emit ready(img,error);});
+      return;
+    }
+    if(waylandMode==Interactive || waylandMode==Standard)
+      return portalShot(waylandMode==Interactive);
+    const bool specific=waylandMode==Monitor;
+    if(specific && (!screen || screen->name().isEmpty())){
+      emit ready({},"Monitor no disponible.");
+      return;
+    }
+    if((!kwinUnavailable || specific) && kdeDirect()){
+      auto job=new KdeCapture(this);
+      job->start(specific?screen->name():QString(),waylandMode==Desktop,cursor,
+          [this,specific,waylandMode](QImage image,QString output,QString error){
+        if(!image.isNull()){
+          capturedOutput=output;
+          emit ready(image,{});
+          return;
+        }
+        if(error.endsWith("Cancelled")) {emit ready({},"Captura cancelada.");return;}
+        if(specific) {
+          emit ready({},"No se pudo capturar ese monitor con KWin. Elige Sesión rápida o Selector del sistema.");
+          return;
+        }
+        kwinUnavailable=true;
+        portalShot(waylandMode!=Desktop && qApp->screens().size()>1);
+      });
+      return;
+    }
+    if(specific) {emit ready({},"KWin no está disponible.");return;}
+    return portalShot(kwinUnavailable && waylandMode!=Desktop && qApp->screens().size()>1);
   }
 #endif
   if (!screen) {
@@ -252,7 +297,9 @@ void Capture::response(uint code, const QVariantMap &data) {
                        : data.value("error", "Error del portal").toString());
     return;
   }
-  QImage img(QUrl(data.value("uri").toString()).toLocalFile());
+  auto uri=QUrl(data.value("uri").toString());
+  QImage img;
+  if(uri.isLocalFile() && QFileInfo(uri.toLocalFile()).isFile()) img.load(uri.toLocalFile());
   emit ready(img,
              img.isNull() ? "El portal no devolvió una imagen válida." : "");
 #endif

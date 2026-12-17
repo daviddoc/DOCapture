@@ -1,4 +1,3 @@
-#include "kdecapture.h"
 #include "tutorial.h"
 #include "canvas.h"
 #include "lens.h"
@@ -56,51 +55,9 @@ private slots:
         p.drawImage(QRect(i*240+22,54,196,200),shots[i],QRect(182,165,196,200));
       }
       p.end();
-      QVERIFY(out.save("DOCapture-Lupa-0.11.0.png"));
+      QVERIFY(out.save("DOCapture-Lupa-0.12.0.png"));
     }
   }
-#ifdef Q_OS_LINUX
-  void kdeBackground(){
-    QTemporaryDir tmp;
-    QVERIFY(tmp.isValid());
-    QImage page(90,60,QImage::Format_RGB32);
-    page.fill(Qt::cyan);
-    QVERIFY(page.save(tmp.filePath("sample.png")));
-    QFile fake(tmp.filePath("spectacle"));
-    QVERIFY(fake.open(QIODevice::WriteOnly));
-    fake.write("#!/bin/sh\n"
-               "set -eu\n"
-               "[ \"$1\" = \"--background\" ]\n"
-               "[ \"$2\" = \"--nonotify\" ]\n"
-               "case \"$3\" in\n"
-               "  --current) [ \"$4\" = \"--pointer\" ]; shift ;;\n"
-               "  --fullscreen) ;;\n"
-               "  *) exit 2 ;;\n"
-               "esac\n"
-               "[ \"$4\" = \"--output\" ]\n"
-               "[ \"$#\" = 5 ]\n"
-               "cp \"$(dirname \"$0\")/sample.png\" \"$5\"\n"
-               "echo \"$5\" >\"$(dirname \"$0\")/last\"\n");
-    fake.close();
-    QVERIFY(fake.setPermissions(QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
-    for(bool desktop:{false,true}){
-      int replies=0;
-      QImage result;
-      QObject owner;
-      KdeCapture::start(&owner,fake.fileName(),desktop,!desktop,[&](QImage im){result=im;++replies;});
-      QTRY_COMPARE_WITH_TIMEOUT(replies,1,5000);
-      QCOMPARE(result.size(),page.size());
-      QCOMPARE(result.pixelColor(1,1),QColor(Qt::cyan));
-      QFile last(tmp.filePath("last"));
-      QVERIFY(last.open(QIODevice::ReadOnly));
-      QVERIFY(!QFile::exists(QString::fromUtf8(last.readAll().trimmed())));
-    }
-    bool failed=false;
-    QObject owner;
-    KdeCapture::start(&owner,tmp.filePath("missing"),false,false,[&](QImage img){failed=img.isNull();});
-    QTRY_VERIFY_WITH_TIMEOUT(failed,3000);
-  }
-#endif
   void layerControls(){
     Canvas editor;
     QImage bg(240,150,QImage::Format_RGB32);

@@ -1,15 +1,17 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.11.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.12.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
 - [Diseño de DOCapture Studio](docs/STUDIO.md)
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
 
-## Capturas en KDE y lupa 0.11
+## Capturas en Linux 0.12
 
-En KDE Plasma con Wayland y Spectacle instalado, Captura ofrece Monitor actual (predeterminado), Todo el escritorio y Selector del sistema. Los dos primeros llaman a Spectacle en segundo plano y permiten incluir el cursor. Activa Seleccionar región para abrir directamente el recorte de DOCapture. Sin Spectacle se conserva el portal interactivo. Si falla la captura directa puedes elegir el selector del sistema. En Kubuntu el paquete es kde-spectacle. Reinicia DOCapture después de instalarlo. El vídeo de Studio mantiene su selector de fuentes.
+Ya no hace falta Spectacle. En X11 se captura directamente con Qt y XFixes. En Wayland, el modo automático utiliza la interfaz de KWin si está disponible y autorizada. En otros escritorios utiliza Screenshot del portal XDG. La petición estándar de escritorio puede incluir todos los monitores y solicitar permiso. Selecciona «Selector del sistema» para pedir el diálogo interactivo. En Plasma el modo de monitor específico evita sustituir un monitor por todo el escritorio si KWin rechaza la petición. El paquete DEB instala la entrada de escritorio que declara la interfaz de KWin. La AppImage puede depender del portal.
+
+Con «Sesión rápida», al capturar por primera vez elige una fuente en el selector de pantalla del sistema. Se mantiene la transmisión mediante Qt Multimedia y PipeWire para las siguientes capturas. No se guarda vídeo. Usa «Detener sesión rápida» en el editor o en la bandeja. La sesión termina al cambiar de modo, cerrar la aplicación o pasar 15 minutos sin capturar. La fuente y el permiso no se guardan en la configuración de DOCapture. Los permisos, el cursor y las fuentes disponibles dependen del escritorio. Studio conserva su propia sesión.
 
 En el selector de región, X alterna entre cruz, cuadrado y los dos juntos. M muestra u oculta la lupa. La última mira elegida se guarda al salir de la selección y se puede modificar en Preferencias.
 
