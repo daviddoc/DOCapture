@@ -5,6 +5,7 @@
 #include "region.h"
 #include "studio.h"
 #include "texttools.h"
+#include <QtMultimedia>
 #include <QtTest>
 class EditorTest : public QObject {
   Q_OBJECT
@@ -16,6 +17,29 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void studioScreen() {
+    if (!qEnvironmentVariableIsSet("DOCAPTURE_TEST_VIRTUAL_SCREEN"))
+      QSKIP("Solo en la pantalla virtual del CI");
+    QScreenCapture screen;
+    QVideoSink sink;
+    QMediaCaptureSession session;
+    session.setScreenCapture(&screen);
+    session.setVideoSink(&sink);
+    QWidget fixture;
+    fixture.setStyleSheet("background:#23aa65");
+    fixture.resize(320, 200);
+    fixture.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&fixture));
+    screen.setScreen(fixture.screen());
+    screen.start();
+    QTRY_VERIFY_WITH_TIMEOUT(sink.videoFrame().isValid(), 10000);
+    auto image = sink.videoFrame().toImage();
+    QVERIFY(!image.isNull());
+    auto center = fixture.mapToGlobal(fixture.rect().center());
+    auto rgb = image.pixelColor(center);
+    QVERIFY(rgb.green() > rgb.red() + 30);
+    screen.stop();
+  }
   void studioLayout() {
     QCOMPARE(Studio::cropRect({800, 600}, {.25, .25, .5, .5}),
              QRect(200, 150, 400, 300));

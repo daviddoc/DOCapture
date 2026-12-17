@@ -21,6 +21,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2
           ctest --test-dir build --output-on-failure
+          DOCAPTURE_TEST_VIRTUAL_SCREEN=1 xvfb-run -a ./build/check-editor studioScreen
           export XDG_CONFIG_HOME="$(mktemp -d)"
           mkdir -p "$XDG_CONFIG_HOME/DOCA-Capture"
           echo '[previous]' > "$XDG_CONFIG_HOME/DOCA-Capture/capture.ini"

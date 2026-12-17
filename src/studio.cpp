@@ -157,7 +157,9 @@ public:
   void push(const QImage &image, qint64 us) {
     QVideoFrame frame(image);
     frame.setStartTime(us);
+    frame.setStreamFrameRate(fps);
     frame.setEndTime(us + 1000000 / fps);
+
     if (input.sendVideoFrame(frame))
       ++frames;
   }
@@ -229,7 +231,7 @@ class Panel : public QDialog {
   qint64 elapsed = 0, previous = -1;
   int delay = 0, rate = 0;
   bool failed = false;
-  QSize sizeOut, before;
+  QSize sizeOut, before, sourceSize;
   QString output, error;
   QWidget body, settings;
   Preview preview;
@@ -404,6 +406,7 @@ class Panel : public QDialog {
     sizeOut = QSize(src.width() & ~1, src.height() & ~1);
     if (qMin(sizeOut.width(), sizeOut.height()) < 16)
       return fail("La región es demasiado estrecha.");
+    sourceSize = latest.size();
     stage = Countdown;
     refresh();
     clock.start();
@@ -429,6 +432,8 @@ class Panel : public QDialog {
       refresh();
       return;
     }
+    if (!preview.region.isEmpty() && sourceSize != latest.size())
+      return fail("Cambió la resolución. Vuelve a seleccionar la región.");
     if (stage == Countdown) {
       auto left = delay - clock.elapsed() / 1000;
       if (left > 0) {
@@ -500,7 +505,11 @@ public:
     else {
       for (auto s : qApp->screens()) {
         screens << s;
-        source.addItem("Monitor · " + s->name());
+        source.addItem(QString("Monitor %1 · %2 × %3 %4")
+                           .arg(screens.size())
+                           .arg(s->size().width())
+                           .arg(s->size().height())
+                           .arg(s->name()));
       }
       for (auto item : QWindowCapture::capturableWindows())
         if (item.isValid() && !item.description().isEmpty()) {
