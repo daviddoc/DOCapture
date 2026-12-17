@@ -68,20 +68,19 @@ private slots:
     QVERIFY(page.save(tmp.filePath("sample.png")));
     QFile fake(tmp.filePath("spectacle"));
     QVERIFY(fake.open(QIODevice::WriteOnly));
-    fake.write(R"script(#!/bin/sh
-set -eu
-[ "$1" = "--background" ]
-[ "$2" = "--nonotify" ]
-case "$3" in
-  --current) [ "$4" = "--pointer" ]; shift ;;
-  --fullscreen) ;;
-  *) exit 2 ;;
-esac
-[ "$4" = "--output" ]
-[ "$#" = 5 ]
-cp "$(dirname "$0")/sample.png" "$5"
-echo "$5" >"$(dirname "$0")/last"
-)script");
+    fake.write("#!/bin/sh\n"
+               "set -eu\n"
+               "[ \"$1\" = \"--background\" ]\n"
+               "[ \"$2\" = \"--nonotify\" ]\n"
+               "case \"$3\" in\n"
+               "  --current) [ \"$4\" = \"--pointer\" ]; shift ;;\n"
+               "  --fullscreen) ;;\n"
+               "  *) exit 2 ;;\n"
+               "esac\n"
+               "[ \"$4\" = \"--output\" ]\n"
+               "[ \"$#\" = 5 ]\n"
+               "cp \"$(dirname \"$0\")/sample.png\" \"$5\"\n"
+               "echo \"$5\" >\"$(dirname \"$0\")/last\"\n");
     fake.close();
     QVERIFY(fake.setPermissions(QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
     for(bool desktop:{false,true}){
