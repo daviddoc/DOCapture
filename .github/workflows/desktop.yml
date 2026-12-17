@@ -43,7 +43,9 @@ jobs:
           cmake --build build --config Release --parallel 2
           if ($LASTEXITCODE) { exit 1 }
           ctest --test-dir build -C Release --output-on-failure
-          if ($LASTEXITCODE) { exit 1 }
+          $testResult = $LASTEXITCODE
+          Get-Content build/editor-results.txt
+          if ($testResult) { exit 1 }
           New-Item -ItemType Directory portable
           Copy-Item build\Release\DOCA-Capture.exe portable
           windeployqt --release --no-translations --no-compiler-runtime portable\DOCA-Capture.exe
