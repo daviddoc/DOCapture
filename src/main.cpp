@@ -46,6 +46,33 @@ static QIcon toolIcon(int tool) {
       p.drawPolygon(QPolygon{{3, 21}, {4, 16}, {17, 3}, {21, 7}, {8, 20}});
       p.drawLine(14, 6, 18, 10);
       break;
+    case Highlight:
+      p.drawLine(4, 19, 20, 19);
+      p.drawPolygon(QPolygon{{6, 12}, {15, 3}, {20, 8}, {11, 17}});
+      break;
+    case Bubble:
+      p.drawRoundedRect(2, 3, 20, 14, 4, 4);
+      p.drawLine(10, 17, 5, 21);
+      break;
+    case Mosaic:
+      for (int x = 3; x <= 16; x += 7)
+        for (int y = 3; y <= 16; y += 7)
+          p.fillRect(x, y, 5, 5, p.pen().color());
+      break;
+    case Blur:
+      for (int y = 4; y <= 20; y += 4)
+        p.drawLine(3 + abs(12 - y) / 2, y, 21 - abs(12 - y) / 2, y);
+      break;
+    case Focus:
+      p.drawRoundedRect(2, 3, 20, 18, 3, 3);
+      p.drawEllipse(7, 7, 10, 10);
+      break;
+    case Lens:
+      p.drawEllipse(3, 3, 13, 13);
+      p.drawLine(15, 15, 21, 21);
+      p.drawLine(7, 9, 12, 9);
+      p.drawLine(9, 7, 9, 12);
+      break;
     case Cover:
       p.fillRect(QRect(3, 6, 18, 12), p.pen().color());
       break;
@@ -76,8 +103,199 @@ class Editor : public QMainWindow {
   QPushButton *undoBtn, *redoBtn, *color;
   QSystemTrayIcon *tray = nullptr;
   bool dirty = false, busy = false;
-  QStringList names = {"Mover", "Recortar", "Flecha", "Rectángulo", "Elipse",
-                       "Paso",  "Texto",    "Lápiz",  "Cubrir"};
+  QStringList names = {"Mover",      "Recortar", "Flecha",    "Rectángulo",
+                       "Elipse",     "Paso",     "Texto",     "Lápiz",
+                       "Cubrir",     "Resaltar", "Bocadillo", "Pixelar",
+                       "Desenfocar", "Foco",     "Lupa",      "Imagen"};
+  QComboBox *styles = new QComboBox;
+  QLabel *propertyHint = new QLabel;
+  QScrollArea *toolArea = new QScrollArea;
+  void refreshStyle() {
+    QSignalBlocker block(styles);
+    styles->clear();
+    int i = canvas->selected;
+    int t = i >= 0 ? canvas->doc().marks.at(i).type : canvas->tool;
+    QString help;
+    switch (t) {
+    case Arrow:
+      styles->addItems(
+          {"Flecha simple", "Doble punta", "Discontinua", "Línea sin punta"});
+      break;
+    case Step:
+      styles->addItems({"Círculo", "Cuadrado", "Rombo"});
+      break;
+    case Box:
+    case Picture:
+      styles->addItems(
+          {"Recto", "Redondeado", "Sombra", "Redondeado y sombra"});
+      break;
+    case Lens:
+      styles->addItems(
+          {"Aumento 2×", "Aumento 3×", "Aumento 4×", "Aumento 5×"});
+      help = "Arrastra del origen al centro de la lupa.";
+      break;
+    case Focus:
+      help = "Delimita una o varias zonas.";
+      break;
+    case Highlight:
+      help = "Arrastra sobre el texto.";
+      break;
+    case Mosaic:
+    case Blur:
+      help = "El grosor regula la intensidad. Para ocultar datos usa Cubrir.";
+      break;
+    case Bubble:
+    case Text:
+      help = "Doble clic con Mover para editar.";
+      break;
+    case Cover:
+      help = "Comprueba el PNG antes de compartir.";
+      break;
+    }
+    styles->setVisible(styles->count() > 0);
+    if (styles->count())
+      styles->setCurrentIndex(i >= 0 ? canvas->doc().marks.at(i).variant
+                                     : canvas->defaults[t]);
+    propertyHint->setText(help);
+    propertyHint->setVisible(!help.isEmpty());
+  }
+  void applyAppearance() {
+    int px = cfg.value("icons", 20).toInt();
+    bool labels = cfg.value("labels", true).toBool();
+    for (int i = 0; i < tools.size(); i++) {
+      auto b = tools[i];
+      b->setText(labels ? names[i] : QString());
+      b->setIconSize(QSize(px, px));
+      b->setStyleSheet(labels ? "text-align:left;padding:4px 7px"
+                              : "padding:5px");
+    }
+    toolArea->setFixedWidth((labels ? 130 : 38) + px);
+  }
+  void settingsDialog() {
+    QDialog d(this);
+    d.setWindowTitle("Preferencias del editor");
+    QFormLayout form(&d);
+    QSpinBox icon;
+    icon.setRange(16, 32);
+    icon.setValue(cfg.value("icons", 20).toInt());
+    icon.setSuffix(" px");
+    QCheckBox labels("Mostrar nombres de herramientas");
+    labels.setChecked(cfg.value("labels", true).toBool());
+    QSpinBox gap;
+    gap.setRange(0, 500);
+    gap.setValue(cfg.value("gap", 16).toInt());
+    gap.setSuffix(" px");
+    QSpinBox width;
+    width.setRange(1, 36);
+    width.setValue(cfg.value("width", 6).toInt());
+    form.addRow("Tamaño de iconos", &icon);
+    form.addRow(&labels);
+    form.addRow("Espacio entre imágenes", &gap);
+    form.addRow("Grosor al iniciar", &width);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form.addRow(&buttons);
+    connect(&buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+    connect(&buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+    if (d.exec()) {
+      cfg.setValue("icons", icon.value());
+      cfg.setValue("labels", labels.isChecked());
+      cfg.setValue("gap", gap.value());
+      cfg.setValue("width", width.value());
+      applyAppearance();
+    }
+  }
+  void numbers() {
+    if (canvas->doc().image.isNull())
+      return;
+    QDialog d(this);
+    d.setWindowTitle("Numeración de pasos");
+    QFormLayout form(&d);
+    QComboBox format;
+    format.addItems({"1, 2, 3…", "A, B, C…"});
+    format.setCurrentIndex(canvas->doc().letters);
+    QSpinBox first;
+    first.setRange(1, 999);
+    first.setValue(canvas->doc().first);
+    form.addRow("Secuencia", &format);
+    form.addRow("Posición inicial", &first);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form.addRow(&buttons);
+    connect(&buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+    connect(&buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+    if (d.exec())
+      canvas->numbering(first.value(), format.currentIndex() == 1);
+  }
+  void colorDialog() {
+    auto &doc = canvas->doc();
+    if (doc.image.isNull()) {
+      info("Abre una imagen para ajustar su fondo.");
+      return;
+    }
+    QDialog d(this);
+    d.setWindowTitle("Color del fondo");
+    QFormLayout form(&d);
+    QLabel preview;
+    preview.setAlignment(Qt::AlignCenter);
+    form.addRow(&preview);
+    Canvas mini;
+    mini.load({doc.image.scaled(480, 260, Qt::KeepAspectRatio,
+                                Qt::SmoothTransformation),
+               {}});
+    QSpinBox b, c, s;
+    for (auto spin : {&b, &c, &s}) {
+      spin->setRange(-100, 100);
+      spin->setSuffix(" %");
+    }
+    b.setValue(doc.brightness);
+    c.setValue(doc.contrast);
+    s.setValue(doc.saturation);
+    form.addRow("Brillo", &b);
+    form.addRow("Contraste", &c);
+    form.addRow("Saturación", &s);
+    auto updateSample = [&] {
+      mini.colors(b.value(), c.value(), s.value());
+      preview.setPixmap(QPixmap::fromImage(mini.renderImage()));
+    };
+    updateSample();
+    for (auto spin : {&b, &c, &s})
+      connect(spin, &QSpinBox::valueChanged, &d, updateSample);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form.addRow(&buttons);
+    auto reset = buttons.addButton("Restablecer", QDialogButtonBox::ResetRole);
+    connect(reset, &QPushButton::clicked, &d, [&] {
+      b.setValue(0);
+      c.setValue(0);
+      s.setValue(0);
+    });
+    connect(&buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+    connect(&buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+    if (d.exec())
+      canvas->colors(b.value(), c.value(), s.value());
+  }
+  void combine() {
+    auto paths = QFileDialog::getOpenFileNames(
+        this, "Añadir imágenes", {},
+        "Imágenes (*.png *.jpg *.jpeg *.bmp *.webp)");
+    if (paths.isEmpty())
+      return;
+    QStringList modes = {"Superponer", "Añadir a la derecha", "Añadir debajo"};
+    auto m = QInputDialog::getItem(this, "Composición", "Colocación", modes, 2,
+                                   false);
+    if (m.isEmpty())
+      return;
+    for (auto &path : paths) {
+      QImageReader rd(path);
+      rd.setAutoTransform(true);
+      if (!canvas->insertImage(rd.read(), modes.indexOf(m),
+                               cfg.value("gap", 16).toInt())) {
+        QMessageBox::warning(this, "Composición",
+                             "No se pudo añadir " + path +
+                                 ". Comprueba el formato y el límite de 32 "
+                                 "megapíxeles al ampliar el lienzo.");
+        break;
+      }
+    }
+  }
   using Fn = std::function<void()>;
   QPushButton *button(QBoxLayout *row, QString title, Fn fn,
                       QString keys = {}) {
@@ -162,7 +380,7 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCA Capture 0.2.0");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCA Capture 0.3.0");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -170,14 +388,15 @@ class Editor : public QMainWindow {
     color->setStyleSheet("background:" + canvas->ink.name() + ";color:" +
                          (canvas->ink.lightness() > 130 ? "black" : "white"));
     stroke->setValue(canvas->widthPx);
+    refreshStyle();
     QSignalBlocker block(layers);
     layers->clear();
     int n = 0;
     for (auto &m : doc.marks) {
       auto title = names[m.type];
       if (m.type == Step)
-        title += " " + QString::number(++n);
-      if (m.type == Text)
+        title += " " + doc.label(n++);
+      if (m.type == Text || m.type == Bubble)
         title += " · " + m.text.left(24);
       layers->insertItem(0, title);
     }
@@ -355,18 +574,43 @@ public:
     button(
         top, "Exportar PNG", [this] { save(false); }, "Ctrl+Shift+S")
         ->setObjectName("primary");
+    auto actions = new QHBoxLayout;
+    v->addLayout(actions);
+    button(actions, "+ Imágenes", [this] { combine(); }, "Ctrl+I");
+    button(actions, "Color del fondo", [this] { colorDialog(); });
+    button(actions, "Numeración", [this] { numbers(); });
+    actions->addStretch();
+    button(actions, "Duplicar", [this] { canvas->duplicate(); }, "Ctrl+D");
+    button(actions, "Subir", [this] { canvas->reorder(1); });
+    button(actions, "Bajar", [this] { canvas->reorder(-1); });
+    button(actions, "Preferencias", [this] { settingsDialog(); });
     auto body = new QHBoxLayout;
     v->addLayout(body, 1);
     auto left = new QVBoxLayout;
-    body->addLayout(left);
-    for (int i = 0; i < names.size(); i++) {
+    auto rail = new QWidget;
+    rail->setLayout(left);
+    left->setContentsMargins(0, 0, 3, 0);
+    left->setSpacing(3);
+    toolArea->setWidget(rail);
+    toolArea->setWidgetResizable(true);
+    toolArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    body->addWidget(toolArea);
+    canvas->widthPx = qBound(1, cfg.value("width", 6).toInt(), 36);
+    for (int t : {Arrow, Step, Box, Lens, Picture})
+      canvas->defaults[t] =
+          qBound(0, cfg.value(QString("style/%1").arg(t), 0).toInt(),
+                 t == Step ? 2 : 3);
+    for (int i = 0; i < Picture; i++) {
       auto b = button(left, names[i], [this, i] { canvas->use(i); });
       b->setCheckable(true);
       b->setIcon(toolIcon(i));
       b->setIconSize(QSize(20, 20));
       b->setStyleSheet("text-align:left;padding-left:9px");
+      b->setToolTip(names[i]);
+      b->setAccessibleName(names[i]);
       tools << b;
     }
+    applyAppearance();
     left->addStretch();
     button(left, "Eliminar", [this] { canvas->erase(); }, "Delete");
     auto scroll = new QScrollArea;
@@ -377,7 +621,12 @@ public:
     right->setFixedWidth(217);
     auto box = new QVBoxLayout(right);
     box->setContentsMargins(5, 2, 5, 2);
-    body->addWidget(right);
+    auto rightScroll = new QScrollArea;
+    rightScroll->setFixedWidth(238);
+    rightScroll->setWidgetResizable(true);
+    rightScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    rightScroll->setWidget(right);
+    body->addWidget(rightScroll);
     box->addWidget(new QLabel("<b>CAPTURA</b>"));
     monitors();
     screens->setVisible(!Capture::portal());
@@ -440,7 +689,17 @@ public:
       if (stroke->value() != canvas->widthPx)
         canvas->style(canvas->ink, stroke->value());
     });
-    box->addWidget(new QLabel("Objetos · de delante a atrás"));
+    box->addWidget(styles);
+    propertyHint->setWordWrap(true);
+    box->addWidget(propertyHint);
+    connect(styles, &QComboBox::activated, this, [this](int value) {
+      int i = canvas->selected,
+          t = i >= 0 ? canvas->doc().marks.at(i).type : canvas->tool;
+      cfg.setValue(QString("style/%1").arg(t), value);
+      canvas->variant(t, value);
+    });
+    box->addWidget(new QLabel("Objetos"));
+    layers->setMinimumHeight(78);
     box->addWidget(layers, 1);
     connect(layers, &QListWidget::currentRowChanged, this, [this](int r) {
       if (r >= 0)

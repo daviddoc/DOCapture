@@ -11,6 +11,83 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void composeAndReopen() {
+    QImage extra(90, 60, QImage::Format_RGB32);
+    extra.fill(Qt::red);
+    QVERIFY(c.insertImage(extra, 1, 16));
+    QCOMPARE(c.doc().image.size(), QSize(506, 200));
+    QCOMPARE(c.renderImage().pixelColor(450, 30), QColor(Qt::red));
+    c.variant(Picture, 3);
+    c.numbering(26, true);
+    QCOMPARE(c.doc().label(0), QString("Z"));
+    QCOMPARE(c.doc().label(1), QString("AA"));
+    Canvas b;
+    QVERIFY(b.restore(c.project()));
+    QCOMPARE(b.renderImage(), c.renderImage());
+    QCOMPARE(b.doc().marks[0].variant, 3);
+    b.select(0);
+    b.erase();
+    QCOMPARE(b.renderImage().pixelColor(450, 30).alpha(), 0);
+    b.undo();
+    QCOMPARE(b.renderImage(), c.renderImage());
+  }
+  void filters() {
+    QImage im(400, 200, QImage::Format_RGB32);
+    im.fill(Qt::red);
+    c.load({im, {}});
+    c.repaint();
+    c.colors(0, 0, -100);
+    auto gray = c.renderImage().pixelColor(0, 0);
+    QCOMPARE(gray.red(), gray.green());
+    QCOMPARE(gray.green(), gray.blue());
+    QCOMPARE(c.doc().image.pixelColor(10, 10), QColor(Qt::red));
+    c.undo();
+    QCOMPARE(c.renderImage().pixelColor(0, 0), QColor(Qt::red));
+    drag(Focus, {50, 50}, {150, 150});
+    QCOMPARE(c.renderImage().pixelColor(90, 90), QColor(Qt::red));
+    QVERIFY(c.renderImage().pixelColor(300, 80).red() < 200);
+  }
+  void effects() {
+    QImage im(400, 200, QImage::Format_RGB32);
+    im.fill(Qt::black);
+    im.setPixelColor(80, 80, Qt::white);
+    c.load({im, {}});
+    c.repaint();
+    for (int t : {Blur, Mosaic}) {
+      drag(t, {50, 50}, {150, 150});
+      QVERIFY(c.renderImage().pixelColor(80, 80).red() < 100);
+      c.undo();
+      QCOMPARE(c.renderImage().pixelColor(80, 80), QColor(Qt::white));
+    }
+    drag(Cover, {40, 40}, {150, 150});
+    drag(Lens, {95, 95}, {310, 105});
+    QCOMPARE(c.renderImage().pixelColor(295, 90), QColor(Qt::black));
+  }
+  void styleAndOrder() {
+    c.defaults[Arrow] = 1;
+    drag(Arrow, {50, 40}, {120, 80});
+    QCOMPARE(c.doc().marks[0].variant, 1);
+    c.duplicate();
+    QCOMPARE(c.doc().marks.size(), 2);
+    c.variant(Arrow, 2);
+    c.reorder(-1);
+    QCOMPARE(c.doc().marks[0].variant, 2);
+    c.undo();
+    QCOMPARE(c.doc().marks[0].variant, 1);
+    c.defaults[Arrow] = 0;
+  }
+  void legacy() {
+    QJsonObject data = QJsonDocument::fromJson(c.project()).object();
+    data["version"] = 1;
+    data["marks"] = QJsonArray{
+        QJsonArray{Step, 80, 80, 80, 80, "#ffee00", 6, "", QJsonArray{}}};
+    QVERIFY(c.restore(QJsonDocument(data).toJson()));
+    QCOMPARE(c.doc().marks.first().variant, 0);
+    auto bytes = c.project();
+    Canvas copy;
+    QVERIFY(copy.restore(bytes));
+    QCOMPARE(copy.renderImage(), c.renderImage());
+  }
   void selectReverseAndScale() {
     QImage img(1600, 800, QImage::Format_RGB32);
     img.fill(Qt::red);
