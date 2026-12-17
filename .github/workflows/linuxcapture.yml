@@ -1,0 +1,22 @@
+name: Captura Linux · D-Bus y sesión rápida
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/capture.*', 'src/kdecapture.h', 'src/rapid.h', 'ci/linux/**', '.github/workflows/linuxcapture.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar las pruebas del motor
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y cmake g++ pkg-config qt6-base-dev qt6-multimedia-dev qt6-qpa-plugins libxfixes-dev libx11-dev ninja-build xvfb xauth dbus-daemon
+          cmake -S ci/linux -B build -G Ninja
+          cmake --build build --parallel 2
+      - name: Simular KWin y el portal y reutilizar una pantalla virtual
+        run: DOCAPTURE_TEST_VIRTUAL_SCREEN=1 dbus-run-session -- xvfb-run -a ./build/check-linux
