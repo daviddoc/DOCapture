@@ -11,7 +11,7 @@ void review(QWidget *owner, QString raw, QString title) {
   }
   auto changes = suggest(source);
   QDialog dlg(owner);
-  dlg.setWindowTitle("DOCA · Revisar texto");
+  dlg.setWindowTitle("DOCapture · Revisar texto");
   dlg.resize(1140, 670);
   auto root = new QVBoxLayout(&dlg);
   root->setContentsMargins(16, 16, 16, 16);

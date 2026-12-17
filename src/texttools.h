@@ -16,6 +16,8 @@ QImage prepare(QImage image, int filter, int turn, bool enlarge);
 QStringList languages(const QString &output);
 QString format(QString text, bool markdown);
 void review(QWidget *owner, QString raw, QString title);
+bool run(QWidget *, QSettings &, const QString &, QStringList,
+         const QByteArray &, QByteArray &, QString);
 void engines(QWidget *owner, QSettings &cfg);
 void recognize(QWidget *owner, QSettings &cfg, QImage input);
 void pdf(QWidget *owner, QSettings &cfg);

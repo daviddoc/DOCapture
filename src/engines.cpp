@@ -22,8 +22,8 @@ void engines(QWidget *owner, QSettings &cfg) {
   intro->setWordWrap(true);
   form->addRow(intro);
   QMap<QString, QLineEdit *> editors;
-  for (QString key :
-       QStringList{"tesseract", "pdftotext", "pdftoppm", "tessdata"}) {
+  for (QString key : QStringList{"tesseract", "pdftotext", "pdftoppm",
+                                 "pdfimages", "tessdata"}) {
     auto edit = new QLineEdit(cfg.value("text/" + key).toString());
     editors[key] = edit;
     auto row = new QHBoxLayout;
@@ -54,9 +54,8 @@ void engines(QWidget *owner, QSettings &cfg) {
     for (auto it = editors.begin(); it != editors.end(); ++it)
       cfg.setValue("text/" + it.key(), it.value()->text().trimmed());
 }
-static bool run(QWidget *parent, QSettings &cfg, const QString &name,
-                QStringList args, const QByteArray &input, QByteArray &output,
-                QString label) {
+bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
+         const QByteArray &input, QByteArray &output, QString label) {
   auto path = executable(cfg, name);
   if (path.isEmpty()) {
     QMessageBox::information(

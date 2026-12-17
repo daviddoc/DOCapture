@@ -1,4 +1,5 @@
 #include "canvas.h"
+#include "pdfview.h"
 #include "region.h"
 #include "texttools.h"
 #include <QtTest>
@@ -12,6 +13,35 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void pdfIntervals() {
+    QCOMPARE(PdfView::pages(" 3, 1-3, 5 ", 5), QList<int>({2, 0, 1, 4}));
+    for (QString s :
+         {"0", "", ",2", "1,", "2-1", "1-6", "3.5", "99999999999999"})
+      QVERIFY(PdfView::pages(s, 5).isEmpty());
+  }
+  void pdfDocument() {
+    QTemporaryDir dir;
+    QString path = dir.filePath("sesión.pdf");
+    {
+      QPdfWriter file(path);
+      QPainter painter(&file);
+      painter.drawText(100, 300, "DOCapture");
+      QVERIFY(file.newPage());
+      painter.fillRect(0, 0, 200, 200, Qt::red);
+    }
+    QPdfDocument pdf(nullptr);
+    QCOMPARE(pdf.load(path), QPdfDocument::Error::None);
+    QCOMPARE(pdf.pageCount(), 2);
+    QVERIFY(pdf.getAllText(0).text().contains("DOCapture"));
+    QVERIFY(pdf.getAllText(1).text().trimmed().isEmpty());
+    auto img = PdfView::render(pdf, 1, 1000);
+    QCOMPARE(img.height(), 1000);
+    auto crop = PdfView::render(pdf, 1, 1000, {0, 0, .5, .5});
+    QCOMPARE(crop.height(), 500);
+    QCOMPARE(crop.width(), (img.width() + 1) / 2);
+    QVERIFY(PdfView::render(pdf, 2, 100).isNull());
+    QVERIFY(PdfView::render(pdf, 0, 100, {2, 2, 1, 1}).isNull());
+  }
   void cleanupSpanish() {
     auto s = TextTools::normalize(
         "La comprensión lec-\r\ntora resulta  esencial\r\npara aprender "

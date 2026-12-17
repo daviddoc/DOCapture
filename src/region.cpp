@@ -250,7 +250,7 @@ PinWindow::PinWindow(QImage img)
   setAttribute(Qt::WA_DeleteOnClose);
   setToolTip(
       "Arrastra para mover · Rueda para ampliar · Clic derecho para opciones");
-  setWindowTitle("DOCA · Referencia");
+  setWindowTitle("DOCapture · Referencia");
   auto s = image.size();
   if (s.width() > 640 || s.height() > 480)
     s.scale(640, 480, Qt::KeepAspectRatio);

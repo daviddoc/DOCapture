@@ -1,0 +1,371 @@
+#include "pdfview.h"
+#include "texttools.h"
+#include <QPdfSelection>
+
+namespace PdfView {
+QList<int> pages(const QString &spec, int count) {
+  QList<int> out;
+  QSet<int> seen;
+  static const QRegularExpression pattern(
+      R"(^\s*([0-9]+)(?:\s*-\s*([0-9]+))?\s*$)");
+  for (auto part : spec.split(',')) {
+    auto m = pattern.match(part);
+    int first = m.captured(1).toInt(),
+        last = m.captured(2).isEmpty() ? first : m.captured(2).toInt();
+    if (!m.hasMatch() || first < 1 || last < first || last > count)
+      return {};
+    for (int i = first - 1; i < last; i++)
+      if (!seen.contains(i)) {
+        out << i;
+        seen.insert(i);
+      }
+  }
+  return out;
+}
+QImage render(QPdfDocument &pdf, int page, int edge, QRectF region) {
+  if (page < 0 || page >= pdf.pageCount() || edge < 1)
+    return {};
+  auto size = pdf.pagePointSize(page);
+  if (size.isEmpty())
+    return {};
+  edge = qMin(edge, 4096);
+  auto image =
+      pdf.render(page, size.scaled(edge, edge, Qt::KeepAspectRatio).toSize());
+  if (image.isNull())
+    return {};
+  if (!region.isNull()) {
+    auto r =
+        QRectF(region.x() * image.width(), region.y() * image.height(),
+               region.width() * image.width(), region.height() * image.height())
+            .toAlignedRect()
+            .intersected(image.rect());
+    if (r.isEmpty())
+      return {};
+    image = image.copy(r);
+  }
+  QPainter p(&image);
+  p.setCompositionMode(QPainter::CompositionMode_DestinationOver);
+  p.fillRect(image.rect(), Qt::white);
+  p.end();
+  return image;
+}
+class Sheet : public QLabel {
+  QPointF anchor;
+  QPointF relative(QPointF p) {
+    return {qBound(0., p.x() / width(), 1.), qBound(0., p.y() / height(), 1.)};
+  }
+  void mousePressEvent(QMouseEvent *e) override {
+    if (e->button() == Qt::LeftButton) {
+      anchor = relative(e->position());
+      clearRegion();
+    }
+  }
+  void mouseMoveEvent(QMouseEvent *e) override {
+    if (e->buttons() & Qt::LeftButton) {
+      region = QRectF(anchor, relative(e->position())).normalized();
+      update();
+    }
+  }
+  void mouseReleaseEvent(QMouseEvent *e) override {
+    if (e->button() == Qt::LeftButton) {
+      region = QRectF(anchor, relative(e->position())).normalized();
+      if (region.width() * width() < 4 || region.height() * height() < 4)
+        clearRegion();
+      update();
+    }
+  }
+  void paintEvent(QPaintEvent *e) override {
+    QLabel::paintEvent(e);
+    if (region.isEmpty())
+      return;
+    QRectF r(region.x() * width(), region.y() * height(),
+             region.width() * width(), region.height() * height());
+    QPainter p(this);
+    QPainterPath shade;
+    shade.addRect(rect());
+    shade.addRect(r);
+    p.fillPath(shade, QColor(10, 25, 40, 115));
+    p.setPen(QPen(QColor("#009786"), 3));
+    p.drawRect(r);
+  }
+
+public:
+  QRectF region;
+  void clearRegion() {
+    region = {};
+    update();
+  }
+};
+QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
+  QPdfDocument pdf(nullptr);
+  if (pdf.load(path) != QPdfDocument::Error::None || !pdf.pageCount()) {
+    QMessageBox::warning(
+        owner, "DOCapture",
+        "No se puede leer el PDF. Comprueba si está protegido o dañado.");
+    return {};
+  }
+  QDialog d(owner);
+  d.setWindowTitle("DOCapture · " + QFileInfo(path).fileName());
+  d.setWindowFlag(Qt::WindowMaximizeButtonHint);
+  d.resize(QSize(1160, 810).boundedTo(
+      owner->screen()->availableGeometry().size() * 0.92));
+  auto row = new QHBoxLayout(&d);
+  QListWidget list;
+  list.setFixedWidth(129);
+  list.setIconSize({94, 110});
+  list.setViewMode(QListView::IconMode);
+  list.setGridSize({112, 139});
+  list.setMovement(QListView::Static);
+  list.setFlow(QListView::TopToBottom);
+  list.setWrapping(false);
+  list.setUniformItemSizes(true);
+  list.setAccessibleName("Miniaturas");
+  for (int i = 0; i < pdf.pageCount(); ++i)
+    list.addItem(QString::number(i + 1));
+  row->addWidget(&list);
+  auto center = new QVBoxLayout;
+  row->addLayout(center, 1);
+  auto bar = new QHBoxLayout;
+  center->addLayout(bar);
+  QSpinBox number;
+  number.setRange(1, pdf.pageCount());
+  number.setPrefix("Página ");
+  number.setSuffix(" / " + QString::number(pdf.pageCount()));
+  number.setKeyboardTracking(false);
+  bar->addWidget(&number);
+  auto button = [&](QBoxLayout *box, QString label, auto fn) {
+    auto b = new QPushButton(label);
+    b->setAutoDefault(false);
+    box->addWidget(b);
+    QObject::connect(b, &QPushButton::clicked, &d, fn);
+    return b;
+  };
+  button(bar, "‹", [&] { number.stepDown(); });
+  button(bar, "›", [&] { number.stepUp(); });
+  bar->addStretch();
+  QScrollArea area;
+  center->addWidget(&area, 1);
+  area.setAlignment(Qt::AlignCenter);
+  auto sheet = new Sheet;
+  sheet->setCursor(Qt::CrossCursor);
+  sheet->setStyleSheet("padding:0;border:0");
+  area.setWidget(sheet);
+  double zoom = 1;
+  auto page = [&] { return number.value() - 1; };
+  auto showPage = [&] {
+    auto fit = pdf.pagePointSize(page()).scaled(
+        area.viewport()->size() - QSize(12, 12), Qt::KeepAspectRatio);
+    auto img = render(
+        pdf, page(), qMax(100, qRound(zoom * qMax(fit.width(), fit.height()))));
+    sheet->setPixmap(QPixmap::fromImage(img));
+    sheet->setFixedSize(img.size());
+  };
+  button(bar, "−", [&] {
+    zoom = qMax(.5, zoom / 1.25);
+    showPage();
+  });
+  button(bar, "Ajustar", [&] {
+    zoom = 1;
+    showPage();
+  });
+  button(bar, "+", [&] {
+    zoom = qMin(6., zoom * 1.25);
+    showPage();
+  });
+  center->addWidget(
+      new QLabel("Arrastra sobre la página para seleccionar una zona."));
+  QObject::connect(&number, &QSpinBox::valueChanged, &d, [&](int n) {
+    sheet->clearRegion();
+    list.setCurrentRow(n - 1);
+    area.verticalScrollBar()->setValue(0);
+    showPage();
+  });
+  QObject::connect(&list, &QListWidget::currentRowChanged, &d,
+                   [&](int i) { number.setValue(i + 1); });
+  list.setCurrentRow(0);
+  QTimer thumbs;
+  QObject::connect(&thumbs, &QTimer::timeout, &d, [&] {
+    int start = qMax(0, list.indexAt({50, 1}).row());
+    for (int i = start;
+         i < qMin(pdf.pageCount(), start + list.height() / 139 + 2); ++i) {
+      auto item = list.item(i);
+      if (!item->data(Qt::UserRole).toBool()) {
+        item->setData(Qt::UserRole, true);
+        item->setIcon(QPixmap::fromImage(render(pdf, i, 110)));
+        return;
+      }
+    }
+  });
+  thumbs.start(85);
+  QTimer::singleShot(0, &d, showPage);
+  auto side = new QVBoxLayout;
+  row->addLayout(side);
+  side->setSpacing(8);
+  side->addWidget(new QLabel("<b>Página o selección</b>"));
+  QImage result;
+  auto current = [&] {
+    auto img = render(pdf, page(), 3000, sheet->region);
+    if (img.isNull())
+      QMessageBox::warning(&d, "PDF", "No se pudo procesar la página.");
+    return img;
+  };
+  button(side, "Enviar al editor", [&] {
+    result = current();
+    if (!result.isNull())
+      d.accept();
+  })->setObjectName("primary");
+  button(side, "Copiar imagen", [&] {
+    auto img = current();
+    if (!img.isNull())
+      qApp->clipboard()->setImage(img);
+  });
+  button(side, "Reconocer zona o página", [&] {
+    auto img = current();
+    if (!img.isNull())
+      TextTools::recognize(&d, cfg, img);
+  });
+  button(side, "Quitar selección", [&] { sheet->clearRegion(); });
+  side->addSpacing(14);
+  side->addWidget(new QLabel("<b>Páginas completas</b>"));
+  QLineEdit range(
+      pdf.pageCount() == 1 ? "1" : "1-" + QString::number(pdf.pageCount()));
+  range.setPlaceholderText("Ej. 1-3, 5");
+  range.setMaxLength(512);
+  range.setAccessibleName("Intervalo de páginas");
+  side->addWidget(&range);
+  button(side, "Solo página actual",
+         [&] { range.setText(QString::number(number.value())); });
+  QComboBox mode;
+  mode.addItems({"Automático · texto u OCR", "Texto digital",
+                 "OCR de todas las páginas", "Conservar columnas"});
+  side->addWidget(&mode);
+  auto interval = [&] {
+    auto ids = pages(range.text(), pdf.pageCount());
+    if (ids.isEmpty())
+      QMessageBox::warning(&d, "Páginas",
+                           "Indica páginas válidas, por ejemplo 1-3, 5.");
+    return ids;
+  };
+  auto process = [&](int operation) {
+    auto ids = interval();
+    if (ids.isEmpty())
+      return;
+    QString dest, language;
+    QStringList texts;
+    if (operation) {
+      auto base = QFileDialog::getExistingDirectory(&d, "Carpeta de destino");
+      if (base.isEmpty())
+        return;
+      QTemporaryDir sub(base + "/DOCapture-XXXXXX");
+      if (!sub.isValid()) {
+        QMessageBox::warning(&d, "PDF",
+                             "No se puede crear la carpeta de salida.");
+        return;
+      }
+      sub.setAutoRemove(false);
+      dest = sub.path();
+    }
+    QProgressDialog task("Procesando páginas…", "Cancelar", 0, ids.size(), &d);
+    task.setWindowModality(Qt::WindowModal);
+    task.setAutoClose(false);
+    task.setMinimumDuration(0);
+    int done = 0;
+    for (int i : ids) {
+      task.setLabelText(QString("Página %1 · %2 de %3")
+                            .arg(i + 1)
+                            .arg(done + 1)
+                            .arg(ids.size()));
+      task.setValue(done);
+      qApp->processEvents();
+      if (task.wasCanceled())
+        return;
+      QString n = QString::number(i + 1),
+              prefix =
+                  dest + QString("/pagina-%1").arg(i + 1, 4, 10, QChar('0'));
+      QByteArray bytes;
+      if (operation == 1) {
+        QSaveFile file(prefix + ".png");
+        if (!file.open(QIODevice::WriteOnly) ||
+            !render(pdf, i, 3000).save(&file, "PNG") || !file.commit()) {
+          QMessageBox::warning(&task, "PDF", "Error al guardar la página " + n);
+          return;
+        }
+      } else if (operation == 2) {
+        if (!TextTools::run(&task, cfg, "pdfimages",
+                            {"-f", n, "-l", n, "-png", path, prefix}, {}, bytes,
+                            "Extrayendo imágenes…"))
+          return;
+      } else {
+        QString value;
+        if (mode.currentIndex() == 3) {
+          if (!TextTools::run(&task, cfg, "pdftotext",
+                              {"-layout", "-f", n, "-l", n, "-enc", "UTF-8",
+                               "-nopgbrk", path, "-"},
+                              {}, bytes, "Leyendo columnas…"))
+            return;
+          value = QString::fromUtf8(bytes);
+        } else {
+          if (mode.currentIndex() != 2)
+            value = pdf.getAllText(i).text();
+          if (mode.currentIndex() != 1 && value.trimmed().isEmpty()) {
+            if (language.isEmpty()) {
+              if (!TextTools::run(&task, cfg, "tesseract", {"--list-langs"}, {},
+                                  bytes, "Buscando idiomas…"))
+                return;
+              auto langs = TextTools::languages(QString::fromUtf8(bytes));
+              if (langs.isEmpty()) {
+                QMessageBox::warning(&task, "OCR",
+                                     "Faltan idiomas de Tesseract.");
+                return;
+              }
+              language = QInputDialog::getItem(
+                  &task, "OCR", "Idioma para las páginas escaneadas", langs,
+                  qMax(0, int(langs.indexOf(
+                              cfg.value("text/lang", "spa").toString()))),
+                  false);
+              if (language.isEmpty())
+                return;
+              cfg.setValue("text/lang", language);
+            }
+            QByteArray png;
+            QBuffer buf(&png);
+            buf.open(QIODevice::WriteOnly);
+            if (!render(pdf, i, 3000).save(&buf, "PNG")) {
+              QMessageBox::warning(&task, "PDF",
+                                   "Error al leer la página " + n);
+              return;
+            }
+            if (!TextTools::run(
+                    &task, cfg, "tesseract",
+                    {"stdin", "stdout", "-l", language, "--psm", "3"}, png,
+                    bytes, "OCR · Página " + n))
+              return;
+            value = QString::fromUtf8(bytes);
+          }
+        }
+        texts << value;
+      }
+      ++done;
+    }
+    task.hide();
+    if (task.wasCanceled())
+      return;
+    if (operation)
+      QMessageBox::information(
+          &d, "PDF",
+          QString("Archivos guardados: %1\n%2")
+              .arg(QDir(dest).entryList(QDir::Files).size())
+              .arg(dest));
+    else
+      TextTools::review(&d, texts.join('\f'),
+                        QFileInfo(path).fileName() + " · " + range.text());
+  };
+  button(side, "Extraer y revisar texto", [&] { process(0); });
+  button(side, "Exportar páginas PNG", [&] { process(1); });
+  button(side, "Extraer imágenes internas", [&] { process(2); });
+  side->addStretch();
+  button(side, "Cerrar", [&] { d.reject(); });
+  d.exec();
+  return result;
+}
+} // namespace PdfView

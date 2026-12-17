@@ -1,5 +1,6 @@
 #include "canvas.h"
 #include "capture.h"
+#include "pdfview.h"
 #include "region.h"
 #include "texttools.h"
 #include <QtNetwork>
@@ -352,11 +353,24 @@ class Editor : public QMainWindow {
     info("Guardado en " + path);
     return true;
   }
+  void openPdf(QString path = {}) {
+    if (path.isEmpty())
+      path = QFileDialog::getOpenFileName(this, "Abrir PDF", {}, "PDF (*.pdf)");
+    if (path.isEmpty())
+      return;
+    auto img = PdfView::open(this, cfg, path);
+    if (!img.isNull() && confirm())
+      canvas->load({img, {}});
+  }
   void open() {
-    auto path =
-        QFileDialog::getOpenFileName(this, "Abrir", {},
-                                     "Imagen o proyecto (*.docacap *.png *.jpg "
-                                     "*.jpeg *.bmp *.webp);;Todos (*)");
+    auto path = QFileDialog::getOpenFileName(
+        this, "Abrir", {},
+        "Imagen, PDF o proyecto (*.pdf *.docacap *.png *.jpg "
+        "*.jpeg *.bmp *.webp);;Todos (*)");
+    if (path.endsWith(".pdf", Qt::CaseInsensitive)) {
+      openPdf(path);
+      return;
+    }
     if (path.isEmpty() || !confirm())
       return;
     if (path.endsWith(".docacap", Qt::CaseInsensitive)) {
@@ -381,7 +395,7 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCA Capture 0.4.0");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.5.0");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -443,12 +457,12 @@ public:
     auto v = new QVBoxLayout(root);
     auto top = new QHBoxLayout;
     v->addLayout(top);
-    top->addWidget(
-        new QLabel("<b>DOCA <font color='#71e4cf'>Capture</font></b>"));
+    top->addWidget(new QLabel("<b>DO<font color='#71e4cf'>Capture</font></b>"));
     top->addStretch();
     button(
         top, "Capturar", [this] { take(region->isChecked()); }, "Ctrl+N")
         ->setObjectName("primary");
+    button(top, "PDF", [this] { openPdf(); }, "Ctrl+Shift+O");
     button(top, "Abrir", [this] { open(); }, "Ctrl+O");
     button(
         top, "Pegar",
@@ -713,7 +727,7 @@ public:
       menu->addAction("Mostrar editor", this, [this] { reveal(); });
       menu->addAction("Salir", this, [this] { close(); });
       tray->setContextMenu(menu);
-      tray->setToolTip("DOCA Capture");
+      tray->setToolTip("DOCapture");
       connect(tray, &QSystemTrayIcon::activated, this, [this](auto reason) {
         if (reason == QSystemTrayIcon::Trigger)
           reveal();
@@ -807,7 +821,17 @@ public:
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   app.setQuitOnLastWindowClosed(false);
-  app.setApplicationName("DOCA-Capture");
+  app.setApplicationName("DOCapture");
+#ifndef Q_OS_WIN
+  const auto old =
+      QDir(folder()).absoluteFilePath("../DOCA-Capture/capture.ini");
+  const auto current = folder() + "/capture.ini";
+  if (!app.arguments().contains("--self-test") && QFile::exists(old) &&
+      !QFile::exists(current)) {
+    QDir().mkpath(folder());
+    QFile::copy(old, current);
+  }
+#endif
   app.setStyle("Fusion");
   app.setStyleSheet(
       "QWidget{background:#1b212a;color:#ecf0f7;font-size:14px} "

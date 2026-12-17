@@ -1,17 +1,17 @@
 [Desktop Entry]
 Type=Application
-Name=DOCA Capture
+Name=DOCapture
 GenericName=Captura y anotación de pantalla
-Exec=DOCA-Capture
-Icon=doca-capture
+Exec=DOCapture
+Icon=docapture
 Categories=Graphics;Utility;
 Terminal=false
 Actions=Region;Screen;
 
 [Desktop Action Region]
 Name=Capturar región
-Exec=DOCA-Capture --region
+Exec=DOCapture --region
 
 [Desktop Action Screen]
 Name=Capturar monitor
-Exec=DOCA-Capture --capture
+Exec=DOCapture --capture
