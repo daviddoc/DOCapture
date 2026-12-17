@@ -1,8 +1,60 @@
 #include "canvas.h"
 #include "capture.h"
+#include "region.h"
 #include <QtNetwork>
 #include <functional>
+#include <utility>
 
+static QIcon toolIcon(int tool) {
+  QIcon icon;
+  for (auto state : {QIcon::Off, QIcon::On}) {
+    QPixmap pix(48, 48);
+    pix.fill(Qt::transparent);
+    QPainter p(&pix);
+    p.scale(2, 2);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(QColor(state == QIcon::Off ? "#afe6dc" : "#142228"), 1.8,
+                  Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    switch (tool) {
+    case Move:
+      p.drawPolygon(QPolygon{{4, 3}, {20, 13}, {13, 14}, {10, 21}});
+      break;
+    case Crop:
+      p.drawPolyline(QPolygon{{6, 2}, {6, 18}, {22, 18}});
+      p.drawPolyline(QPolygon{{2, 6}, {18, 6}, {18, 22}});
+      break;
+    case Arrow:
+      p.drawLine(4, 20, 20, 4);
+      p.drawPolyline(QPolygon{{10, 4}, {20, 4}, {20, 14}});
+      break;
+    case Box:
+      p.drawRect(3, 5, 18, 14);
+      break;
+    case Oval:
+      p.drawEllipse(2, 5, 20, 14);
+      break;
+    case Step:
+      p.drawEllipse(3, 3, 18, 18);
+      p.drawPolyline(QPolygon{{10, 10}, {13, 8}, {13, 16}});
+      break;
+    case Text:
+      p.drawPolyline(QPolygon{{4, 8}, {4, 4}, {20, 4}, {20, 8}});
+      p.drawLine(12, 4, 12, 20);
+      p.drawLine(8, 20, 16, 20);
+      break;
+    case Pen:
+      p.drawPolygon(QPolygon{{3, 21}, {4, 16}, {17, 3}, {21, 7}, {8, 20}});
+      p.drawLine(14, 6, 18, 10);
+      break;
+    case Cover:
+      p.fillRect(QRect(3, 6, 18, 12), p.pen().color());
+      break;
+    }
+    p.end();
+    icon.addPixmap(pix, QIcon::Normal, state);
+  }
+  return icon;
+}
 static QString folder() {
 #ifdef Q_OS_WIN
   return QCoreApplication::applicationDirPath() + "/config";
@@ -17,8 +69,8 @@ class Editor : public QMainWindow {
   QComboBox *screens = new QComboBox;
   QSpinBox *delay = new QSpinBox, *stroke = new QSpinBox;
   QCheckBox *cursor = new QCheckBox("Incluir cursor"),
-            *region = new QCheckBox("Recortar después"),
-            *shortcut = new QCheckBox("Ctrl + Mayús + 7");
+            *region = new QCheckBox("Seleccionar región"),
+            *shortcut = new QCheckBox("Atajo global");
   QListWidget *layers = new QListWidget;
   QList<QPushButton *> tools;
   QPushButton *undoBtn, *redoBtn, *color;
@@ -110,7 +162,7 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCA Capture 0.1.0");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCA Capture 0.2.0");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -144,10 +196,12 @@ class Editor : public QMainWindow {
     screens->clear();
     screens->addItem("Monitor del cursor");
     for (auto s : qApp->screens())
-      screens->addItem(s->name());
+      screens->addItem(s->name().isEmpty()
+                           ? QString("Monitor %1").arg(screens->count())
+                           : s->name());
     screens->setCurrentText(last);
   }
-  void textFrom(bool pdf) {
+  void textFrom(bool pdf, QImage captured = {}) {
     auto exe = QStandardPaths::findExecutable(
         pdf ? "pdftotext" : "tesseract",
         {QCoreApplication::applicationDirPath() + "/tools"});
@@ -168,7 +222,7 @@ class Editor : public QMainWindow {
         return;
       args = {f, "-"};
     } else {
-      if (canvas->doc().image.isNull())
+      if (captured.isNull() && canvas->doc().image.isNull())
         return;
       auto lang = QInputDialog::getItem(this, "OCR local", "Idioma instalado",
                                         {"spa", "eng", "spa+eng"}, 0, false);
@@ -246,7 +300,7 @@ class Editor : public QMainWindow {
       QByteArray data;
       QBuffer buf(&data);
       buf.open(QIODevice::WriteOnly);
-      canvas->renderImage().save(&buf, "PNG");
+      (captured.isNull() ? canvas->renderImage() : captured).save(&buf, "PNG");
       p->write(data);
       p->closeWriteChannel();
     }
@@ -308,6 +362,9 @@ public:
     for (int i = 0; i < names.size(); i++) {
       auto b = button(left, names[i], [this, i] { canvas->use(i); });
       b->setCheckable(true);
+      b->setIcon(toolIcon(i));
+      b->setIconSize(QSize(20, 20));
+      b->setStyleSheet("text-align:left;padding-left:9px");
       tools << b;
     }
     left->addStretch();
@@ -340,11 +397,25 @@ public:
                       qMakePair(shortcut, QString("hotkey"))}) {
       box->addWidget(pair.first);
       pair.first->setChecked(
-          cfg.value(pair.second, pair.first == shortcut).toBool());
+          cfg.value(pair.second, pair.first != cursor).toBool());
       connect(pair.first, &QCheckBox::toggled, this,
               [this, pair](bool v) { cfg.setValue(pair.second, v); });
     }
+    auto keys = new QComboBox;
+    keys->addItems({"Ctrl + Mayús + 7", "Impr Pant", "Ctrl + Impr Pant",
+                    "Mayús + Impr Pant", "Ctrl + Alt + C"});
+    keys->setCurrentIndex(qBound(0, cfg.value("keyIndex", 0).toInt(), 4));
+    box->addWidget(keys);
+    refresh = new QCheckBox("Recapturar al confirmar");
+    refresh->setToolTip("Al aceptar la región se oculta el selector y se toma "
+                        "otra imagen tras 250 ms.");
+    refresh->setChecked(cfg.value("refresh", false).toBool());
+    connect(refresh, &QCheckBox::toggled, this,
+            [this](bool on) { cfg.setValue("refresh", on); });
+    box->addWidget(refresh);
     if (Capture::portal()) {
+      keys->hide();
+      refresh->hide();
       cursor->hide();
       shortcut->hide();
       auto help = new QLabel(
@@ -384,6 +455,14 @@ public:
     undoBtn = button(bottom, "Deshacer", [this] { canvas->undo(); }, "Ctrl+Z");
     redoBtn = button(
         bottom, "Rehacer", [this] { canvas->undo(true); }, "Ctrl+Shift+Z");
+    button(
+        bottom, "Fijar",
+        [this] {
+          auto im = canvas->renderImage();
+          if (!im.isNull())
+            (new PinWindow(im))->show();
+        },
+        "Ctrl+Shift+F");
     bottom->addStretch();
     button(bottom, "−", [this] { canvas->adjust(.8); }, "Ctrl+-");
     button(bottom, "Ajustar", [this] { canvas->adjust(0); }, "Ctrl+0");
@@ -398,27 +477,69 @@ public:
     connect(&cap, &Capture::triggered, this,
             [this] { take(region->isChecked()); });
     connect(&cap, &Capture::ready, this, [this](QImage img, QString msg) {
-      busy = false;
-      reveal();
-      if (!img.isNull()) {
-        canvas->load({img, {}});
-        if (afterCrop)
-          canvas->use(Crop);
-      }
-      if (!msg.isEmpty())
+      if (img.isNull()) {
+        pending = 0;
+        busy = false;
+        reveal();
         info(msg);
+        return;
+      }
+      img.setDevicePixelRatio(1);
+      if (pending) {
+        int action = std::exchange(pending, 0);
+        if (img.size() != lastSize) {
+          busy = false;
+          reveal();
+          info("Cambió la resolución. Vuelve a seleccionar la región.");
+          return;
+        }
+        deliver(action, img.copy(lastRect), msg);
+        return;
+      }
+      if (!afterCrop) {
+        deliver(Region::Edit, img, msg);
+        return;
+      }
+      Region picker(img, img.size() == lastSize ? lastRect : QRect());
+      if (target) {
+        picker.setScreen(target);
+        picker.move(target->geometry().topLeft());
+      }
+      picker.setWindowState(Qt::WindowFullScreen);
+      int action = picker.exec();
+      if (action == QDialog::Rejected) {
+        busy = false;
+        reveal();
+        info("Selección cancelada");
+        return;
+      }
+      lastRect = picker.selection();
+      lastSize = img.size();
+      if (!Capture::portal() && refresh->isChecked()) {
+        pending = action;
+        QTimer::singleShot(250, this,
+                           [this] { cap.grab(target, cursor->isChecked()); });
+        return;
+      }
+      deliver(action, picker.resultImage(), msg);
     });
     sync();
     if (testing)
       return;
     if (!Capture::portal()) {
-      auto activate = [this](bool on) {
-        if (!cap.hotkey(on)) {
+      auto activate = [this, keys](bool on) {
+        if (!cap.hotkey(on, keys->currentIndex())) {
           shortcut->setChecked(false);
           info("Atajo ocupado. Puedes invocar --region desde el sistema.");
         }
       };
       connect(shortcut, &QCheckBox::toggled, this, activate);
+      connect(keys, &QComboBox::currentIndexChanged, this,
+              [this, activate](int index) {
+                cap.hotkey(false);
+                cfg.setValue("keyIndex", index);
+                activate(shortcut->isChecked());
+              });
       activate(shortcut->isChecked());
     }
     if (QSystemTrayIcon::isSystemTrayAvailable()) {
@@ -437,20 +558,69 @@ public:
       button(bottom, "A bandeja", [this] { hide(); });
     }
   }
+  QCheckBox *refresh = nullptr;
+  int pending = 0;
+  QPointer<QScreen> target;
+  QRect lastRect;
+  QSize lastSize;
+  void deliver(int action, QImage img, QString msg) {
+    busy = false;
+    reveal();
+    if (action == Region::Copy) {
+      qApp->clipboard()->setImage(img);
+      info("Región copiada");
+      return;
+    }
+    if (action == Region::Pin) {
+      (new PinWindow(img))->show();
+      return;
+    }
+    if (action == Region::Ocr) {
+      textFrom(false, img);
+      return;
+    }
+    if (action == Region::Save) {
+      auto path = QFileDialog::getSaveFileName(this, "Guardar región",
+                                               "Captura.png", "Imagen (*.png)");
+      if (path.isEmpty())
+        return;
+      if (!path.endsWith(".png", Qt::CaseInsensitive)) {
+        path += ".png";
+        if (QFile::exists(path) &&
+            QMessageBox::question(this, "Guardar",
+                                  "¿Reemplazar " + path + "?") !=
+                QMessageBox::Yes)
+          return;
+      }
+      QSaveFile file(path);
+      if (!file.open(QIODevice::WriteOnly) || !img.save(&file, "PNG") ||
+          !file.commit())
+        QMessageBox::warning(this, "Guardar", "No se pudo guardar la región.");
+      else
+        info("Guardado en " + path);
+      return;
+    }
+    if (confirm()) {
+      canvas->load({img, {}});
+      if (!msg.isEmpty())
+        info(msg);
+    }
+  }
   bool afterCrop = false;
   void reveal() {
-    showNormal();
+    if (busy)
+      return;
+    if (isMaximized())
+      showMaximized();
+    else
+      showNormal();
     raise();
     activateWindow();
   }
   void take(bool crop) {
     if (busy || QApplication::activeModalWidget())
       return;
-    if (dirty) {
-      reveal();
-      if (!confirm())
-        return;
-    }
+
     busy = true;
     afterCrop = crop;
     hide();
@@ -458,7 +628,8 @@ public:
       int i = screens->currentIndex() - 1;
       auto s =
           i < 0 ? qApp->screenAt(QCursor::pos()) : qApp->screens().value(i);
-      cap.grab(s ? s : qApp->primaryScreen(), cursor->isChecked());
+      target = s ? s : qApp->primaryScreen();
+      cap.grab(target, cursor->isChecked());
     });
   }
   void closeEvent(QCloseEvent *e) override {
@@ -471,6 +642,7 @@ public:
 };
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  app.setQuitOnLastWindowClosed(false);
   app.setApplicationName("DOCA-Capture");
   app.setStyle("Fusion");
   app.setStyleSheet(

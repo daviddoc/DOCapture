@@ -36,14 +36,19 @@ bool Capture::nativeEventFilter(const QByteArray &, void *event, qintptr *) {
 #endif
   return false;
 }
-bool Capture::hotkey(bool enabled) {
+bool Capture::hotkey(bool enabled, int index) {
+  if (index < 0 || index >= 5)
+    return false;
   if (registered == enabled)
     return true;
 #ifdef Q_OS_WIN
-  if (enabled)
-    registered = RegisterHotKey(nullptr, 1274,
-                                MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, '7');
-  else {
+  if (enabled) {
+    const unsigned keys[] = {'7', VK_SNAPSHOT, VK_SNAPSHOT, VK_SNAPSHOT, 'C'};
+    const unsigned mods[] = {MOD_CONTROL | MOD_SHIFT, 0, MOD_CONTROL, MOD_SHIFT,
+                             MOD_CONTROL | MOD_ALT};
+    registered =
+        RegisterHotKey(nullptr, 1274, mods[index] | MOD_NOREPEAT, keys[index]);
+  } else {
     UnregisterHotKey(nullptr, 1274);
     registered = false;
   }
@@ -60,7 +65,10 @@ bool Capture::hotkey(bool enabled) {
   auto d = XOpenDisplay(nullptr);
   if (!d)
     return false;
-  key = XKeysymToKeycode(d, XK_7);
+  const KeySym keys[] = {XK_7, XK_Print, XK_Print, XK_Print, XK_c};
+  const unsigned mods[] = {ControlMask | ShiftMask, 0, ControlMask, ShiftMask,
+                           ControlMask | Mod1Mask};
+  key = XKeysymToKeycode(d, keys[index]);
   if (!key) {
     XCloseDisplay(d);
     return false;
@@ -68,8 +76,8 @@ bool Capture::hotkey(bool enabled) {
   failed = false;
   auto prev = XSetErrorHandler(collision);
   for (unsigned mask : {0u, 2u, 16u, 18u})
-    XGrabKey(d, key, ControlMask | ShiftMask | mask, DefaultRootWindow(d),
-             False, GrabModeAsync, GrabModeAsync);
+    XGrabKey(d, key, mods[index] | mask, DefaultRootWindow(d), False,
+             GrabModeAsync, GrabModeAsync);
   XSync(d, False);
   XSetErrorHandler(prev);
   if (failed) {

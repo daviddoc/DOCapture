@@ -107,6 +107,15 @@ void Canvas::erase() {
   selected = -1;
   commit(old);
 }
+static QList<QPointF> handles(const Mark &m) {
+  if (m.type == Arrow)
+    return {m.a, m.b};
+  if (m.type == Box || m.type == Oval || m.type == Cover) {
+    auto r = m.bounds();
+    return {r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft()};
+  }
+  return {};
+}
 void Canvas::paintContent(QPainter &p, bool guide) const {
   p.drawImage(0, 0, page.image);
   p.setRenderHint(QPainter::Antialiasing);
@@ -159,6 +168,12 @@ void Canvas::paintContent(QPainter &p, bool guide) const {
   if (guide && selected >= 0) {
     p.setPen(QPen(Qt::white, 1 / ratio, Qt::DashLine));
     p.drawRect(page.marks[selected].bounds().adjusted(-6, -6, 6, 6));
+    if (tool == Move) {
+      p.setPen(QPen(QColor("#162029"), 1 / ratio));
+      p.setBrush(QColor("#71e4cf"));
+      for (auto point : handles(page.marks[selected]))
+        p.drawEllipse(point, 5 / ratio, 5 / ratio);
+    }
   }
 }
 QImage Canvas::renderImage() const {
@@ -215,6 +230,17 @@ void Canvas::mousePressEvent(QMouseEvent *e) {
       e->button() != Qt::LeftButton || dragging)
     return;
   down = local(e->position());
+  handle = -1;
+  if (tool == Move && selected >= 0) {
+    auto points = handles(page.marks[selected]);
+    for (int i = 0; i < points.size(); ++i)
+      if (QLineF(points[i], down).length() < 8 / ratio) {
+        handle = i;
+        dragging = true;
+        before = page;
+        return;
+      }
+  }
   selected = -1;
   if (tool == Move) {
     double k = 7 / ratio;
@@ -260,7 +286,18 @@ void Canvas::mouseMoveEvent(QMouseEvent *e) {
     crop = QRectF(down, q).normalized();
   else if (tool == Move) {
     auto m = before.marks[selected];
-    m.shift(q - down);
+    if (handle < 0)
+      m.shift(q - down);
+    else if (m.type == Arrow) {
+      if (handle == 0)
+        m.a = q;
+      else
+        m.b = q;
+    } else {
+      auto points = handles(m);
+      m.a = points[(handle + 2) % 4];
+      m.b = q;
+    }
     page.marks[selected] = m;
   } else {
     auto &m = page.marks[selected];
@@ -290,6 +327,11 @@ void Canvas::mouseReleaseEvent(QMouseEvent *e) {
       });
     }
     use(Move);
+  }
+  if (tool == Move && handle >= 0) {
+    auto m = page.marks[selected];
+    valid = valid && (m.type == Arrow ? QLineF(m.a, m.b).length() >= 1
+                                      : !m.bounds().isEmpty());
   }
   if (valid)
     commit(before);

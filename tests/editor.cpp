@@ -1,4 +1,5 @@
 #include "canvas.h"
+#include "region.h"
 #include <QtTest>
 class EditorTest : public QObject {
   Q_OBJECT
@@ -10,6 +11,56 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void selectReverseAndScale() {
+    QImage img(1600, 800, QImage::Format_RGB32);
+    img.fill(Qt::red);
+    img.setPixelColor(200, 100, Qt::cyan);
+    Region r(img);
+    r.resize(800, 600);
+    r.show();
+    QCoreApplication::processEvents();
+    QTest::mousePress(&r, Qt::LeftButton, {}, QPoint(500, 350));
+    QTest::mouseRelease(&r, Qt::LeftButton, {}, QPoint(100, 150));
+    QCOMPARE(r.selection(), QRect(200, 100, 800, 400));
+    QCOMPARE(r.resultImage().pixelColor(0, 0), QColor(Qt::cyan));
+    QTest::keyClick(&r, Qt::Key_Right);
+    QTest::keyClick(&r, Qt::Key_Left, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(r.selection(), QRect(201, 100, 790, 400));
+    QTest::keyClick(&r, Qt::Key_C, Qt::ControlModifier);
+    QCOMPARE(r.result(), int(Region::Copy));
+  }
+  void repeatAndMove() {
+    Region r(c.doc().image, QRect(20, 30, 120, 70));
+    r.resize(800, 400);
+    r.show();
+    QTest::keyClick(&r, Qt::Key_R);
+    QCOMPARE(r.selection(), QRect(20, 30, 120, 70));
+    QTest::mousePress(&r, Qt::LeftButton, {}, QPoint(90, 110));
+    QTest::mouseRelease(&r, Qt::LeftButton, {}, QPoint(10, 10));
+    QCOMPARE(r.selection(), QRect(0, 0, 120, 70));
+    QTest::mousePress(&r, Qt::LeftButton, {}, QPoint(240, 140));
+    QTest::mouseRelease(&r, Qt::LeftButton, {}, QPoint(320, 180));
+    QCOMPARE(r.selection(), QRect(0, 0, 160, 90));
+    QTest::keyClick(&r, Qt::Key_A, Qt::ControlModifier);
+    QCOMPARE(r.selection(), c.doc().image.rect());
+    QTest::keyClick(&r, Qt::Key_Escape);
+    QCOMPARE(r.result(), int(QDialog::Rejected));
+  }
+  void emptyAndBoundaries() {
+    Region r(c.doc().image, QRect(500, 30, 5, 5));
+    r.resize(800, 400);
+    r.show();
+    QTest::keyClick(&r, Qt::Key_R);
+    QVERIFY(r.selection().isEmpty());
+    QTest::keyClick(&r, Qt::Key_Return);
+    QVERIFY(r.isVisible());
+    QTest::keyClick(&r, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClick(&r, Qt::Key_Right);
+    QTest::keyClick(&r, Qt::Key_Down, Qt::ControlModifier);
+    QCOMPARE(r.selection(), c.doc().image.rect());
+    QTest::keyClick(&r, Qt::Key_F);
+    QCOMPARE(r.result(), int(Region::Pin));
+  }
   void init() {
     QImage im(400, 200, QImage::Format_RGB32);
     im.fill(Qt::white);
@@ -18,6 +69,15 @@ private slots:
     c.show();
     c.repaint();
     QCoreApplication::processEvents();
+  }
+  void resizeObject() {
+    drag(Box, {70, 80}, {140, 160});
+    c.select(0);
+    QTest::mousePress(&c, Qt::LeftButton, {}, QPoint(140, 160));
+    QTest::mouseRelease(&c, Qt::LeftButton, {}, QPoint(180, 185));
+    QCOMPARE(c.doc().marks.first().bounds().size(), QSizeF(110, 105));
+    c.undo();
+    QCOMPARE(c.doc().marks.first().bounds().size(), QSizeF(70, 80));
   }
   void marks() {
     for (int t : {Arrow, Oval, Box, Step, Pen, Cover})

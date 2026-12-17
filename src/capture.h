@@ -11,7 +11,7 @@ class Capture : public QObject, public QAbstractNativeEventFilter {
 public:
   explicit Capture(QObject *p);
   ~Capture();
-  bool hotkey(bool enabled);
+  bool hotkey(bool enabled, int index = 0);
   static bool portal();
   void grab(QScreen *screen, bool cursor);
 public slots:

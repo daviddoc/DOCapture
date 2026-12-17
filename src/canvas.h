@@ -22,6 +22,7 @@ class Canvas : public QWidget {
   QList<Page> past, future;
   QPointF down;
   bool dragging = false;
+  int handle = -1;
   double ratio = 1;
   QRectF frame;
   QRectF crop;

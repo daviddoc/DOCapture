@@ -1,6 +1,32 @@
-# DOCA Capture 0.1.0 · Prueba de escritorio
+# DOCA Capture 0.2.0 · Prueba de escritorio
 
 Versión experimental con Qt 6. El [plan](PLAN.md) y el [diseño de Studio](STUDIO.md) describen también funciones futuras. La aplicación de escritorio incluye captura fija y edición. Todavía no graba pantalla, micrófono ni cámara.
+
+## Novedades de 0.2.0
+
+Activa **Seleccionar región** y pulsa Capturar. El selector muestra la imagen congelada a pantalla completa, adaptada al monitor. La lupa de 5 aumentos enseña la coordenada y el color del píxel original. Los controles del selector quedan fuera de la imagen final.
+
+| Control | Efecto |
+|---|---|
+| Arrastrar desde el exterior | Crear una selección nueva |
+| Arrastrar desde dentro | Mover el rectángulo |
+| Arrastrar un borde o una esquina | Ajustar el tamaño |
+| Flechas | Mover un píxel de la imagen original |
+| Ctrl + flechas | Ajustar el borde derecho o inferior |
+| Mayús | Multiplicar el paso por diez |
+| L | Mostrar u ocultar la lupa |
+| R | Recuperar la última región de la sesión si coincide la resolución |
+| Ctrl + A | Seleccionar todo |
+| Intro | Abrir en el editor |
+| Ctrl + C / Ctrl + S | Copiar o guardar PNG |
+| F / O | Fijar en pantalla o extraer texto con Tesseract |
+| Esc o clic derecho | Cancelar |
+
+Copiar, guardar, fijar y extraer texto conservan el proyecto abierto. Solo la acción de editar puede sustituirlo, previo aviso si hay cambios. En Windows y X11, **Recapturar al confirmar** toma una segunda imagen 250 ms después de ocultar el selector. El contenido puede cambiar durante ese intervalo. La previsualización se mantiene congelada. En Wayland se utiliza exclusivamente la instantánea del portal.
+
+En Windows y X11 puedes elegir entre cinco atajos globales. Si la combinación está ocupada se desmarca la casilla. Selecciona otra y vuelve a activarla. En Wayland asigna la orden desde el escritorio.
+
+En el editor, selecciona **Mover**, pulsa el objeto y arrastra los puntos turquesa para ajustar los extremos de una flecha, el tamaño de un rectángulo, una elipse o un área cubierta. Ctrl + Mayús + F fija la composición completa como ventana auxiliar. Usa la rueda para ajustar el tamaño y el menú contextual para copiar, cambiar la opacidad o cerrar. El compositor puede limitar la posición y la superposición.
 
 ## Primer inicio
 
@@ -14,7 +40,7 @@ En Windows y X11, deja DOCA abierto o pulsa **A bandeja**. El atajo global de pr
 
 En KDE Wayland abre las preferencias de atajos de Plasma, añade una orden y asigna la combinación que prefieras. Con el DEB instalado usa `DOCA-Capture --region`. Con AppImage utiliza la ruta absoluta del archivo seguida de `--region`. Si vas a usar Impr Pant, revisa antes su asignación en Spectacle. El portal puede solicitar interacción y decide qué opciones ofrece para el puntero.
 
-- `--region` solicita la captura y activa Recortar sobre la imagen obtenida. Arrastra para conservar una región. Esc cancela el recorte en curso y vuelve a Mover.
+- `--region` solicita la captura y abre el selector de región. Esc vuelve al editor sin sustituir el proyecto.
 - `--capture` solicita la imagen completa que entregue el motor.
 - Sin opciones se abre el editor o se muestra la instancia existente.
 
