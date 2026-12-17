@@ -1,4 +1,5 @@
 #include "studio.h"
+#include "tutorial.h"
 #include "mixer.h"
 #include <QtMultimedia>
 #include <cmath>
@@ -68,7 +69,22 @@ class Preview : public QLabel {
                    (p.y() - (height() - s.height()) / 2) / qMax(1, s.height()),
                    1.)};
   }
+  void leaveEvent(QEvent *) override {
+    fx.point({-1,-1},false);
+    writing=false;
+  }
   void mousePressEvent(QMouseEvent *e) override {
+    if(interactive && !selectable && e->button()==Qt::LeftButton) {
+      auto pos=rel(e->position());
+      fx.point(pos,true);
+      if(pen){
+        if(fx.ink().size()>=500) fx.ink().removeFirst();
+        fx.ink().append(Tutorial::Mark{fx.color,QPolygonF()});
+        fx.ink().last().points<<pos;
+        writing=true;
+      }
+      return;
+    }
     if (!selectable || pixmap().isNull() || e->button() != Qt::LeftButton)
       return;
     drawing = true;
@@ -77,12 +93,20 @@ class Preview : public QLabel {
     update();
   }
   void mouseMoveEvent(QMouseEvent *e) override {
+    if(interactive && !selectable) {
+      auto pos=rel(e->position());
+      fx.point(pos,e->buttons().testFlag(Qt::LeftButton));
+      if(writing && !fx.ink().isEmpty() && fx.ink().last().points.size()<10000)
+        fx.ink().last().points<<pos;
+    }
     if (drawing) {
       region = QRectF(anchor, rel(e->position())).normalized();
       update();
     }
   }
   void mouseReleaseEvent(QMouseEvent *e) override {
+    writing=false;
+    if(interactive) fx.point(rel(e->position()),false);
     if (!drawing)
       return;
     mouseMoveEvent(e);
@@ -109,9 +133,13 @@ class Preview : public QLabel {
   }
 
 public:
+  Tutorial fx;
+  bool interactive=false, pen=false, writing=false;
   bool selectable = false;
   QRectF region;
   Preview() {
+    setMouseTracking(true);
+    setFocusPolicy(Qt::ClickFocus);
     setAlignment(Qt::AlignCenter);
     setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     setMinimumSize(320, 180);
@@ -311,7 +339,59 @@ class Panel : public QDialog {
   QList<QAudioDevice> devices;
   bool portal = QGuiApplication::platformName().startsWith("wayland");
   bool usingWindow = false;
+  QCheckBox live{"Anotar"}, halo{"Halo"}, clicks{"Clics"}, zoom{"Lupa ×2"},
+            board{"Pizarra"}, pen{"Lápiz"}, gate{"Reducir ruido en pausas"},
+            duck{"Bajar equipo al hablar"};
+  QComboBox colors, preset;
+  QSpinBox radius;
+  QPushButton undoInk{"Deshacer"}, clean{"Limpiar"}, showCaption{"Mostrar 2,5 s"},
+              savePreset{"Guardar perfil"}, loadPreset{"Cargar perfil"};
+  QLineEdit caption;
+  qint64 lastView=-100;
+  void profile(bool save) {
+#ifdef Q_OS_WIN
+    auto dir=QCoreApplication::applicationDirPath()+"/config";
+#else
+    auto dir=QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+#endif
+    QSettings cfg(dir+"/studio.ini",QSettings::IniFormat);
+    cfg.beginGroup(QString::number(preset.currentIndex()));
+    if(!save && !cfg.contains("v")) {
+      status.setText("Perfil vacío.");
+      return;
+    }
+    if(save) cfg.setValue("v",1);
+    auto item=[&](QString key,int value){
+      if(save) cfg.setValue(key,value);
+      return cfg.value(key,value).toInt();
+    };
+    int index=0;
+    for(auto c:{&shape,&corner,&scale,&fps,&format,&colors})
+      c->setCurrentIndex(qBound(0,item("menu"+QString::number(index++),c->currentIndex()),c->count()-1));
+    for(auto c:{&mirror,&live,&halo,&clicks,&zoom,&split,&gate,&duck,&only})
+      c->setChecked(item("flag"+QString::number(index++),c->isChecked())!=0);
+    radius.setValue(item("halo",radius.value()));
+    percent.setValue(item("size",percent.value()));
+    countdown.setValue(item("delay",countdown.value()));
+    voiceVolume.setValue(item("voice",voiceVolume.value()));
+    systemVolume.setValue(item("system",systemVolume.value()));
+    cfg.sync();
+    status.setText(cfg.status()!=QSettings::NoError ? "Error de acceso al perfil." :
+      save ? "Perfil guardado sin dispositivos ni contenido." : "Perfil cargado. Revisa las fuentes antes de grabar.");
+  }
   void refresh() {
+    bool video=!only.isChecked();
+    bool edit=video && live.isChecked();
+    live.setEnabled(stage==Idle && video);
+    for(auto b:{&gate,&duck,&split}) b->setEnabled(stage==Idle);
+    savePreset.setEnabled(stage==Idle);
+    loadPreset.setEnabled(stage==Idle);
+    preset.setEnabled(stage==Idle);
+    for(auto b:{&halo,&clicks,&zoom}) b->setEnabled(video);
+    board.setEnabled(edit);
+    pen.setEnabled(edit);
+    preview.interactive=edit && (stage==Previewing || stage==Recording);
+    if(!edit) { board.setChecked(false); pen.setChecked(false); }
     bool idle = stage == Idle, checking = stage == Previewing,
          running = stage == Recording || stage == Paused;
     settings.setEnabled(idle);
@@ -356,6 +436,12 @@ class Panel : public QDialog {
     latest = {};
     webFrame = {};
     preview.clear();
+    preview.fx.strokes.clear();
+    preview.fx.boardStrokes.clear();
+    preview.fx.badge.invalidate();
+    preview.fx.flash.invalidate();
+    preview.fx.point({-1,-1},false);
+    board.setChecked(false);
     preview.region = {};
     crop.setChecked(false);
     mute.setChecked(false);
@@ -418,6 +504,8 @@ class Panel : public QDialog {
     }
     if (soundOnly && device.isNull() && !computer.isChecked())
       return fail("Selecciona una entrada de voz o el sonido del equipo.");
+    mixer.dynamics.gate=gate.isChecked();
+    mixer.dynamics.duck=duck.isChecked();
     auto issue = mixer.start(device, computer.isChecked());
     if (!issue.isEmpty())
       return fail(issue);
@@ -465,9 +553,39 @@ class Panel : public QDialog {
       return {};
     if (selecting)
       return image.scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    return compose(image, webFrame.toImage(), preview.region, size,
+    auto &fx=preview.fx;
+    fx.halo=halo.isChecked();
+    fx.clicks=clicks.isChecked();
+    fx.zoom=zoom.isChecked();
+    fx.radius=radius.value();
+    if(!live.isChecked()) {
+      QPointF pos(-1,-1);
+      bool pressed=false;
+      if(!portal && !usingWindow && (fx.halo || fx.clicks || fx.zoom)){
+        auto monitor=screens.value(source.currentIndex());
+        if(monitor){
+          auto g=monitor->geometry();
+          auto cursor=QCursor::pos();
+          if(g.contains(cursor)){
+            auto local=cursor-g.topLeft();
+            auto r=cropRect(image.size(),preview.region);
+            if(!r.isEmpty()){
+              QPointF pt((local.x()*double(image.width())/g.width()-r.x())/r.width(),
+                         (local.y()*double(image.height())/g.height()-r.y())/r.height());
+              if(QRectF(0,0,1,1).contains(pt)) pos=pt;
+            }
+          }
+          if(fx.clicks) pressed=primaryPressed();
+        }
+      }
+      fx.point(pos,pressed);
+    }
+    if(stage==Previewing) size=cropRect(image.size(),preview.region).size().scaled(size,Qt::KeepAspectRatio);
+    auto result=compose(image, webFrame.toImage(), preview.region, size,
                    shape.currentIndex(), corner.currentIndex(), percent.value(),
                    mirror.isChecked());
+    fx.paint(result);
+    return result;
   }
   void prepare() {
     if (stage != Previewing || (!soundOnly && !latest.isValid()))
@@ -518,8 +636,11 @@ class Panel : public QDialog {
     refresh();
     clock.start();
     before = size();
-    body.hide();
-    resize(750, 185);
+    lastView=-100;
+    if(!live.isChecked() || soundOnly){
+      body.hide();
+      resize(750, 185);
+    }
     timer.start(50);
   }
   void tick() {
@@ -587,6 +708,10 @@ class Panel : public QDialog {
     auto img = render(sizeOut, false);
     if (img.isNull())
       return fail("Se perdió la imagen.");
+    if(live.isChecked() && ms-lastView>=66 && !isMinimized()){
+      preview.setPixmap(QPixmap::fromImage(img.scaled(preview.size(),Qt::KeepAspectRatio,Qt::FastTransformation)));
+      lastView=ms;
+    }
     encoder.push(img, ms * 1000);
     if (!encoder.frames && ms > 5000)
       fail("El codificador no acepta fotogramas. Prueba otro formato.");
@@ -609,8 +734,60 @@ public:
     row->addLayout(right, 1);
     right->addWidget(&preview, 1);
     right->addWidget(&crop);
-    auto note = new QLabel("Mueve los controles fuera de la zona grabada o "
-                           "minimízalos. El sistema puede incluir el puntero.");
+    auto tools = new QHBoxLayout;
+    right->addLayout(tools);
+    for(auto button:{&live,&halo,&clicks,&zoom,&board}) tools->addWidget(button);
+    auto inkBar = new QHBoxLayout;
+    right->addLayout(inkBar);
+    colors.addItems({"Ámbar","Rojo","Turquesa","Blanco","Azul"});
+    radius.setRange(12,80);
+    radius.setValue(32);
+    radius.setPrefix("Halo ");
+    radius.setSuffix(" px");
+    inkBar->addWidget(&pen);
+    inkBar->addWidget(&colors);
+    inkBar->addWidget(&radius);
+    inkBar->addWidget(&undoInk);
+    inkBar->addWidget(&clean);
+    auto captions=new QHBoxLayout;
+    right->addLayout(captions);
+    caption.setPlaceholderText("Atajo o rótulo, p. ej. Ctrl + C");
+    caption.setMaxLength(60);
+    captions->addWidget(&caption);
+    captions->addWidget(&showCaption);
+    connect(&showCaption,&QPushButton::clicked,this,[this]{
+      preview.fx.caption=caption.text().trimmed();
+      preview.fx.badge.start();
+      preview.setFocus();
+    });
+    connect(&caption,&QLineEdit::returnPressed,&showCaption,&QPushButton::click);
+    connect(&undoInk,&QPushButton::clicked,this,[this]{
+      auto &ink=preview.fx.ink();
+      if(!ink.isEmpty()) ink.removeLast();
+    });
+    connect(&clean,&QPushButton::clicked,this,[this]{preview.fx.ink().clear();});
+    connect(&board,&QCheckBox::toggled,this,[this](bool on){preview.fx.board=on;});
+    connect(&pen,&QCheckBox::toggled,this,[this](bool on){preview.pen=on;});
+    connect(&colors,&QComboBox::currentIndexChanged,this,[this](int i){
+      if(i>=0) preview.fx.color=QColor(QStringList{"#ffc233","#ff505c","#16d9b8","#ffffff","#389aff"}.at(i));
+    });
+    auto dynamicsRow=new QHBoxLayout;
+    right->addLayout(dynamicsRow);
+    dynamicsRow->addWidget(&gate);
+    dynamicsRow->addWidget(&duck);
+    auto presets=new QHBoxLayout;
+    right->addLayout(presets);
+    preset.addItems({"Perfil 1","Perfil 2","Perfil 3"});
+    presets->addWidget(&preset);
+    presets->addWidget(&savePreset);
+    presets->addWidget(&loadPreset);
+    connect(&savePreset,&QPushButton::clicked,this,[this]{profile(true);});
+    connect(&loadPreset,&QPushButton::clicked,this,[this]{profile(false);});
+    for(auto b:{&savePreset,&loadPreset,&undoInk,&clean,&showCaption}) b->setAutoDefault(false);
+    for(auto b:{&live,&only}) connect(b,&QCheckBox::toggled,this,[this]{refresh();});
+
+    auto note = new QLabel("Activa Anotar para señalar en la vista previa (necesario en Wayland y ventanas). "
+                           "Mantén Studio fuera de la zona grabada. La pizarra tapa también la cámara.");
     note->setWordWrap(true);
     right->addWidget(note);
     preview.setText("Vista previa inactiva");
@@ -798,3 +975,20 @@ void open(QWidget *parent) {
   dialog.exec();
 }
 } // namespace Studio
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+bool Studio::primaryPressed() {return (GetAsyncKeyState(VK_LBUTTON)&0x8000)!=0;}
+#else
+#include <X11/Xlib.h>
+bool Studio::primaryPressed() {
+  if(QGuiApplication::platformName()!="xcb") return false;
+  static Display *display=XOpenDisplay(nullptr);
+  if(!display) return false;
+  Window root,child;
+  int x,y,wx,wy;
+  unsigned int state=0;
+  return XQueryPointer(display,DefaultRootWindow(display),&root,&child,&x,&y,&wx,&wy,&state)
+      && (state&Button1Mask);
+}
+#endif

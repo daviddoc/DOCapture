@@ -1,11 +1,17 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.7.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.8.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
 - [Diseño de DOCapture Studio](docs/STUDIO.md)
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
+
+## Studio 0.8
+
+Activa **Anotar** antes de la vista previa para mantener el panel abierto. Selecciona una ventana o coloca Studio fuera de la captura. Mueve el ratón en la vista previa para el halo y la lupa. Activa Lápiz para dibujar. La pizarra cubre también la cámara y conserva sus propios trazos. Los rótulos se escriben en el campo de atajos y se muestran con Intro durante 2,5 s. Se graban en el vídeo. No se registra el teclado global. En Windows y X11, al capturar un monitor completo sin Anotar, el halo, la lupa y los pulsos de clic siguen al puntero del monitor. Los clics muy rápidos pueden no detectarse.
+
+Los tres perfiles guardan ajustes de formato, volumen y efectos en studio.ini. Revisa las fuentes al cargar. La reducción de ruido atenúa el micrófono durante silencios. La atenuación del equipo al hablar reduce su nivel hasta el 25 %. Ambos ajustes afectan solo a la mezcla. Las pistas independientes sí reflejan los controles de volumen y silencio.
 
 ## Prueba rápida
 

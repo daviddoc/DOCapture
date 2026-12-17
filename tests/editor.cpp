@@ -18,6 +18,61 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void tutorialLayers(){
+    Studio::Tutorial fx;
+    QImage frame(640,360,QImage::Format_RGB32);
+    frame.fill(Qt::black);
+    auto original=frame.copy();
+    fx.paint(frame);
+    QCOMPARE(frame,original);
+    fx.halo=true;
+    fx.point({.5,.5},false);
+    fx.paint(frame);
+    QVERIFY(frame.pixelColor(320,180)!=QColor(Qt::black));
+    fx.halo=false;
+    fx.board=true;
+    fx.ink().append(Studio::Tutorial::Mark{Qt::red,QPolygonF()});
+    fx.ink().last().points<<QPointF(.25,.5)<<QPointF(.75,.5);
+    fx.paint(frame);
+    QCOMPARE(frame.pixelColor(2,2),QColor("#162537"));
+    QCOMPARE(frame.pixelColor(320,180),QColor(Qt::red));
+    fx.board=false;
+    QVERIFY(fx.ink().isEmpty());
+    fx.clicks=true;
+    fx.point({.7,.3},true);
+    QVERIFY(fx.flash.isValid());
+    fx.clicks=false;
+    fx.zoom=true;
+    fx.point({.5,.5},false);
+    frame.fill(Qt::black);
+    for(int x=315;x<325;x++) for(int y=175;y<185;y++) frame.setPixelColor(x,y,Qt::white);
+    fx.paint(frame);
+    QVERIFY(frame.pixelColor(326,180)!=QColor(Qt::black) || frame.pixelColor(314,180)!=QColor(Qt::black));
+  }
+  void tutorialDynamics(){
+    auto pcm=[](qint16 v){
+      return QByteArray(reinterpret_cast<const char*>(&v),2).repeated(1920);
+    };
+    Studio::Dynamics fx;
+    auto loud=pcm(5000), pc=pcm(10000), dry=pc;
+    fx.process(loud,pc);
+    QCOMPARE(pc,dry);
+    fx.duck=fx.gate=true;
+    for(int i=0;i<5;i++){
+      pc=dry;
+      fx.process(loud,pc);
+    }
+    QVERIFY(fx.pcGain<.26f);
+    QCOMPARE(dry,pcm(10000));
+    QCOMPARE(loud,pcm(5000));
+    for(int i=0;i<60;i++){
+      auto quiet=pcm(90);
+      pc=dry;
+      fx.process(quiet,pc);
+    }
+    QVERIFY(fx.micGain<.09f);
+    QVERIFY(fx.pcGain>.99f);
+  }
   void audioLevels() {
     auto mono = Studio::stereo();
     mono.setSampleRate(24000);

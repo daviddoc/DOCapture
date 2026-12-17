@@ -26,6 +26,12 @@ public:
   ~Wave() { close(); }
 };
 class DesktopSource;
+struct Dynamics {
+  bool gate=false, duck=false;
+  float micGain=1, pcGain=1;
+  int hold=0, voiceHold=0;
+  void process(QByteArray &voice, QByteArray &pc);
+};
 class Mixer {
   std::unique_ptr<DesktopSource> desktop;
   std::unique_ptr<QAudioSource> mic;
@@ -38,6 +44,7 @@ class Mixer {
 public:
   Mixer();
   ~Mixer();
+  Dynamics dynamics;
   Track voice, system;
   QString start(QAudioDevice device, bool computer);
   QString poll();

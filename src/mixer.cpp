@@ -260,7 +260,38 @@ QString Mixer::poll() {
            "permisos.";
   return {};
 }
+// Stereo 48 kHz, 20 ms blocks. Preserve the isolated recordings.
+void Dynamics::process(QByteArray &voice, QByteArray &pc) {
+  if ((!gate && !duck) || voice.size()!=pc.size() || voice.size()%4 || voice.isEmpty()) return;
+  double power=0;
+  for(qsizetype i=0;i<voice.size();i+=2) {
+    qint16 v;
+    memcpy(&v,voice.constData()+i,2);
+    power+=double(v)*v;
+  }
+  double mean=power/(voice.size()/2);
+  hold=mean>330*330 ? 9 : qMax(0,hold-1);
+  voiceHold=mean>850*850 ? 15 : qMax(0,voiceHold-1);
+  float micTarget=gate && !hold ? .08f : 1.f;
+  float pcTarget=duck && voiceHold ? .25f : 1.f;
+  auto apply=[](char *data,float gain){
+    qint16 v;
+    memcpy(&v,data,2);
+    v=qint16(qRound(v*gain));
+    memcpy(data,&v,2);
+  };
+  auto a=voice.data(), b=pc.data();
+  for(qsizetype i=0;i<voice.size();i+=4) {
+    micGain+=(micTarget-micGain)*(micTarget>micGain?.012f:.00045f);
+    pcGain+=(pcTarget-pcGain)*(pcTarget<pcGain?.002f:.00015f);
+    for(int j:{0,2}) {
+      apply(a+i+j,micGain);
+      apply(b+i+j,pcGain);
+    }
+  }
+}
 void Mixer::discard() {
+  dynamics = Dynamics{dynamics.gate,dynamics.duck};
   voice.clear();
   system.clear();
 }
@@ -290,8 +321,11 @@ bool Mixer::render(qint64 elapsedMs, QAudioBufferInput *output) {
   if (target - frames > 48000 * 3)
     return false;
   while (target - frames >= 960) {
-    auto a = voice.take(960), b = system.take(960), combined = mix(a, b);
-    if (!left.write(a) || !right.write(b) || !master.write(combined))
+    auto a = voice.take(960), b = system.take(960);
+    auto dryVoice=a, drySystem=b;
+    dynamics.process(a,b);
+    auto combined=mix(a,b);
+    if (!left.write(dryVoice) || !right.write(drySystem) || !master.write(combined))
       return false;
     if (output)
       queue.enqueue(QAudioBuffer(combined, stereo(), frames * 1000000 / 48000));
