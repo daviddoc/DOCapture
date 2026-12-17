@@ -1,6 +1,17 @@
-# DOCapture 0.5.0 · Prueba de escritorio
+# DOCapture 0.5.1 · Prueba de escritorio
 
 Versión experimental con Qt 6. El [plan](PLAN.md) y el [diseño de Studio](STUDIO.md) describen también funciones futuras. La aplicación de escritorio incluye captura fija y edición. Todavía no graba pantalla, micrófono ni cámara.
+
+## Proyectos y DOCapture Lens
+
+**Ctrl + S** guarda el proyecto editable en formato `.docap`. Los proyectos `.docacap` siguen siendo compatibles. Para convertirlos basta con abrirlos y guardar una copia. Para compartir una imagen plana usa **Ctrl + Mayús + S** y revisa el resultado.
+
+1. Abre o pega una imagen y pulsa **Ctrl + Mayús + T** dentro del editor. Al capturar una región también puedes pulsar **L** en el selector. Si partes del portapapeles o de una zona de un PDF, activa **Lens** en el diálogo de OCR.
+2. Elige idioma, distribución y giro manual. Para texto pequeño prueba la ampliación. Pulsa **Reconocer**. Tesseract procesa la imagen en el equipo.
+3. Pulsa una palabra o arrastra desde la primera hasta la última. El doble clic selecciona la línea. Los botones **Línea** y **Párrafo** amplían la selección. **Ctrl + A** selecciona todo.
+4. Comprueba el texto del panel inferior. **Ctrl + C** copia la selección. **Revisar texto** abre el editor de correcciones y exportación TXT o Markdown.
+
+El subrayado naranja indica una confianza de Tesseract inferior a 65 sobre 100. Comprueba especialmente los nombres y cifras. Si el motor mezcla columnas, captura una cada vez. En Lens el giro es manual para mantener la correspondencia entre palabras e imagen.
 
 ## Visor PDF
 
@@ -16,9 +27,9 @@ El original no se modifica. La revisión se exporta como TXT o Markdown. No se g
 
 ### Actualizar desde DOCA-Capture
 
-Linux intenta recuperar las preferencias anteriores cuando aún no hay configuración de DOCapture. El paquete DEB sustituye al anterior y mantiene la orden `DOCA-Capture` como alias. Si usas AppImage, actualiza la ruta del atajo en KDE. En Windows copia las carpetas `config` y `tools` a la nueva carpeta portable si ya las utilizabas. Se conserva la extensión `.docacap`.
+Linux intenta recuperar las preferencias anteriores cuando aún no hay configuración de DOCapture. El paquete DEB sustituye al anterior y mantiene la orden `DOCA-Capture` como alias. Si usas AppImage, actualiza la ruta del atajo en KDE. En Windows copia las carpetas `config` y `tools` a la nueva carpeta portable si ya las utilizabas. Abre proyectos anteriores con extensión `.docacap` desde el botón **Abrir**.
 
-## Texto y OCR en 0.5.0
+## Texto y OCR en 0.5.1
 
 El panel **Texto** permite obtener y revisar contenido sin sustituir el proyecto gráfico. El procesamiento es local. Los motores externos y los modelos de idioma se instalan por separado.
 
@@ -65,7 +76,7 @@ Abre DOCapture-lectura.pdf y selecciona las páginas 1-2 en modo Texto digital. 
 
 ## Edición de imágenes
 
-**Compatibilidad.** Esta versión lee los proyectos de 0.1 y 0.2. Al guardar escribe la versión 2 del formato .docacap. Si necesitas seguir abriendo un documento en una versión anterior, guarda la nueva edición con otro nombre.
+**Compatibilidad.** Esta versión lee los proyectos de 0.1 y 0.2. Al guardar escribe la versión 2 del formato .docap. Si necesitas seguir abriendo un documento en una versión anterior, guarda la nueva edición con otro nombre.
 
 ### Preparar una explicación ilustrada
 
@@ -144,7 +155,7 @@ Para capturar un menú, indica un retardo de cinco segundos, pulsa **Capturar** 
 5. Usa Ctrl + Z y Ctrl + Mayús + Z para deshacer y rehacer. **Ajustar** devuelve el encuadre completo.
 6. Guarda con Ctrl + S para seguir editando o exporta con Ctrl + Mayús + S para compartir la imagen PNG. Ctrl + C copia una imagen plana al portapapeles.
 
-**Privacidad.** El proyecto .docacap conserva el fondo y los objetos editables. La herramienta Cubrir dibuja un rectángulo negro. Comprueba el PNG final, incluidas las anotaciones superpuestas, antes de compartir. No entregues un proyecto editable para ocultar datos. Esta versión no certifica el borrado de información sensible.
+**Privacidad.** El proyecto .docap conserva el fondo y los objetos editables. La herramienta Cubrir dibuja un rectángulo negro. Comprueba el PNG final, incluidas las anotaciones superpuestas, antes de compartir. No entregues un proyecto editable para ocultar datos. Esta versión no certifica el borrado de información sensible.
 
 ## Compilación y pruebas
 

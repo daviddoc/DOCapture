@@ -1,6 +1,6 @@
 # DOCapture · Plan de producto y desarrollo
 
-**Estado** · 17 de diciembre de 2026. La [guía de escritorio](PRIMEROS-PASOS.md) recoge las funciones disponibles en 0.5.0. Los hitos siguientes son propuestas. Del bloque de documentos quedan pendientes la selección directa de texto por región y la generación de PDF buscable.
+**Estado** · 17 de diciembre de 2026. La [guía de escritorio](PRIMEROS-PASOS.md) recoge las funciones disponibles en 0.5.1. Los hitos siguientes son propuestas. Del bloque de documentos quedan pendientes la selección directa de texto por región y la generación de PDF buscable.
 
 ## Objetivo
 
@@ -40,7 +40,7 @@ Un docente prepara una explicación de cuatro pasos sobre cómo exportar un docu
 - Windows exclusivamente portable en ZIP x64. Configuración y recursos con rutas relativas. Si la carpeta es de solo lectura, preguntar por otra ubicación antes de guardar. Ninguna integración persistente por defecto.
 - Linux con prioridad para KDE Plasma sobre Wayland. Portales y PipeWire, con proveedor X11 aparte. Alternativa de invocación por línea de comandos desde atajos del escritorio. AppImage como primer formato.
 - Android por etapas. Primero recibir imágenes y PDF mediante Compartir. Después implementar MediaProjection, ajustes rápidos, captura autorizada y controles táctiles. Verificar micrófono, cámara frontal y reproducción interna por dispositivo. Respetar contenido protegido y revocación del permiso.
-- Proyecto gráfico .docacap con manifiesto versionado, recursos relativos, objetos, estilos y pasos. Mantener el vídeo editable en una carpeta de sesión para evitar reescribir archivos grandes al cambiar una flecha.
+- Proyecto gráfico .docap con manifiesto versionado, recursos relativos, objetos, estilos y pasos. Mantener el vídeo editable en una carpeta de sesión para evitar reescribir archivos grandes al cambiar una flecha.
 - Studio, OCR y modelos locales cargados bajo demanda. Sin telemetría ni envío automático de capturas. Historial e indexación opcionales. Los originales pueden contener datos sensibles aunque se haya exportado una copia censurada.
 
 ## Automatización y entrega

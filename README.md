@@ -1,6 +1,6 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión experimental 0.5.0 añade un visor de PDF que permite recortar material, extraer imágenes y revisar el texto de un documento mixto.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.5.1 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
@@ -9,7 +9,7 @@ Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La vers
 
 ## Prueba rápida
 
-Abre un PDF con **Ctrl + Mayús + O**, arrastra sobre una ilustración y pulsa **Enviar al editor**. Añade flechas y pasos numerados. Guarda el proyecto en formato editable `.docacap` o exporta la composición como PNG.
+Abre un PDF con **Ctrl + Mayús + O**, arrastra sobre una ilustración y pulsa **Enviar al editor**. Añade flechas y pasos numerados. Guarda el proyecto en formato editable `.docap` o exporta la composición como PNG.
 
 El visor y la extracción de texto digital funcionan con Qt PDF. El reconocimiento local necesita Tesseract y los idiomas que quieras usar. Para conservar las columnas o extraer las imágenes incrustadas instala Poppler. El documento original permanece intacto.
 
