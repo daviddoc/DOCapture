@@ -123,6 +123,7 @@ public:
   QVideoFrameInput input;
   QAudioInput *audio = nullptr;
   int fps = 0, frames = 0;
+  qint64 lastSlot = -1;
   Encoder() {
     session.setVideoFrameInput(&input);
     session.setRecorder(&recorder);
@@ -130,6 +131,7 @@ public:
   void start(QString path, QSize size, int rate, QAudioDevice device = {}) {
     fps = rate;
     frames = 0;
+    lastSlot = -1;
     if (audio) {
       session.setAudioInput(nullptr);
       delete audio;
@@ -156,12 +158,17 @@ public:
   }
   void push(const QImage &image, qint64 us) {
     QVideoFrame frame(image);
-    frame.setStartTime(us);
+    const qint64 slot = (us * fps + 500000) / 1000000;
+    if (slot <= lastSlot)
+      return;
+    frame.setStartTime(slot * 1000000 / fps);
     frame.setStreamFrameRate(fps);
-    frame.setEndTime(us + 1000000 / fps);
+    frame.setEndTime((slot + 1) * 1000000 / fps);
 
-    if (input.sendVideoFrame(frame))
+    if (input.sendVideoFrame(frame)) {
+      lastSlot = slot;
       ++frames;
+    }
   }
   void release() {
     session.setAudioInput(nullptr);

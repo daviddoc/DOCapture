@@ -1,6 +1,6 @@
 # DOCapture · Plan de producto y desarrollo
 
-**Estado** · 17 de diciembre de 2026. La [guía de escritorio](PRIMEROS-PASOS.md) recoge las funciones disponibles en 0.5.2. Los hitos siguientes son propuestas. Ya se puede seleccionar texto digital y generar una copia buscable mediante OCR. Queda pendiente preservar la estructura vectorial en documentos mixtos.
+**Estado** · 17 de diciembre de 2026. La [guía de escritorio](PRIMEROS-PASOS.md) recoge las funciones disponibles en 0.6.0. Los hitos siguientes son propuestas. Ya se puede seleccionar texto digital y generar una copia buscable mediante OCR. Queda pendiente preservar la estructura vectorial en documentos mixtos.
 
 ## Objetivo
 

@@ -1,6 +1,6 @@
 # DOCapture Studio · Especificación de grabación y ensayo
 
-[Plan general](PLAN.md) · Propuesta técnica pendiente de validación.
+[Plan general](PLAN.md) · La versión 0.6 implementa grabación rápida de vídeo compuesto y una entrada de audio. Consulta la [guía de uso](PRIMEROS-PASOS.md). El resto de este documento describe objetivos de diseño y ensayos pendientes.
 
 ## Dos formas de trabajar
 

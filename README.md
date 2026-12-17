@@ -1,6 +1,6 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.5.2 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.6.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
@@ -8,6 +8,8 @@ Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La vers
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
 
 ## Prueba rápida
+
+Pulsa **Ctrl + Mayús + R** para abrir Studio. Elige una fuente y, opcionalmente, una entrada de audio y una cámara. Comprueba la vista previa antes de grabar. Consulta las [instrucciones de Studio](docs/PRIMEROS-PASOS.md) para recortar una zona y guardar el vídeo.
 
 Usa `DOCapture --ocr` para seleccionar una región y copiar el texto con Intro. En el visor PDF puedes seleccionar texto digital o exportar una copia buscable de las páginas escaneadas. La exportación aplica OCR a imágenes de las páginas y no conserva los elementos interactivos.
 
@@ -17,10 +19,10 @@ El visor y la extracción de texto digital funcionan con Qt PDF. El reconocimien
 
 ## Compilación local en Linux
 
-Con un compilador C++20, CMake 3.21 o posterior, Ninja, Qt 6.4 o posterior y las dependencias de escritorio disponibles en Ubuntu 24.04 puedes ejecutar lo siguiente.
+Con un compilador C++20, CMake 3.21 o posterior, Ninja, Qt 6.8 o posterior y las dependencias de escritorio disponibles en Debian 13 puedes ejecutar lo siguiente.
 
 ```bash
-sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-pdf-dev qt6-qpa-plugins libxfixes-dev libx11-dev
+sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-multimedia-dev qt6-pdf-dev qt6-qpa-plugins libxfixes-dev libx11-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
@@ -29,4 +31,4 @@ ctest --test-dir build --output-on-failure
 
 En Windows se distribuye únicamente el ZIP portable de GitHub Actions. El flujo de compilación incluye una prueba de arranque con las bibliotecas de la carpeta portable.
 
-La grabación de tutoriales, el audio, la cámara y la versión de Android siguen en fase de diseño.
+Quedan pendientes la mezcla simultánea de micrófono y sonido interno, las pistas editables y Android.
