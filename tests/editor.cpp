@@ -1,5 +1,6 @@
 #include "canvas.h"
 #include "lens.h"
+#include "mixer.h"
 #include "pdfview.h"
 #include "projectpath.h"
 #include "region.h"
@@ -17,6 +18,53 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void audioLevels() {
+    auto mono = Studio::stereo();
+    mono.setSampleRate(24000);
+    mono.setChannelCount(1);
+    qint16 sample = 16000;
+    QByteArray input(reinterpret_cast<const char *>(&sample), 2);
+    Studio::Track voice;
+    voice.gain = 50;
+    voice.append(input.left(1), mono);
+    voice.append(input.mid(1), mono);
+    auto data = voice.take(2);
+    for (int i = 0; i < 4; i++) {
+      qint16 result;
+      memcpy(&result, data.constData() + 2 * i, 2);
+      QVERIFY(qAbs(int(result) - 8000) < 3);
+    }
+    voice.append(input, mono);
+    voice.muted = true;
+    QCOMPARE(voice.take(2), QByteArray(8, 0));
+    qint16 values[] = {30000, -25000};
+    QByteArray loud(reinterpret_cast<const char *>(values), 4);
+    auto mix = Studio::mix(loud, loud);
+    memcpy(values, mix.constData(), 4);
+    QCOMPARE(int(values[0]), 32767);
+    QCOMPARE(int(values[1]), -32768);
+  }
+  void wavOutput() {
+    QTemporaryDir d;
+    QString path = d.filePath("voz.wav");
+    Studio::Wave file;
+    QVERIFY(file.begin(path));
+    QVERIFY(file.write(QByteArray(192000, 0)));
+    QVERIFY(file.close());
+    QFile input(path);
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    QCOMPARE(input.size(), 192044);
+    QCOMPARE(input.read(4), QByteArray("RIFF"));
+    input.seek(40);
+    QDataStream in(&input);
+    in.setByteOrder(QDataStream::LittleEndian);
+    quint32 bytes;
+    in >> bytes;
+    QCOMPARE(bytes, 192000u);
+    input.close();
+    QVERIFY(!file.begin(path));
+    QCOMPARE(QFileInfo(path).size(), 192044);
+  }
   void studioScreen() {
     if (!qEnvironmentVariableIsSet("DOCAPTURE_TEST_VIRTUAL_SCREEN"))
       QSKIP("Solo en la pantalla virtual del CI");

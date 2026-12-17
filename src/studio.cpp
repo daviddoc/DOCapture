@@ -1,5 +1,7 @@
 #include "studio.h"
+#include "mixer.h"
 #include <QtMultimedia>
+#include <cmath>
 namespace Studio {
 QRect cropRect(QSize size, QRectF region) {
   if (size.isEmpty())
@@ -121,26 +123,18 @@ public:
   QMediaCaptureSession session;
   QMediaRecorder recorder;
   QVideoFrameInput input;
-  QAudioInput *audio = nullptr;
+  QAudioBufferInput audio;
   int fps = 0, frames = 0;
   qint64 lastSlot = -1;
   Encoder() {
     session.setVideoFrameInput(&input);
     session.setRecorder(&recorder);
   }
-  void start(QString path, QSize size, int rate, QAudioDevice device = {}) {
+  void start(QString path, QSize size, int rate, bool sound = false) {
     fps = rate;
     frames = 0;
     lastSlot = -1;
-    if (audio) {
-      session.setAudioInput(nullptr);
-      delete audio;
-      audio = nullptr;
-    }
-    if (!device.isNull()) {
-      audio = new QAudioInput(device, &session);
-      session.setAudioInput(audio);
-    }
+    session.setAudioBufferInput(sound ? &audio : nullptr);
     QMediaFormat format(path.endsWith(".webm", Qt::CaseInsensitive)
                             ? QMediaFormat::WebM
                             : QMediaFormat::MPEG4);
@@ -170,11 +164,7 @@ public:
       ++frames;
     }
   }
-  void release() {
-    session.setAudioInput(nullptr);
-    delete audio;
-    audio = nullptr;
-  }
+  void release() { session.setAudioBufferInput(nullptr); }
 };
 int check(QString path) {
   if (path.isEmpty() || QFile::exists(path))
@@ -183,6 +173,7 @@ int check(QString path) {
   QTimer timer;
   QEventLoop loop;
   QElapsedTimer clock;
+  int audioBlocks = 0;
   QObject::connect(&encoder.recorder, &QMediaRecorder::errorOccurred, &loop,
                    [&](auto, QString s) {
                      qWarning() << s;
@@ -195,6 +186,19 @@ int check(QString path) {
                    });
   QObject::connect(&timer, &QTimer::timeout, &loop, [&] {
     auto ms = clock.elapsed();
+    while (audioBlocks * 20 + 20 <= ms) {
+      QByteArray pcm(3840, 0);
+      for (int k = 0; k < 960; k++) {
+        qint16 sample = qRound(2400 * std::sin((audioBlocks * 960 + k) *
+                                               6.283185307 * 440 / 48000));
+        memcpy(pcm.data() + 4 * k, &sample, 2);
+        memcpy(pcm.data() + 4 * k + 2, &sample, 2);
+      }
+      if (!encoder.audio.sendAudioBuffer(
+              QAudioBuffer(pcm, stereo(), audioBlocks * 20000)))
+        break;
+      ++audioBlocks;
+    }
     if (ms >= 1800) {
       timer.stop();
       encoder.recorder.stop();
@@ -217,11 +221,17 @@ int check(QString path) {
   QTimer::singleShot(0, &loop, [&] {
     clock.start();
     timer.start(66);
-    encoder.start(path, {640, 360}, 15);
+    encoder.start(path, {640, 360}, 15, true);
   });
   int rc = loop.exec();
   qInfo() << "Studio" << encoder.frames << "frames" << rc;
-  return rc ? rc : (QFileInfo(path).size() > 500 ? 0 : 5);
+  if (rc)
+    return rc;
+  QFile recorded(path);
+  if (!recorded.open(QIODevice::ReadOnly) || audioBlocks < 40)
+    return 5;
+  auto bytes = recorded.readAll();
+  return bytes.contains("soun") && bytes.contains("vide") ? 0 : 6;
 }
 class Panel : public QDialog {
   enum Stage { Idle, Previewing, Countdown, Recording, Paused, Finishing };
@@ -233,7 +243,8 @@ class Panel : public QDialog {
   QVideoSink display, face;
   QVideoFrame latest, webFrame;
   Encoder encoder;
-  QTimer timer;
+  Mixer mixer;
+  QTimer timer, pump;
   QElapsedTimer clock;
   qint64 elapsed = 0, previous = -1;
   int delay = 0, rate = 0;
@@ -241,6 +252,51 @@ class Panel : public QDialog {
   QSize sizeOut, before, sourceSize;
   QString output, error;
   QWidget body, settings;
+  QCheckBox computer{"Sonido del equipo"},
+      split{"Guardar pistas WAV separadas"}, only{"Solo audio · WAV"};
+  QProgressBar meterVoice, meterSystem;
+  QSlider voiceVolume{Qt::Horizontal}, systemVolume{Qt::Horizontal};
+  QCheckBox muteVoice{"Silenciar voz"}, muteSystem{"Silenciar equipo"};
+  QLabel voiceLevel, systemLevel;
+  bool soundOnly = false;
+  int meterTick = 0;
+  void audioTick() {
+    if (stage == Idle || stage == Finishing)
+      return;
+    auto issue = mixer.poll();
+    if (!issue.isEmpty())
+      return fail(issue);
+    if (++meterTick >= 5) {
+      meterTick = 0;
+      auto updateLevel = [](Track &track, QProgressBar &meter) {
+        int db = track.peak
+                     ? qMax(-60, qRound(20 * std::log10(track.peak / 32768.)))
+                     : -60;
+        meter.setValue(db + 60);
+        meter.setFormat(db <= -60 ? "—" : QString::number(db) + " dB");
+        meter.setStyleSheet(db >= -1
+                                ? "QProgressBar::chunk{background:#ff756d}"
+                                : "QProgressBar::chunk{background:#2aa48f}");
+        track.peak = 0;
+      };
+      updateLevel(mixer.voice, meterVoice);
+      updateLevel(mixer.system, meterSystem);
+    }
+    if (stage == Recording &&
+        !mixer.render(qMax<qint64>(0, elapsed + clock.elapsed() - 40),
+                      soundOnly ? nullptr : &encoder.audio))
+      fail("Error al guardar el audio. Comprueba el espacio disponible y el "
+           "codificador.");
+  }
+  void syncMute() {
+    mixer.voice.muted = mute.isChecked() || muteVoice.isChecked();
+    mixer.system.muted = mute.isChecked() || muteSystem.isChecked();
+    if (mixer.voice.muted)
+      mixer.voice.clear();
+    if (mixer.system.muted)
+      mixer.system.clear();
+  }
+
   Preview preview;
   QLabel status{"Configura las fuentes y pulsa Vista previa."};
 
@@ -248,7 +304,7 @@ class Panel : public QDialog {
   QSpinBox countdown, percent;
   QCheckBox mirror{"Espejo"}, crop{"Recortar · arrastra en la vista previa"};
   QPushButton start{"Vista previa"}, record{"Grabar"}, pause{"Pausar"},
-      stop{"Detener"}, mute{"Silenciar"}, play{"Abrir vídeo"};
+      stop{"Detener"}, mute{"Silenciar"}, play{"Abrir archivo"};
   QList<QPointer<QScreen>> screens;
   QList<QCapturableWindow> windows;
   QList<QCameraDevice> cameras;
@@ -259,16 +315,18 @@ class Panel : public QDialog {
     bool idle = stage == Idle, checking = stage == Previewing,
          running = stage == Recording || stage == Paused;
     settings.setEnabled(idle);
+    only.setEnabled(idle);
     start.setEnabled(idle);
-    record.setEnabled(checking && latest.isValid() &&
-                      (!cam.currentIndex() || webFrame.isValid()));
+    record.setEnabled(
+        checking && (soundOnly || (latest.isValid() && (!cam.currentIndex() ||
+                                                        webFrame.isValid()))));
     stop.setEnabled(!idle && stage != Finishing);
     pause.setEnabled(running);
     pause.setText(stage == Paused ? "Reanudar" : "Pausar");
-    mute.setEnabled(running && encoder.audio);
+    mute.setEnabled(running && mixer.enabled());
     play.setEnabled(idle && !failed && encoder.frames > 0 &&
                     QFileInfo(output).size() > 0);
-    crop.setEnabled(checking);
+    crop.setEnabled(checking && !soundOnly);
     preview.selectable = checking && crop.isChecked();
     preview.setCursor(preview.selectable ? Qt::CrossCursor : Qt::ArrowCursor);
   }
@@ -281,6 +339,15 @@ class Panel : public QDialog {
   }
   void reset() {
     stage = Idle;
+    pump.stop();
+    if (!mixer.stop()) {
+      failed = true;
+      error = "No se pudo finalizar el archivo WAV.";
+    }
+    meterVoice.setValue(0);
+    meterSystem.setValue(0);
+    meterVoice.setFormat("—");
+    meterSystem.setFormat("—");
     timer.stop();
     screen.stop();
     window.stop();
@@ -302,12 +369,22 @@ class Panel : public QDialog {
     else if (encoder.frames && QFileInfo(output).size() > 0)
       status.setText("Guardado en " + output);
     else
-      status.setText("Sesión finalizada sin vídeo.");
+      status.setText("Sesión finalizada sin grabación.");
     refresh();
   }
   void finish() {
     if (stage == Finishing || stage == Idle)
       return;
+    if (stage == Recording && !failed && mixer.enabled()) {
+      auto issue = mixer.poll();
+      if (!issue.isEmpty() ||
+          !mixer.render(elapsed + clock.elapsed(),
+                        soundOnly ? nullptr : &encoder.audio)) {
+        failed = true;
+        error = "No se pudo completar el audio.";
+      }
+    }
+    pump.stop();
     stage = Finishing;
     timer.stop();
     refresh();
@@ -332,6 +409,26 @@ class Panel : public QDialog {
     stage = Previewing;
     status.setText("Esperando permiso y fotogramas…");
     refresh();
+    soundOnly = only.isChecked();
+    QAudioDevice device;
+    if (audio.currentIndex()) {
+      device = devices.at(audio.currentIndex() - 1);
+      if (!QMediaDevices::audioInputs().contains(device))
+        return fail("La entrada de voz ya no está disponible.");
+    }
+    if (soundOnly && device.isNull() && !computer.isChecked())
+      return fail("Selecciona una entrada de voz o el sonido del equipo.");
+    auto issue = mixer.start(device, computer.isChecked());
+    if (!issue.isEmpty())
+      return fail(issue);
+    if (mixer.enabled())
+      pump.start(10);
+    if (soundOnly) {
+      preview.setText("Solo audio · Comprueba los niveles antes de grabar");
+      status.setText("Escucha local desactivada para evitar acoples.");
+      refresh();
+      return;
+    }
     int idx = source.currentIndex();
     usingWindow = idx >= screens.size();
     if (portal)
@@ -373,13 +470,13 @@ class Panel : public QDialog {
                    mirror.isChecked());
   }
   void prepare() {
-    if (stage != Previewing || !latest.isValid())
+    if (stage != Previewing || (!soundOnly && !latest.isValid()))
       return;
     if (crop.isChecked() && preview.region.isEmpty()) {
       status.setText("Arrastra un rectángulo o desactiva el recorte.");
       return;
     }
-    QString ext = format.currentText().toLower();
+    QString ext = soundOnly ? "wav" : format.currentText().toLower();
     auto folder =
         QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
     if (!QDir(folder).exists())
@@ -390,7 +487,8 @@ class Panel : public QDialog {
             "Tutorial-" +
             QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss") + "." +
             ext),
-        "Vídeo (*." + ext + ")", nullptr, QFileDialog::DontConfirmOverwrite);
+        "Grabación (*." + ext + ")", nullptr,
+        QFileDialog::DontConfirmOverwrite);
     if (path.isEmpty() || stage != Previewing)
       return;
     if (!path.endsWith("." + ext, Qt::CaseInsensitive))
@@ -398,28 +496,30 @@ class Panel : public QDialog {
     if (QFileInfo::exists(path)) {
       QMessageBox::information(
           this, "Studio",
-          "Elige un nombre nuevo para conservar el vídeo existente.");
+          "Elige un nombre nuevo para conservar el archivo existente.");
       return;
     }
     output = path;
     rate = fps.currentText().toInt();
     delay = countdown.value();
-    auto src = cropRect(latest.size(), preview.region).size();
-    if (src.width() < 16 || src.height() < 16)
-      return fail("Selecciona una región más grande.");
-    int maxEdge = scale.currentData().toInt();
-    if (qMax(src.width(), src.height()) > maxEdge)
-      src.scale(maxEdge, maxEdge, Qt::KeepAspectRatio);
-    sizeOut = QSize(src.width() & ~1, src.height() & ~1);
-    if (qMin(sizeOut.width(), sizeOut.height()) < 16)
-      return fail("La región es demasiado estrecha.");
-    sourceSize = latest.size();
+    if (!soundOnly) {
+      auto src = cropRect(latest.size(), preview.region).size();
+      if (src.width() < 16 || src.height() < 16)
+        return fail("Selecciona una región más grande.");
+      int maxEdge = scale.currentData().toInt();
+      if (qMax(src.width(), src.height()) > maxEdge)
+        src.scale(maxEdge, maxEdge, Qt::KeepAspectRatio);
+      sizeOut = QSize(src.width() & ~1, src.height() & ~1);
+      if (qMin(sizeOut.width(), sizeOut.height()) < 16)
+        return fail("La región es demasiado estrecha.");
+      sourceSize = latest.size();
+    }
     stage = Countdown;
     refresh();
     clock.start();
     before = size();
     body.hide();
-    resize(630, 118);
+    resize(750, 185);
     timer.start(50);
   }
   void tick() {
@@ -451,18 +551,18 @@ class Panel : public QDialog {
       }
       if (QFileInfo::exists(output))
         return fail("Ya existe el archivo de destino.");
-      QAudioDevice device;
-      if (audio.currentIndex()) {
-        device = devices.at(audio.currentIndex() - 1);
-        if (!QMediaDevices::audioInputs().contains(device))
-          return fail("La entrada de audio ya no está disponible.");
-      }
+      if (!mixer.begin(output, split.isChecked(), soundOnly))
+        return fail("No se pudo crear el WAV. Comprueba si ya existe una pista "
+                    "con ese nombre y elige otro.");
       stage = Recording;
       elapsed = 0;
       previous = -1;
       clock.restart();
       timer.start(qMax(1, 1000 / rate));
-      encoder.start(output, sizeOut, rate, device);
+      if (!soundOnly)
+        encoder.start(output, sizeOut, rate, mixer.enabled());
+      else
+        encoder.frames = 1;
       if (stage != Recording)
         return;
       refresh();
@@ -478,6 +578,12 @@ class Panel : public QDialog {
                          .arg(sizeOut.width())
                          .arg(sizeOut.height()));
     }
+    if (soundOnly) {
+      status.setText(QString("● AUDIO   %1:%2   ·   WAV 48 kHz")
+                         .arg(ms / 60000, 2, 10, QChar('0'))
+                         .arg(ms / 1000 % 60, 2, 10, QChar('0')));
+      return;
+    }
     auto img = render(sizeOut, false);
     if (img.isNull())
       return fail("Se perdió la imagen.");
@@ -490,7 +596,8 @@ public:
   Panel(QWidget *parent) : QDialog(parent) {
     setWindowTitle("DOCapture Studio · Grabación");
     setWindowFlag(Qt::WindowMinimizeButtonHint);
-    resize(1000, 620);
+    resize(QSize(1040, 710).boundedTo(
+        QWidget::screen()->availableGeometry().size()));
     auto layout = new QVBoxLayout(this);
     layout->addWidget(&body, 1);
     auto row = new QHBoxLayout(&body);
@@ -524,7 +631,7 @@ public:
           source.addItem("Ventana · " + item.description());
         }
     }
-    audio.addItem("Sin audio");
+    audio.addItem("Sin micrófono");
     devices = QMediaDevices::audioInputs();
     for (auto dev : devices)
       audio.addItem(dev.description());
@@ -553,7 +660,8 @@ public:
     for (auto c : {&source, &cam, &audio})
       c->setMaximumWidth(250);
     form->addRow("Fuente", &source);
-    form->addRow("Audio", &audio);
+    form->addRow("Voz", &audio);
+    form->addRow(&computer);
     form->addRow("Cámara", &cam);
     form->addRow("Forma", &shape);
     form->addRow("Posición", &corner);
@@ -563,6 +671,45 @@ public:
     form->addRow("FPS", &fps);
     form->addRow("Vídeo", &format);
     form->addRow("Cuenta atrás", &countdown);
+    right->addWidget(&only);
+    right->addWidget(&split);
+    connect(&only, &QCheckBox::toggled, this, [this](bool on) {
+      for (auto box : {&cam, &source, &shape, &corner, &scale, &fps, &format})
+        box->setDisabled(on);
+      mirror.setDisabled(on);
+      percent.setDisabled(on);
+    });
+    auto channel = [&](QCheckBox &silence, QSlider &slider, QProgressBar &meter,
+                       QLabel &label, Track &track) {
+      auto line = new QHBoxLayout;
+      layout->addLayout(line);
+      silence.setMinimumWidth(150);
+      line->addWidget(&silence);
+      slider.setRange(0, 150);
+      slider.setValue(100);
+      slider.setAccessibleName(silence.text().replace("Silenciar", "Volumen"));
+      line->addWidget(&slider, 2);
+      label.setMinimumWidth(52);
+      label.setText("100 %");
+      line->addWidget(&label);
+      meter.setRange(0, 60);
+      meter.setValue(0);
+      meter.setFormat("—");
+      meter.setAlignment(Qt::AlignCenter);
+      meter.setAccessibleName(silence.text().replace("Silenciar", "Nivel"));
+      line->addWidget(&meter, 3);
+      connect(&slider, &QSlider::valueChanged, this, [&track, &label](int n) {
+        track.gain = n;
+        if (!n)
+          track.clear();
+        label.setText(QString::number(n) + " %");
+      });
+      connect(&silence, &QCheckBox::toggled, this, [this] { syncMute(); });
+    };
+    channel(muteVoice, voiceVolume, meterVoice, voiceLevel, mixer.voice);
+    channel(muteSystem, systemVolume, meterSystem, systemLevel, mixer.system);
+    pump.setTimerType(Qt::PreciseTimer);
+    connect(&pump, &QTimer::timeout, this, &Panel::audioTick);
     status.setWordWrap(true);
     status.setTextFormat(Qt::PlainText);
     layout->addWidget(&status);
@@ -598,21 +745,27 @@ public:
       refresh();
     });
     connect(&mute, &QPushButton::toggled, this, [this](bool on) {
-      if (encoder.audio)
-        encoder.audio->setMuted(on);
+      syncMute();
       mute.setText(on ? "Activar audio" : "Silenciar");
     });
     connect(&pause, &QPushButton::clicked, this, [this] {
       if (stage == Recording) {
         elapsed += clock.elapsed();
+        if (mixer.enabled() &&
+            !mixer.render(elapsed, soundOnly ? nullptr : &encoder.audio))
+          return fail("Error al pausar el audio.");
         stage = Paused;
-        encoder.recorder.pause();
+        if (!soundOnly)
+          encoder.recorder.pause();
         status.setText("En pausa · Las fuentes siguen conectadas.");
       } else if (stage == Paused) {
         clock.restart();
         previous = -1;
         stage = Recording;
-        encoder.recorder.record();
+        mixer.poll();
+        mixer.discard();
+        if (!soundOnly)
+          encoder.recorder.record();
       }
       refresh();
     });
