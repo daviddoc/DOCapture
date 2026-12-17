@@ -32,7 +32,17 @@ struct Mark {
   bool visible=true, locked=false;
   int opacity=100, group=0;
   QString name;
+  QColor fill;
+  bool outline=true;
+  int angle=0;
+  QSizeF boxSize;
+  int fontPixels=0;
   QRectF bounds() const;
+  QTransform transform() const;
+  QRectF extent() const { return transform().mapRect(bounds()); }
+  static bool shape(int t){return t==Box || t==Oval || t==Bubble;}
+  static bool rotates(int t){return t>=Arrow && t<=Picture && t!=Cover && t!=Lens;}
+  void resizeTo(QRectF rect);
   void shift(QPointF d);
 };
 struct Page {
@@ -81,6 +91,14 @@ public:
   void select(int i);
   void use(int t);
   void style(QColor c, int w);
+  QColor fills[Picture+1];
+  bool noStroke[Picture+1]={};
+  void shapeStyle(QColor fill,bool outline);
+  void rotateMark(int degrees);
+  int bubblePixels=22;
+  void bubbleFont(int size);
+  void nudge(QPointF by);
+  int cropRatio=0;
   void adjust(double factor);
   void erase();
   int defaults[Picture + 1] = {};

@@ -21,6 +21,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2
           ctest --test-dir build --output-on-failure || { cat build/interface-results.txt || true; exit 1; }
+          DOCAPTURE_TWO_DISPLAYS=1 ./build/check-editor -platform offscreen:configfile="$PWD/tests/screens.json" spanDisplays
           (cd build && DOCAPTURE_MARKER_PREVIEW=1 ./check-editor -platform offscreen loupeMarker)
           DOCAPTURE_TEST_VIRTUAL_SCREEN=1 xvfb-run -a ./build/check-editor studioScreen
           export XDG_CONFIG_HOME="$(mktemp -d)"
@@ -97,7 +98,7 @@ jobs:
           }
       - name: Comprimir ZIP portable
         run: |
-          Compress-Archive portable\* DOCapture-0.12.0-Windows-Portable-x64.zip
+          Compress-Archive portable\* DOCapture-0.13.0-Windows-Portable-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: DOCapture-Windows-portable

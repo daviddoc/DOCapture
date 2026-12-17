@@ -1,23 +1,43 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.12.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.13.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
 - [Diseño de DOCapture Studio](docs/STUDIO.md)
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
 
-## Capturas en Linux 0.12
+## Editor y captura 0.13
+
+La flecha junto a Capturar permite elegir «Todas las pantallas». Una región puede empezar en un monitor y acabar en otro. Ctrl+A selecciona todo. Con un escritorio de geometría desconocida, la selección se hace sobre una vista conjunta. Se conservan las preferencias explícitas de monitor en Wayland. El portal puede requerir autorización.
+
+En el editor, F6 oculta los laterales. En Archivo > Preferencias puedes mostrar los nombres de las herramientas. El menú Texto y OCR agrupa Lens y las funciones de PDF. Los proyectos nuevos usan el formato interno 4 de .docap. Se leen los formatos 1 a 3. Para conservar un original anterior, guarda una copia con otro nombre.
+
+| Herramienta | Controles |
+| --- | --- |
+| Mover | Esquinas para redimensionar, tirador superior para girar, Mayús para intervalos de 15 grados. Flechas para desplazar 1 píxel o 10 con Mayús. |
+| Recortar | Libre, cuadrado, 16:9 o 4:3. |
+| Flecha | Extremos, seis trazados, color, grosor y rotación. |
+| Rectángulo | Trazo, relleno con transparencia, esquinas y sombra. |
+| Elipse | Trazo y relleno independientes. |
+| Paso | Símbolo, numeración, color y tamaño. |
+| Texto | Varias líneas, marco, negrita, normal o cursiva. |
+| Lápiz | Color, grosor, escala y giro del dibujo. |
+| Cubrir | Rectángulo negro opaco. Comparte la exportación plana, el proyecto conserva el original. |
+| Resaltar | Color, tamaño del área, giro y opacidad de capa. |
+| Bocadillo | Ajuste del marco por las esquinas, texto multilínea, tamaño de letra independiente del borde, relleno y tres posiciones de cola incluida la opción sin cola. |
+| Pixelar | Bloques de tamaño regulable y máscara rectangular o elíptica. |
+| Desenfocar | Intensidad y máscara rectangular o elíptica. |
+| Foco | Ventanas rectangulares o elípticas, combinables. |
+| Lupa | Posición de origen y destino, tamaño y aumento de 2 a 5 veces. |
+
+## Capturas en Linux
 
 Ya no hace falta Spectacle. En X11 se captura directamente con Qt y XFixes. En Wayland, el modo automático utiliza la interfaz de KWin si está disponible y autorizada. En otros escritorios utiliza Screenshot del portal XDG. La petición estándar de escritorio puede incluir todos los monitores y solicitar permiso. Selecciona «Selector del sistema» para pedir el diálogo interactivo. En Plasma el modo de monitor específico evita sustituir un monitor por todo el escritorio si KWin rechaza la petición. El paquete DEB instala la entrada de escritorio que declara la interfaz de KWin. La AppImage puede depender del portal.
 
 Con «Sesión rápida», al capturar por primera vez elige una fuente en el selector de pantalla del sistema. Se mantiene la transmisión mediante Qt Multimedia y PipeWire para las siguientes capturas. No se guarda vídeo. Usa «Detener sesión rápida» en el editor o en la bandeja. La sesión termina al cambiar de modo, cerrar la aplicación o pasar 15 minutos sin capturar. La fuente y el permiso no se guardan en la configuración de DOCapture. Los permisos, el cursor y las fuentes disponibles dependen del escritorio. Studio conserva su propia sesión.
 
 En el selector de región, X alterna entre cruz, cuadrado y los dos juntos. M muestra u oculta la lupa. La última mira elegida se guarda al salir de la selección y se puede modificar en Preferencias.
-
-## Interfaz 0.10
-
-El editor ajusta el ancho de las barras laterales según la fuente y el tamaño de los controles. Pulsa las cabeceras Captura, Anotación, Capas y Texto y OCR para plegarlas de forma independiente. La aplicación recuerda qué secciones has plegado. El botón Paneles o F6 oculta o muestra ambos laterales. Los controles numéricos y desplegables utilizan flechas incluidas en el ejecutable. Ejecuta DOCapture -platform offscreen --check-interface para comprobar los controles y la geometría con letra de ancho fijo.
 
 ## Editor 0.9
 

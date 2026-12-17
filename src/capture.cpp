@@ -212,10 +212,11 @@ void Capture::grab(QScreen *screen, bool cursor, int waylandMode) {
     emit ready({}, "Monitor no disponible");
     return;
   }
+  QString warning;
+  auto grabOne=[&](QScreen *screen){
   QImage img = screen->grabWindow(0).toImage().convertToFormat(
       QImage::Format_ARGB32_Premultiplied);
   img.setDevicePixelRatio(1);
-  QString warning;
   if (cursor && !img.isNull()) {
 #ifdef Q_OS_WIN
     CURSORINFO ci{};
@@ -280,6 +281,22 @@ void Capture::grab(QScreen *screen, bool cursor, int waylandMode) {
       XCloseDisplay(d);
 #endif
   }
+  return img;
+  };
+  QImage img;
+  auto screens=qApp->screens();
+  if(waylandMode==Desktop && screens.size()>1){
+    QRect bounds;
+    for(auto s:screens) bounds|=s->geometry();
+    img=QImage(bounds.size(),QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::black);
+    QPainter painter(&img);
+    for(auto s:screens){
+      auto tile=grabOne(s);
+      if(tile.isNull()){ painter.end();emit ready({},"No se pudo capturar todo el escritorio.");return; }
+      painter.drawImage(s->geometry().translated(-bounds.topLeft()),tile);
+    }
+  } else img=grabOne(screen);
   emit ready(img,
              img.isNull() ? "El sistema no devolvió una imagen." : warning);
 }

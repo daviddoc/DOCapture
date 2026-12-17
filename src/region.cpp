@@ -12,6 +12,7 @@ QRect bounded(QRect r, QSize s) {
 Region::Region(QImage img, QRect last, bool quick)
     : QDialog(nullptr, Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint),
       source(std::move(img)), previous(last) {
+  fast=quick;
   source.setDevicePixelRatio(1);
   if (!source.rect().contains(previous))
     previous = {};
@@ -32,7 +33,7 @@ Region::Region(QImage img, QRect last, bool quick)
         qMakePair("Guardar", int(Save)), qMakePair("Fijar", int(Pin)),
         qMakePair("OCR", int(Ocr)), qMakePair("Lens", int(Lens)),
         qMakePair("Copiar texto", int(QuickText)), qMakePair("Cancelar", 0)}) {
-    auto b = new QPushButton(quick && pair.second == Edit ? "Copiar texto ↵"
+    auto b = new QPushButton(quick && pair.second == Edit ? "Copiar texto"
                                                           : pair.first);
     if (quick && pair.second == QuickText) {
       delete b;
@@ -49,7 +50,58 @@ Region::Region(QImage img, QRect last, bool quick)
   bar->adjustSize();
   bar->hide();
 }
+QRectF Region::viewport(QRect screen,QRect desktop,QSize image) {
+  if(desktop.isEmpty() || image.isEmpty()) return {};
+  const double scale=double(desktop.width())/image.width();
+  if(qAbs(image.height()*scale-desktop.height())>1.) return {};
+  return QRectF(desktop.topLeft()-screen.topLeft(),desktop.size());
+}
+int Region::pick(bool workspace) {
+  auto screens=qApp->screens();
+  QRect desktop;
+  for(auto s:screens) desktop|=s->geometry();
+  // Unknown portal layouts keep a single, aspect-correct overview.
+  if(!workspace || screens.size()<2 || viewport(screens.first()->geometry(),desktop,source.size()).isEmpty()){
+    setWindowState(Qt::WindowFullScreen);
+    return exec();
+  }
+  QList<Region*> views{this};
+  for(int i=1;i<screens.size();++i) views<<new Region(source,previous,fast);
+  QEventLoop loop;
+  int action=Rejected;
+  bool complete=false;
+  connect(qApp,&QGuiApplication::screenRemoved,&loop,&QEventLoop::quit);
+  connect(qApp,&QGuiApplication::screenAdded,&loop,&QEventLoop::quit);
+  for(int i=0;i<screens.size();++i){
+    auto s=screens[i];
+    auto view=views[i];
+    view->peers=views;
+    view->active=i==0;
+    view->marker=marker;
+    view->desktopFrame=viewport(s->geometry(),desktop,source.size());
+    view->setScreen(s);
+    view->setGeometry(s->geometry());
+    connect(s,&QScreen::geometryChanged,&loop,&QEventLoop::quit);
+    connect(view,&QDialog::finished,&loop,[&](int result){action=result;complete=true;loop.quit();});
+    view->showFullScreen();
+  }
+  if(!complete) loop.exec();
+  for(auto v:views){ v->peers.clear(); v->hide(); }
+  for(auto v:views) if(v!=this) delete v;
+  return action;
+}
+void Region::share(){
+  for(auto v:peers) if(v!=this){
+    v->marker=marker;
+    v->loupe=loupe;
+    v->area=area;
+    v->active=false;
+    v->bar->hide();
+    v->update();
+  }
+}
 QRectF Region::frame() const {
+  if(!desktopFrame.isEmpty()) return desktopFrame;
   auto s = QSizeF(source.size()).scaled(size(), Qt::KeepAspectRatio);
   return QRectF((width() - s.width()) / 2, (height() - s.height()) / 2,
                 s.width(), s.height());
@@ -82,6 +134,20 @@ int Region::hit(QPointF p) const {
   return edge ? edge : MoveArea;
 }
 void Region::layoutBar() {
+  if(!peers.isEmpty() && !drag && !area.isEmpty()){
+    Region *owner=this;
+    double best=0;
+    for(auto v:peers){
+      auto part=v->displayArea().intersected(v->rect());
+      if(!part.isEmpty() && part.width()*part.height()>best){owner=v;best=part.width()*part.height();}
+    }
+    for(auto v:peers){
+      v->active=v==owner;
+      v->bar->hide();
+      v->update();
+    }
+    if(owner!=this){owner->layoutBar();return;}
+  }
   bar->setVisible(!drag && !area.isEmpty());
   auto r = displayArea();
   int y = int(r.bottom()) + 14;
@@ -130,7 +196,7 @@ void Region::paintEvent(QPaintEvent *) {
     badge(QRect(qBound(0, int(r.left()), qMax(0, width() - 180)),
                 r.top() > 43 ? r.top() - 38 : r.top() + 8, 180, 29),
           QString("%1 × %2 px").arg(area.width()).arg(area.height()));
-  if (loupe && (drag || area.isEmpty()) && frame().contains(hover)) {
+  if (active && loupe && (drag || area.isEmpty()) && frame().contains(hover)) {
     auto pos = pixel(hover);
     pos.setX(qMin(pos.x(), source.width() - 1));
     pos.setY(qMin(pos.y(), source.height() - 1));
@@ -178,6 +244,8 @@ void Region::mousePressEvent(QMouseEvent *e) {
   track(e->position());
 }
 void Region::track(QPointF p) {
+  if(!drag && !area.isEmpty() && !peers.isEmpty()){hover=p.toPoint();return;}
+  active=true;
   hover = p.toPoint();
   auto q = pixel(p);
   auto d = q - anchor;
@@ -207,6 +275,7 @@ void Region::track(QPointF p) {
       b = qBound(t + 1, b + d.y(), source.height());
     area = QRect(l, t, r - l, b - t);
   }
+  share();
   update();
 }
 void Region::mouseMoveEvent(QMouseEvent *e) { track(e->position()); }
@@ -224,6 +293,7 @@ void Region::finish(int code) {
     done(code);
 }
 void Region::keyPressEvent(QKeyEvent *e) {
+  auto propagate=qScopeGuard([this]{share();if(!area.isEmpty() && !drag) layoutBar();});
   if (e->key() == Qt::Key_Escape) {
     reject();
     return;

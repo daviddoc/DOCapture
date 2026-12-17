@@ -185,7 +185,10 @@ QImage Canvas::ground() const {
   for (auto &m : page.marks) {
     if (!m.visible || !m.opacity) continue;
     if (m.type == Focus) {
-      holes.addRoundedRect(m.bounds(), 12, 12);
+      QPainterPath hole;
+      if(m.variant==1) hole.addEllipse(m.bounds());
+      else hole.addRoundedRect(m.bounds(), 12, 12);
+      holes.addPath(m.transform().map(hole));
       continue;
     }
     if (m.type != Picture && m.type != Blur && m.type != Mosaic)
@@ -193,7 +196,7 @@ QImage Canvas::ground() const {
     if (result.format() != QImage::Format_ARGB32_Premultiplied)
       result = result.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     auto r = m.bounds();
-    auto clip = r.toAlignedRect().intersected(result.rect());
+    auto clip = m.extent().toAlignedRect().intersected(result.rect());
     if (clip.isEmpty())
       continue;
     if (m.type == Picture) {
@@ -201,6 +204,7 @@ QImage Canvas::ground() const {
       p.setOpacity(m.opacity/100.);
       p.setRenderHints(QPainter::Antialiasing |
                        QPainter::SmoothPixmapTransform);
+      p.setTransform(m.transform());
       qreal radius = (m.variant & 1) ? 3 * m.width : 0;
       if (m.variant & 2) {
         p.setPen(Qt::NoPen);
@@ -225,6 +229,11 @@ QImage Canvas::ground() const {
     QPainter p(&result);
     p.setOpacity(m.opacity/100.);
     if(m.opacity==100) p.setCompositionMode(QPainter::CompositionMode_Source);
+    if(m.angle || m.variant==1){
+      QPainterPath mask;
+      if(m.variant==1) mask.addEllipse(r); else mask.addRect(r);
+      p.setClipPath(m.transform().map(mask));
+    }
     p.drawImage(clip, patch);
   }
   if (!holes.isEmpty()) {
@@ -291,8 +300,8 @@ bool Canvas::arrange(QList<int> ids,int op) {
     for(auto &m:page.marks) if(groups.contains(m.group)) m.group=0;
   } else {
     bool horizontal=op<3 || op==6;
-    auto start=[&](int i){auto r=old.marks[i].bounds();return horizontal?r.left():r.top();};
-    auto length=[&](int i){auto r=old.marks[i].bounds();return horizontal?r.width():r.height();};
+    auto start=[&](int i){auto r=old.marks[i].extent();return horizontal?r.left():r.top();};
+    auto length=[&](int i){auto r=old.marks[i].extent();return horizontal?r.width():r.height();};
     std::stable_sort(ids.begin(),ids.end(),[&](int a,int b){return start(a)<start(b);});
     double low=start(ids.first()),high=low,total=0;
     for(int i:ids) { high=qMax(high,start(i)+length(i)); total+=length(i); }

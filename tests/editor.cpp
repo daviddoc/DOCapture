@@ -55,7 +55,7 @@ private slots:
         p.drawImage(QRect(i*240+22,54,196,200),shots[i],QRect(182,165,196,200));
       }
       p.end();
-      QVERIFY(out.save("DOCapture-Lupa-0.12.0.png"));
+      QVERIFY(out.save("DOCapture-Lupa-0.13.0.png"));
     }
   }
   void layerControls(){
@@ -546,6 +546,75 @@ private slots:
     c.show();
     c.repaint();
     QCoreApplication::processEvents();
+  }
+  void spanDisplays(){
+    if(!qEnvironmentVariableIsSet("DOCAPTURE_TWO_DISPLAYS")) QSKIP("Requires virtual display layout");
+    auto screens=qApp->screens();
+    QCOMPARE(screens.size(),2);
+    QImage img(1800,600,QImage::Format_RGB32);
+    img.fill(Qt::blue);
+    QPainter painter(&img);
+    painter.fillRect(900,0,900,600,Qt::red);
+    painter.end();
+    Region picker(img);
+    QTimer::singleShot(60,&picker,[&]{
+      QTest::mousePress(&picker,Qt::LeftButton,{},QPoint(830,100));
+      QTest::mouseRelease(&picker,Qt::LeftButton,{},QPoint(980,200));
+      QTest::keyClick(&picker,Qt::Key_Return);
+    });
+    QTimer::singleShot(1500,&picker,&QDialog::reject);
+    QCOMPARE(picker.pick(true),int(Region::Edit));
+    QCOMPARE(picker.selection(),QRect(830,100,150,100));
+    auto result=picker.resultImage();
+    QCOMPARE(result.pixelColor(69,0),QColor(Qt::blue));
+    QCOMPARE(result.pixelColor(70,0),QColor(Qt::red));
+  }
+  void screenLayout(){
+    QRect desktop(-1920,0,3840,1080);
+    auto a=Region::viewport({-1920,0,1920,1080},desktop,{3840,1080});
+    auto b=Region::viewport({0,0,1920,1080},desktop,{3840,1080});
+    QCOMPARE(a.topLeft(),QPointF(0,0));
+    QCOMPARE(b.topLeft(),QPointF(-1920,0));
+    QCOMPARE((QPointF(60,0)-b.topLeft())-(QPointF(1850,0)-a.topLeft()),QPointF(130,0));
+    QVERIFY(Region::viewport(desktop,desktop,{1920,1080}).isEmpty());
+  }
+  void paintAndTransform(){
+    for(int t:{Box,Oval}){
+      c.load({c.doc().image,{}});
+      drag(t,{85,85},{225,135});
+      c.select(0);
+      c.style(Qt::blue,4);
+      c.shapeStyle(QColor(255,0,0,128),true);
+      QCOMPARE(c.renderImage().pixelColor(140,95),QColor(255,127,127));
+      QCOMPARE(c.renderImage().pixelColor(140,70),QColor(Qt::blue));
+      c.rotateMark(90);
+      auto image=c.renderImage();
+      QCOMPARE(image.pixelColor(140,45),QColor(255,127,127));
+      QCOMPARE(image.pixelColor(90,95),QColor(Qt::white));
+      Canvas loaded;
+      QVERIFY(loaded.restore(c.project()));
+      QCOMPARE(loaded.renderImage(),image);
+      c.shapeStyle(Qt::green,false);
+      QVERIFY(!c.doc().marks[0].outline);
+      c.undo();
+      QCOMPARE(c.renderImage(),image);
+    }
+  }
+  void bubbleSize(){
+    Mark bubble{Bubble,{40,30},{},Qt::blue,3,"Dos líneas"};
+    bubble.fill=Qt::yellow;
+    bubble.boxSize={90,40};
+    c.load({c.doc().image,{bubble}});
+    c.select(0);
+    QTest::mousePress(&c,Qt::LeftButton,{},QPoint(145,85));
+    QTest::mouseRelease(&c,Qt::LeftButton,{},QPoint(235,130));
+    QCOMPARE(c.doc().marks[0].bounds(),QRectF(40,30,180,85));
+    c.rotateMark(-25);
+    Canvas restored;
+    QVERIFY(restored.restore(c.project()));
+    QCOMPARE(restored.renderImage(),c.renderImage());
+    c.undo();c.undo();
+    QCOMPARE(c.doc().marks[0].boxSize,QSizeF(90,40));
   }
   void resizeObject() {
     drag(Box, {70, 80}, {140, 160});
