@@ -1,3 +1,4 @@
+#include "lens.h"
 #include "texttools.h"
 namespace TextTools {
 static QString executable(QSettings &cfg, QString name) {
@@ -125,7 +126,7 @@ bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
   output = process.readAllStandardOutput();
   return true;
 }
-void recognize(QWidget *owner, QSettings &cfg, QImage input) {
+void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   if (input.isNull()) {
     QMessageBox::information(
         owner, "OCR",
@@ -145,7 +146,7 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input) {
     return;
   }
   QDialog d(owner);
-  d.setWindowTitle("OCR local · Tesseract");
+  d.setWindowTitle(lens ? "DOCapture Lens" : "OCR local · Tesseract");
   auto root = new QVBoxLayout(&d);
   QLabel image;
   image.setFixedSize(550, 250);
@@ -173,7 +174,8 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input) {
                            .split('\n')
                            .filter(QRegularExpression("^osd\\s*$"))
                            .size() > 0);
-  if (!automatic.isEnabled())
+  const bool hasOsd = automatic.isEnabled();
+  if (!hasOsd)
     automatic.setText("Detección automática no disponible · falta osd");
   QObject::connect(&automatic, &QCheckBox::toggled, &d, [&](bool on) {
     if (on) {
@@ -189,6 +191,16 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input) {
   enlarge.setChecked(enlarge.isEnabled() &&
                      cfg.value("text/large", false).toBool());
   form->addRow(&enlarge);
+  QCheckBox interactive("Lens · Seleccionar texto sobre la imagen");
+  interactive.setChecked(lens);
+  form->addRow(&interactive);
+  QObject::connect(&interactive, &QCheckBox::toggled, &automatic, [&](bool on) {
+    if (on)
+      automatic.setChecked(false);
+    automatic.setEnabled(!on && hasOsd);
+  });
+  if (lens)
+    automatic.setEnabled(false);
   auto preview = [&] {
     auto thumb =
         input.scaled(550, 550, Qt::KeepAspectRatio, Qt::SmoothTransformation);
@@ -221,11 +233,21 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input) {
     return;
   }
   const int psm[] = {3, 6, 7, 11};
-  if (run(owner, cfg, "tesseract",
-          {"stdin", "stdout", "-l", lang.currentText(), "--psm",
-           QString::number(automatic.isChecked() ? 1
-                                                 : psm[mode.currentIndex()])},
-          data, output, "Reconociendo texto en el equipo…"))
+  QStringList args{
+      "stdin",
+      "stdout",
+      "-l",
+      lang.currentText(),
+      "--psm",
+      QString::number(automatic.isChecked() ? 1 : psm[mode.currentIndex()])};
+  if (interactive.isChecked())
+    args << "-c" << "tessedit_create_tsv=1";
+  if (!run(owner, cfg, "tesseract", args, data, output,
+           "Reconociendo texto en el equipo…"))
+    return;
+  if (interactive.isChecked())
+    OcrLens::show(owner, im, output);
+  else
     review(owner, QString::fromUtf8(output), "OCR · " + lang.currentText());
 }
 void pdf(QWidget *owner, QSettings &cfg) {

@@ -1,5 +1,7 @@
 #include "canvas.h"
+#include "lens.h"
 #include "pdfview.h"
+#include "projectpath.h"
 #include "region.h"
 #include "texttools.h"
 #include <QtTest>
@@ -13,6 +15,30 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void projectSuffix() {
+    QVERIFY(ProjectPath::accepts("v1.DOCACAP"));
+    QVERIFY(ProjectPath::accepts("v2.docap"));
+    QVERIFY(!ProjectPath::accepts("v2.docap.png"));
+    QCOMPARE(ProjectPath::output("prueba.DOCACAP"), QString("prueba.docap"));
+    QCOMPARE(ProjectPath::output("prueba.docap"), QString("prueba.docap"));
+    QCOMPARE(ProjectPath::output("lección.1"), QString("lección.1.docap"));
+    QVERIFY(ProjectPath::output("").isEmpty());
+  }
+  void lensSelection() {
+    auto words = OcrLens::parse("5\t1\t1\t1\t1\t1\t1\t1\t20\t12\t94.5\t¡Hola\r\n"
+                             "5\t1\t1\t1\t1\t2\t23\t1\t20\t12\t81\tmundo!\n"
+                             "5\t1\t1\t1\t2\t1\t1\t25\t20\t12\t45\tLínea\n"
+                             "5\t1\t2\t1\t1\t1\t2\t55\t20\t12\t88\tMás\n"
+                             "5\t1\t2\t1\t1\t2\t99\t55\t20\t12\t88\tFuera\n"
+                             "5\t1\t2\t1\t1\t2\tx\t55\t20\t12\t88\tError\n",
+                             {100, 100});
+    QCOMPARE(words.size(), 4);
+    QCOMPARE(words.first().rect, QRect(1, 1, 20, 12));
+    QCOMPARE(OcrLens::selection(words, 3, 0),
+             QString("¡Hola mundo!\nLínea\n\nMás"));
+    QCOMPARE(OcrLens::selection(words, 1, 1), QString("mundo!"));
+    QVERIFY(OcrLens::selection(words, -1, 1).isEmpty());
+  }
   void pdfIntervals() {
     QCOMPARE(PdfView::pages(" 3, 1-3, 5 ", 5), QList<int>({2, 0, 1, 4}));
     for (QString s :

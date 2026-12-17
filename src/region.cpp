@@ -30,7 +30,8 @@ Region::Region(QImage img, QRect last)
   for (auto pair :
        {qMakePair("Editar", int(Edit)), qMakePair("Copiar", int(Copy)),
         qMakePair("Guardar", int(Save)), qMakePair("Fijar", int(Pin)),
-        qMakePair("OCR", int(Ocr)), qMakePair("Cancelar", 0)}) {
+        qMakePair("OCR", int(Ocr)), qMakePair("Lens", int(Lens)),
+        qMakePair("Cancelar", 0)}) {
     auto b = new QPushButton(pair.first);
     b->setFocusPolicy(Qt::NoFocus);
     b->setAutoDefault(false);
@@ -229,6 +230,8 @@ void Region::keyPressEvent(QKeyEvent *e) {
     finish(Pin);
   else if (e->key() == Qt::Key_O)
     finish(Ocr);
+  else if (e->key() == Qt::Key_L)
+    finish(Lens);
   else if (!area.isEmpty()) {
     int k = e->key(), step = (e->modifiers() & Qt::ShiftModifier) ? 10 : 1;
     QPoint d = QPoint((k == Qt::Key_Right) - (k == Qt::Key_Left),

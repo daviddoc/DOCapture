@@ -1,6 +1,7 @@
 #include "canvas.h"
 #include "capture.h"
 #include "pdfview.h"
+#include "projectpath.h"
 #include "region.h"
 #include "texttools.h"
 #include <QtNetwork>
@@ -325,17 +326,24 @@ class Editor : public QMainWindow {
   bool save(bool project) {
     if (canvas->doc().image.isNull())
       return false;
-    auto ext = project ? ".docacap" : ".png";
+    auto ext = project ? ".docap" : ".png";
     auto path = QFileDialog::getSaveFileName(
         this,
         project ? "Guardar proyecto con originales" : "Exportar imagen plana",
         "Captura-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss") +
             ext,
-        project ? "Proyecto (*.docacap)" : "Imagen (*.png)");
+        project ? "Proyecto (*.docap)" : "Imagen (*.png)");
     if (path.isEmpty())
       return false;
-    if (!path.endsWith(ext, Qt::CaseInsensitive))
-      path += ext;
+    auto target =
+        project ? ProjectPath::output(path)
+                : (path.endsWith(ext, Qt::CaseInsensitive) ? path : path + ext);
+    if (target != path && QFile::exists(target) &&
+        QMessageBox::question(this, "Guardar", "¿Reemplazar " + target + "?",
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes)
+      return false;
+    path = target;
     QSaveFile f(path);
     bool ok = f.open(QIODevice::WriteOnly);
     if (ok && project) {
@@ -365,7 +373,7 @@ class Editor : public QMainWindow {
   void open() {
     auto path = QFileDialog::getOpenFileName(
         this, "Abrir", {},
-        "Imagen, PDF o proyecto (*.pdf *.docacap *.png *.jpg "
+        "Imagen, PDF o proyecto (*.pdf *.docap *.docacap *.png *.jpg "
         "*.jpeg *.bmp *.webp);;Todos (*)");
     if (path.endsWith(".pdf", Qt::CaseInsensitive)) {
       openPdf(path);
@@ -373,7 +381,7 @@ class Editor : public QMainWindow {
     }
     if (path.isEmpty() || !confirm())
       return;
-    if (path.endsWith(".docacap", Qt::CaseInsensitive)) {
+    if (ProjectPath::accepts(path)) {
       QFile f(path);
       if (!f.open(QIODevice::ReadOnly) || f.size() > 256 * 1024 * 1024 ||
           !canvas->restore(f.readAll())) {
@@ -395,7 +403,7 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.5.0");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.5.1");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -619,6 +627,12 @@ public:
     box->addWidget(new QLabel("<b>TEXTO</b>"));
     auto txt = new QHBoxLayout;
     box->addLayout(txt);
+    button(
+        txt, "Lens",
+        [this] {
+          TextTools::recognize(this, cfg, canvas->renderImage(), true);
+        },
+        "Ctrl+Shift+T");
     button(txt, "OCR",
            [this] { TextTools::recognize(this, cfg, canvas->renderImage()); });
     button(txt, "Texto PDF", [this] { TextTools::pdf(this, cfg); });
@@ -753,8 +767,8 @@ public:
       (new PinWindow(img))->show();
       return;
     }
-    if (action == Region::Ocr) {
-      TextTools::recognize(this, cfg, img);
+    if (action == Region::Ocr || action == Region::Lens) {
+      TextTools::recognize(this, cfg, img, action == Region::Lens);
       return;
     }
     if (action == Region::Save) {
