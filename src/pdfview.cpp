@@ -118,10 +118,11 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
   list.setMovement(QListView::Static);
   list.setFlow(QListView::TopToBottom);
   list.setWrapping(false);
-  list.setUniformItemSizes(true);
+  list.setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
   list.setAccessibleName("Miniaturas");
   for (int i = 0; i < pdf.pageCount(); ++i)
-    list.addItem(QString::number(i + 1));
+    (new QListWidgetItem(QString::number(i + 1), &list))
+        ->setSizeHint({110, 137});
   row->addWidget(&list);
   auto center = new QVBoxLayout;
   row->addLayout(center, 1);
@@ -185,7 +186,7 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
   list.setCurrentRow(0);
   QTimer thumbs;
   QObject::connect(&thumbs, &QTimer::timeout, &d, [&] {
-    int start = qMax(0, list.indexAt({50, 1}).row());
+    int start = list.verticalScrollBar()->value() / 139;
     for (int i = start;
          i < qMin(pdf.pageCount(), start + list.height() / 139 + 2); ++i) {
       auto item = list.item(i);
