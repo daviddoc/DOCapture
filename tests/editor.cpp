@@ -19,6 +19,77 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void layerControls(){
+    Canvas editor;
+    QImage bg(240,150,QImage::Format_RGB32);
+    bg.fill(Qt::white);
+    Mark m{Highlight,{10,10},{70,70},Qt::red,5};
+    editor.load({bg,{m}});
+    int full=editor.renderImage().pixelColor(30,30).green();
+    QVERIFY(editor.layer(0,true,true,50,"Ejemplo"));
+    int half=editor.renderImage().pixelColor(30,30).green();
+    QVERIFY(full<half && half<255);
+    editor.select(0);
+    editor.erase();
+    editor.style(Qt::blue,8);
+    QCOMPARE(editor.doc().marks.size(),1);
+    QCOMPARE(editor.doc().marks.first().width,5);
+    QVERIFY(editor.layer(0,false,false,50,"Ejemplo"));
+    QCOMPARE(editor.renderImage().pixelColor(30,30),QColor(Qt::white));
+    editor.undo();
+    QCOMPARE(editor.renderImage().pixelColor(30,30).green(),half);
+    editor.backdrop(12,QColor("#2563eb"),Qt::black);
+    Canvas other;
+    QVERIFY(other.restore(editor.project()));
+    QCOMPARE(other.renderImage().size(),QSize(264,174));
+    QCOMPARE(other.renderImage(),editor.renderImage());
+    QCOMPARE(other.doc().marks.first().name,QString("Ejemplo"));
+    QVERIFY(other.doc().marks.first().locked);
+    m.type=Cover;
+    editor.load({bg,{m}});
+    editor.layer(0,false,false,0,"Datos");
+    QCOMPARE(editor.renderImage().pixelColor(30,30),QColor(Qt::black));
+    QVERIFY(editor.doc().marks[0].visible);
+    QCOMPARE(editor.doc().marks[0].opacity,100);
+  }
+  void arrangeLayers(){
+    Canvas editor;
+    QImage bg(300,180,QImage::Format_RGB32);
+    bg.fill(Qt::white);
+    Mark a{Box,{10,10},{50,60},Qt::red,3};
+    auto b=a,d=a;
+    b.shift({65,20});d.shift({200,60});
+    editor.load({bg,{a,b,d}});
+    QVERIFY(editor.arrange({2,0,1},3));
+    QVERIFY(editor.arrange({1,0,2},6));
+    QCOMPARE(editor.doc().marks[1].a,QPointF(110,10));
+    QVERIFY(editor.arrange({0,1},8));
+    QVERIFY(!editor.arrange({1,2},8));
+    Canvas other;
+    QVERIFY(other.restore(editor.project()));
+    QVERIFY(other.doc().marks[1].group>0);
+    QVERIFY(other.arrange({0},9));
+    QCOMPARE(other.doc().marks[1].group,0);
+    a.type=Arrow;
+    a.variant=4;
+    b.type=Arrow;
+    b.variant=5;
+    editor.load({bg,{a,b}});
+    QVERIFY(other.restore(editor.project()));
+    QCOMPARE(other.doc().marks[1].variant,5);
+    QCOMPARE(editor.renderImage(),other.renderImage());
+    auto root=QJsonDocument::fromJson(editor.project()).object();
+    root["version"]=2;
+    QJsonArray rows;
+    auto row=root["marks"].toArray().first().toArray();
+    while(row.size()>11)row.removeLast();
+    row[9]=0;
+    rows.append(row);
+    root["marks"]=rows;
+    QVERIFY(other.restore(QJsonDocument(root).toJson()));
+    QVERIFY(other.doc().marks.first().visible);
+    QCOMPARE(other.doc().marks.first().opacity,100);
+  }
   void tutorialLayers(){
     Studio::Tutorial fx;
     QImage frame(640,360,QImage::Format_RGB32);

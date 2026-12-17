@@ -106,7 +106,7 @@ void Region::paintEvent(QPaintEvent *) {
     shade.addRect(r);
   p.fillPath(shade, QColor(3, 10, 19, 139));
   if (!area.isEmpty()) {
-    p.setPen(QPen(QColor("#71e4cf"), 2));
+    p.setPen(QPen(QColor("#60a5fa"), 2));
     p.drawRect(r);
     for (auto i : {r.left(), r.center().x(), r.right()})
       for (auto j : {r.top(), r.center().y(), r.bottom()})
@@ -117,7 +117,7 @@ void Region::paintEvent(QPaintEvent *) {
     p.setPen(Qt::NoPen);
     p.setBrush(QColor("#172532"));
     p.drawRoundedRect(box, 6, 6);
-    p.setPen(QColor("#b9fff0"));
+    p.setPen(QColor("#dbeafe"));
     p.drawText(box, Qt::AlignCenter, s);
   };
   if (area.isEmpty())
@@ -138,7 +138,7 @@ void Region::paintEvent(QPaintEvent *) {
     QRect box(u, v, 155, 155);
     p.fillRect(box, Qt::black);
     p.drawImage(box, source, QRect(pos.x() - 15, pos.y() - 15, 31, 31));
-    p.setPen(QPen(QColor("#71e4cf"), 2));
+    p.setPen(QPen(QColor("#60a5fa"), 2));
     p.setBrush(Qt::NoBrush);
     p.drawRect(box);
     p.drawRect(QRect(box.center() - QPoint(3, 3), QSize(6, 6)));
@@ -277,7 +277,7 @@ void PinWindow::paintEvent(QPaintEvent *) {
   p.drawImage(QRect((width() - s.width()) / 2, (height() - s.height()) / 2,
                     s.width(), s.height()),
               image);
-  p.setPen(QColor("#71e4cf"));
+  p.setPen(QColor("#60a5fa"));
   p.drawRect(rect().adjusted(0, 0, -1, -1));
 }
 void PinWindow::mousePressEvent(QMouseEvent *e) {

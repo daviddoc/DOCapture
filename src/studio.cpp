@@ -128,7 +128,7 @@ class Preview : public QLabel {
     mask.addRect(QRectF(QPointF(), s));
     mask.addRect(r);
     p.fillPath(mask, QColor(0, 0, 0, 140));
-    p.setPen(QPen(QColor("#71e4cf"), 2));
+    p.setPen(QPen(QColor("#60a5fa"), 2));
     p.drawRect(r);
   }
 
@@ -238,7 +238,7 @@ int check(QString path) {
     p.setPen(Qt::white);
     p.setFont(QFont("Sans Serif", 22));
     p.drawText(38, 95, "DOCapture Studio");
-    p.fillRect(38, 150, ms / 4, 14, QColor("#71e4cf"));
+    p.fillRect(38, 150, ms / 4, 14, QColor("#60a5fa"));
     p.end();
     QImage cam(180, 120, QImage::Format_RGB32);
     cam.fill(QColor("#179c8d"));
@@ -304,7 +304,7 @@ class Panel : public QDialog {
         meter.setFormat(db <= -60 ? "—" : QString::number(db) + " dB");
         meter.setStyleSheet(db >= -1
                                 ? "QProgressBar::chunk{background:#ff756d}"
-                                : "QProgressBar::chunk{background:#2aa48f}");
+                                : "QProgressBar::chunk{background:#60a5fa}");
         track.peak = 0;
       };
       updateLevel(mixer.voice, meterVoice);

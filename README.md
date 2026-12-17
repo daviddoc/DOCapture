@@ -1,11 +1,17 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.8.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.9.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
 - [Diseño de DOCapture Studio](docs/STUDIO.md)
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
+
+## Editor 0.9
+
+La interfaz utiliza la paleta azul Midnight de DOCA Voice. En Capas puedes renombrar, ocultar, bloquear y regular la opacidad. Las coberturas permanecen visibles y opacas. Los focos comparten la intensidad del fondo. Organizar (Ctrl + Mayús + G) permite alinear, igualar espacios o agrupar para mover. Desagrupa antes de alinear. Marco añade un margen degradado sin alterar la captura. Las flechas admiten curva y codo.
+
+Los proyectos .docap v3 conservan las propiedades de las capas y el marco. Se pueden abrir los documentos v1 y v2. Conserva una copia al trabajar con versiones anteriores. El proyecto contiene la imagen original y las capas ocultas. Si necesitas ocultar información, utiliza Cubrir y comparte exclusivamente el PNG tras revisarlo.
 
 ## Studio 0.8
 

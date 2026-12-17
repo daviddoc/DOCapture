@@ -85,10 +85,10 @@ class View : public QGraphicsView {
       if (!visible.intersects(w.rect))
         continue;
       if (i >= qMin(first, last) && i <= qMax(first, last))
-        p->fillRect(w.rect, QColor(11, 154, 214, 105));
+        p->fillRect(w.rect, QColor(96, 165, 250, 105));
       else if (marks) {
         p->setPen(
-            QPen(w.confidence < 65 ? QColor("#e57621") : QColor("#008c78"), 0));
+            QPen(w.confidence < 65 ? QColor("#e57621") : QColor("#2563eb"), 0));
         p->drawLine(w.rect.bottomLeft(), w.rect.bottomRight());
       }
     }

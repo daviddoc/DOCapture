@@ -21,7 +21,7 @@ void review(QWidget *owner, QString raw, QString title) {
   auto heading = new QLabel;
   heading->setTextFormat(Qt::PlainText);
   heading->setText("REVISIÓN   /   " + title);
-  heading->setStyleSheet("color:#71e4cf;font-weight:bold");
+  heading->setStyleSheet("color:#60a5fa;font-weight:bold");
   line->addWidget(heading);
   line->addStretch();
   auto status = new QLabel;
@@ -59,7 +59,7 @@ void review(QWidget *owner, QString raw, QString title) {
   splitter->setSizes({365, 330, 365});
   for (auto t : {orig, proposal}) {
     t->setStyleSheet("QPlainTextEdit{padding:9px;font-size:15px;selection-"
-                     "background-color:#33635f;}");
+                     "background-color:#1e3a5f;}");
     t->setLineWrapMode(QPlainTextEdit::WidgetWidth);
   }
   orig->setReadOnly(true);
@@ -71,8 +71,8 @@ void review(QWidget *owner, QString raw, QString title) {
       "QListWidget::item{border-bottom:1px solid #334052;padding:8px 4px;} "
       "QListWidget::indicator{width:13px;height:13px;border:1px solid "
       "#94a8b7;border-radius:3px;} "
-      "QListWidget::indicator:checked{background:#71e4cf;border:2px solid "
-      "#315956;} QListWidget::indicator:unchecked{background:#1b212a;}");
+      "QListWidget::indicator:checked{background:#60a5fa;border:2px solid "
+      "#2563eb;} QListWidget::indicator:unchecked{background:#1b212a;}");
   const QStringList labels = {"Unir palabra", "Unir líneas", "Ajustar espacio",
                               "Retirar cabecera o pie"};
   for (const auto &c : changes) {

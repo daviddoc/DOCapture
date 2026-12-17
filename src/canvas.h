@@ -29,6 +29,9 @@ struct Mark {
   QPolygonF points;
   int variant = 0;
   QImage asset;
+  bool visible=true, locked=false;
+  int opacity=100, group=0;
+  QString name;
   QRectF bounds() const;
   void shift(QPointF d);
 };
@@ -37,6 +40,8 @@ struct Page {
   QList<Mark> marks;
   int brightness = 0, contrast = 0, saturation = 0, first = 1;
   bool letters = false;
+  int margin=0;
+  QColor start{"#2563eb"}, end{"#0b1c34"};
   QString label(int index) const;
 };
 class Canvas : public QWidget {
@@ -83,6 +88,11 @@ public:
   void numbering(int first, bool letters);
   void colors(int b, int c, int s);
   bool insertImage(QImage image, int layout, int gap);
+  bool layer(int i,bool visible,bool locked,int opacity,QString name);
+  bool movable(int i) const;
+  bool arrange(QList<int> ids,int op);
+  void backdrop(int margin,QColor start,QColor end);
+  void paintBackdrop(QPainter &p) const;
   void duplicate();
   void reorder(int delta);
   void undo(bool redo = false);

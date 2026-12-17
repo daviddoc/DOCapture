@@ -87,7 +87,7 @@ class Sheet : public QLabel {
     if (textMode) {
       QPainter painter(this);
       painter.setPen(Qt::NoPen);
-      painter.setBrush(QColor(21, 158, 220, 100));
+      painter.setBrush(QColor(96, 165, 250, 100));
       painter.scale(width(), height());
       for (auto &poly : highlights)
         painter.drawPolygon(poly);
@@ -102,7 +102,7 @@ class Sheet : public QLabel {
     shade.addRect(rect());
     shade.addRect(r);
     p.fillPath(shade, QColor(10, 25, 40, 115));
-    p.setPen(QPen(QColor("#009786"), 3));
+    p.setPen(QPen(QColor("#2563eb"), 3));
     p.drawRect(r);
   }
 

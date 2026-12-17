@@ -15,7 +15,7 @@ QString Page::label(int index) const {
 }
 void Canvas::variant(int t, int value) {
   defaults[t] = value;
-  if (selected < 0 || page.marks[selected].type != t ||
+  if (!movable(selected) || page.marks[selected].type != t ||
       page.marks[selected].variant == value)
     return;
   auto old = page;
@@ -41,10 +41,11 @@ void Canvas::colors(int b, int c, int s) {
   commit(old);
 }
 void Canvas::duplicate() {
-  if (selected < 0 || dragging)
+  if (!movable(selected) || dragging)
     return;
   auto old = page;
   auto m = page.marks[selected];
+  m.group=0;
   m.shift({16, 16});
   page.marks.append(m);
   selected = page.marks.size() - 1;
@@ -52,7 +53,7 @@ void Canvas::duplicate() {
 }
 void Canvas::reorder(int delta) {
   int i = selected + delta;
-  if (dragging || selected < 0 || i < 0 || i >= page.marks.size())
+  if (dragging || !movable(selected) || i < 0 || i >= page.marks.size())
     return;
   auto old = page;
   page.marks.move(selected, i);
@@ -182,6 +183,7 @@ QImage Canvas::ground() const {
   QPainterPath holes;
   holes.setFillRule(Qt::WindingFill);
   for (auto &m : page.marks) {
+    if (!m.visible || !m.opacity) continue;
     if (m.type == Focus) {
       holes.addRoundedRect(m.bounds(), 12, 12);
       continue;
@@ -196,6 +198,7 @@ QImage Canvas::ground() const {
       continue;
     if (m.type == Picture) {
       QPainter p(&result);
+      p.setOpacity(m.opacity/100.);
       p.setRenderHints(QPainter::Antialiasing |
                        QPainter::SmoothPixmapTransform);
       qreal radius = (m.variant & 1) ? 3 * m.width : 0;
@@ -220,7 +223,8 @@ QImage Canvas::ground() const {
                            qMax(1, clip.height() / (2 * m.width)),
                            Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     QPainter p(&result);
-    p.setCompositionMode(QPainter::CompositionMode_Source);
+    p.setOpacity(m.opacity/100.);
+    if(m.opacity==100) p.setCompositionMode(QPainter::CompositionMode_Source);
     p.drawImage(clip, patch);
   }
   if (!holes.isEmpty()) {
@@ -235,4 +239,92 @@ QImage Canvas::ground() const {
       p.fillRect(m.bounds().toAlignedRect(), Qt::black);
     }
   return result;
+}
+
+bool Canvas::layer(int i, bool visible, bool locked, int opacity, QString name) {
+  if (dragging || i<0 || i>=page.marks.size()) return false;
+  auto old=page;
+  auto &m=page.marks[i];
+  name=name.trimmed().left(64);
+  if (m.type==Cover) { visible=true; opacity=100; }
+  if (m.type==Focus) opacity=100;
+  opacity=qBound(0,opacity,100);
+  if(m.locked==locked && m.visible==visible && m.opacity==opacity && m.name==name)
+    return false;
+  m.locked=locked;
+  m.visible=visible;
+  m.opacity=opacity;
+  m.name=name;
+  commit(old);
+  return true;
+}
+
+bool Canvas::movable(int i) const {
+  if(i<0 || i>=page.marks.size()) return false;
+  const auto &m=page.marks[i];
+  if(m.locked || !m.visible) return false;
+  if(m.group)
+    for(const auto &other:page.marks)
+      if(other.group==m.group && other.locked) return false;
+  return true;
+}
+
+bool Canvas::arrange(QList<int> ids,int op) {
+  if(dragging || op<0 || op>9 || ids.size()<(op==9?1:op==6||op==7?3:2)) return false;
+  QSet<int> seen;
+  for(int i:ids) {
+    if(i<0 || i>=page.marks.size() || seen.contains(i)) return false;
+    const auto &m=page.marks[i];
+    if(m.locked || m.type==Cover || (op<9 && (!m.visible || m.group))) return false;
+    seen.insert(i);
+  }
+  Page old=page;
+  if(op==8) {
+    int id=1;
+    for(const auto &m:old.marks) id=qMax(id,m.group+1);
+    for(int i:ids) page.marks[i].group=id;
+  } else if(op==9) {
+    QSet<int> groups;
+    for(int i:ids) if(old.marks[i].group) groups.insert(old.marks[i].group);
+    if(groups.isEmpty()) return false;
+    for(const auto &m:old.marks) if(groups.contains(m.group)&&m.locked) return false;
+    for(auto &m:page.marks) if(groups.contains(m.group)) m.group=0;
+  } else {
+    bool horizontal=op<3 || op==6;
+    auto start=[&](int i){auto r=old.marks[i].bounds();return horizontal?r.left():r.top();};
+    auto length=[&](int i){auto r=old.marks[i].bounds();return horizontal?r.width():r.height();};
+    std::stable_sort(ids.begin(),ids.end(),[&](int a,int b){return start(a)<start(b);});
+    double low=start(ids.first()),high=low,total=0;
+    for(int i:ids) { high=qMax(high,start(i)+length(i)); total+=length(i); }
+    double gap=op>=6?(high-low-total)/(ids.size()-1):0, next=low;
+    if(op>=6 && gap<0) return false;
+    for(int i:ids) {
+      double target=op>=6?next:low+(high-low-length(i))*(op%3)*.5;
+      double delta=target-start(i);
+      page.marks[i].shift(horizontal?QPointF(delta,0):QPointF(0,delta));
+      next+=length(i)+gap;
+    }
+  }
+  commit(old);
+  return true;
+}
+
+void Canvas::backdrop(int margin, QColor start, QColor end) {
+  if(dragging || page.image.isNull() || !start.isValid() || !end.isValid()
+     || margin<0 || margin>300) return;
+  auto old=page;
+  page.margin=margin;
+  page.start=start;
+  page.end=end;
+  commit(old);
+}
+
+void Canvas::paintBackdrop(QPainter &p) const {
+  int k=page.margin;
+  if(!k) return;
+  QRectF r=QRectF(page.image.rect()).adjusted(-k,-k,k,k);
+  QLinearGradient g(r.topLeft(),r.bottomRight());
+  g.setColorAt(0,page.start);
+  g.setColorAt(1,page.end);
+  p.fillRect(r,g);
 }
