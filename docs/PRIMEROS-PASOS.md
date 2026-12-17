@@ -1,4 +1,4 @@
-# DOCapture 0.5.1 · Prueba de escritorio
+# DOCapture 0.5.2 · Prueba de escritorio
 
 Versión experimental con Qt 6. El [plan](PLAN.md) y el [diseño de Studio](STUDIO.md) describen también funciones futuras. La aplicación de escritorio incluye captura fija y edición. Todavía no graba pantalla, micrófono ni cámara.
 
@@ -13,6 +13,24 @@ Versión experimental con Qt 6. El [plan](PLAN.md) y el [diseño de Studio](STUD
 
 El subrayado naranja indica una confianza de Tesseract inferior a 65 sobre 100. Comprueba especialmente los nombres y cifras. Si el motor mezcla columnas, captura una cada vez. En Lens el giro es manual para mantener la correspondencia entre palabras e imagen.
 
+## OCR directo al portapapeles
+
+- Pulsa **T** en el selector de región, o **Ctrl + Mayús + Y** en el editor para reconocer toda la composición.
+- Para un atajo global en Plasma, asigna la orden `DOCapture --ocr` a una combinación libre. Si usas AppImage sustituye DOCapture por la ruta del ejecutable. En Windows puedes crear un acceso directo al EXE con el argumento `--ocr`. Selecciona la región y pulsa **Intro** para copiar. Usa **Esc** para cancelar.
+- Se reutilizan el idioma, filtro, ampliación y distribución del último OCR. Si el idioma no está disponible se preguntará cuál usar. El OCR rápido no aplica giro. Si falla o no detecta texto se conserva el portapapeles. Ten en cuenta que el historial de tu gestor del portapapeles puede conservar lo copiado.
+
+## Seleccionar texto de un PDF
+
+Activa **Seleccionar texto digital** y arrastra desde el primer carácter hasta el último. Pulsa **Ctrl + C** para copiar o **Revisar selección** para corregir y exportar. No requiere Tesseract. Si la página solo contiene una imagen, desactiva esta opción y utiliza el OCR.
+
+## Crear un PDF buscable
+
+1. Desde el editor pulsa **PDF buscable**. En el visor elige un intervalo y pulsa **Guardar PDF buscable**.
+2. Elige el idioma de Tesseract y un archivo de destino diferente del original. Se necesita el archivo `pdf.ttf` en la carpeta de idiomas del motor.
+3. Abre el resultado y comprueba la selección y la búsqueda en tu lector de PDF. Revisa nombres y cifras. Si no se detecta texto en ninguna página no se guarda el archivo.
+
+La copia contiene imágenes con una capa de texto OCR. Desde el visor se rasteriza cada página elegida a 3000 píxeles en el lado largo. Se genera un nuevo PDF a 250 ppp. Puede cambiar el tamaño de impresión. Se pierden enlaces, gráficos vectoriales, formularios y firmas. Las correcciones del editor de texto no se incorporan a esta capa. El proceso utiliza espacio temporal en disco y admite cancelación. Para documentos grandes conviene trabajar por intervalos.
+
 ## Visor PDF
 
 Abre **PDF** con **Ctrl + Mayús + O** o selecciona un documento desde **Abrir**. Cambia de página con las miniaturas, las flechas o el campo numérico. Si cambias el tamaño de la ventana pulsa **Ajustar**.
@@ -23,13 +41,13 @@ Abre **PDF** con **Ctrl + Mayús + O** o selecciona un documento desde **Abrir**
 - **Texto digital** no necesita Tesseract. **Conservar columnas** utiliza pdftotext de Poppler. Revisa la propuesta de espacios antes de aceptarla si necesitas mantener la alineación.
 - **Exportar páginas PNG** genera una imagen por página con 3000 píxeles en el lado largo. **Extraer imágenes internas** usa pdfimages de Poppler y puede devolver cero archivos para una ilustración vectorial. Cada exportación crea una carpeta nueva. Si cancelas, los archivos terminados se conservan.
 
-El original no se modifica. La revisión se exporta como TXT o Markdown. No se genera un PDF con capa de texto y los archivos protegidos que requieren contraseña deben abrirse previamente en otra herramienta.
+El original no se modifica. La revisión se exporta como TXT o Markdown. Los archivos protegidos que requieren contraseña deben abrirse previamente en otra herramienta.
 
 ### Actualizar desde DOCA-Capture
 
 Linux intenta recuperar las preferencias anteriores cuando aún no hay configuración de DOCapture. El paquete DEB sustituye al anterior y mantiene la orden `DOCA-Capture` como alias. Si usas AppImage, actualiza la ruta del atajo en KDE. En Windows copia las carpetas `config` y `tools` a la nueva carpeta portable si ya las utilizabas. Abre proyectos anteriores con extensión `.docacap` desde el botón **Abrir**.
 
-## Texto y OCR en 0.5.1
+## Texto y OCR en 0.5.2
 
 El panel **Texto** permite obtener y revisar contenido sin sustituir el proyecto gráfico. El procesamiento es local. Los motores externos y los modelos de idioma se instalan por separado.
 
@@ -114,7 +132,9 @@ Activa **Seleccionar región** y pulsa Capturar. El selector muestra la imagen c
 | Flechas | Mover un píxel de la imagen original |
 | Ctrl + flechas | Ajustar el borde derecho o inferior |
 | Mayús | Multiplicar el paso por diez |
-| L | Mostrar u ocultar la lupa |
+| M | Mostrar u ocultar la lupa |
+| L | Abrir Lens |
+| T | Reconocer y copiar texto |
 | R | Recuperar la última región de la sesión si coincide la resolución |
 | Ctrl + A | Seleccionar todo |
 | Intro | Abrir en el editor |

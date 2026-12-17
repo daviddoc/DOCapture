@@ -1,6 +1,6 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.5.1 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.5.2 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
@@ -8,6 +8,8 @@ Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La vers
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
 
 ## Prueba rápida
+
+Usa `DOCapture --ocr` para seleccionar una región y copiar el texto con Intro. En el visor PDF puedes seleccionar texto digital o exportar una copia buscable de las páginas escaneadas. La exportación aplica OCR a imágenes de las páginas y no conserva los elementos interactivos.
 
 Abre un PDF con **Ctrl + Mayús + O**, arrastra sobre una ilustración y pulsa **Enviar al editor**. Añade flechas y pasos numerados. Guarda el proyecto en formato editable `.docap` o exporta la composición como PNG.
 
