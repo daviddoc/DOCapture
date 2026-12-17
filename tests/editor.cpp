@@ -77,11 +77,13 @@ private slots:
     c.defaults[Arrow] = 0;
   }
   void legacy() {
-    QJsonObject data = QJsonDocument::fromJson(c.project()).object();
-    data["version"] = 1;
-    data["marks"] = QJsonArray{
-        QJsonArray{Step, 80, 80, 80, 80, "#ffee00", 6, "", QJsonArray{}}};
-    QVERIFY(c.restore(QJsonDocument(data).toJson()));
+    // Fixed v1 JSON avoids single-element initializer list ambiguity on MSVC.
+    const QByteArray fixture =
+        R"v1({"version":1,"png":"iVBORw0KGgoAAAANSUhEUgAAAKAAAACgCAIAAAAErfB6AAABg0lEQVR4nO3RAQkAMAzAsPk3vak4h5IoKHSWtPkdwFsGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcd+rt5XfrBoUdAAAAAElFTkSuQmCC","marks":[[5,80,80,80,80,"#ffee00",6,"",[]]]})v1";
+    QVERIFY(c.restore(fixture));
+    QCOMPARE(c.doc().image.size(), QSize(160, 160));
+    QCOMPARE(c.doc().marks.size(), 1);
+    QCOMPARE(c.doc().marks.first().type, int(Step));
     QCOMPARE(c.doc().marks.first().variant, 0);
     auto bytes = c.project();
     Canvas copy;
