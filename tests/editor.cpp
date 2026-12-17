@@ -1,5 +1,6 @@
 #include "canvas.h"
 #include "region.h"
+#include "texttools.h"
 #include <QtTest>
 class EditorTest : public QObject {
   Q_OBJECT
@@ -11,6 +12,79 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void cleanupSpanish() {
+    auto s = TextTools::normalize(
+        "La comprensión lec-\r\ntora resulta  esencial\r\npara aprender "
+        ".\r\n\r\n• Leer\r\n• Escribir");
+    auto changes = TextTools::suggest(s);
+    QCOMPARE(changes.size(), 4);
+    QCOMPARE(TextTools::apply(s, changes),
+             QString("La comprensión lectora resulta esencial para "
+                     "aprender.\n\n• Leer\n• Escribir"));
+    changes[0].enabled = false;
+    QVERIFY(TextTools::apply(s, changes).contains("lec-\ntora"));
+    for (auto &c : changes)
+      c.enabled = false;
+    QCOMPARE(TextTools::apply(s, changes), s);
+  }
+  void recurringMargins() {
+    QString s = "CFIE Valladolid\nLectura y escritura.\nPágina 1\n\fCFIE "
+                "Valladolid\nTexto diferente.\nPágina 2\n\f";
+    auto changes = TextTools::suggest(s);
+    QCOMPARE(changes.size(), 4);
+    QCOMPARE(TextTools::apply(s, changes), s);
+    for (auto &c : changes) {
+      QCOMPARE(int(c.rule), int(TextTools::Margin));
+      c.enabled = true;
+    }
+    auto result = TextTools::apply(s, changes);
+    QCOMPARE(result, QString("Lectura y escritura.\n\fTexto diferente.\n\f"));
+    QVERIFY(!TextTools::suggest("Un título\nTexto\n1").size());
+  }
+  void protectListsAndLinks() {
+    QString s = "FECHA DEL CURSO\nenero de "
+                "2027\n\nhttps://ejemplo.es/dos-\npartes\n\n1. "
+                "Introducción\n2. Contenido\n\n    a   =   b\n\nA\tB\n123,50 €";
+    QCOMPARE(TextTools::apply(s, TextTools::suggest(s)), s);
+    QCOMPARE(TextTools::format("• á\f▪ ñ", true), QString("- á\n\n---\n\n- ñ"));
+  }
+  void preprocess() {
+    QImage img(23, 12, QImage::Format_RGB32);
+    img.fill(Qt::white);
+    img.setPixelColor(2, 2, Qt::black);
+    auto out = TextTools::prepare(img, 3, 0, false);
+    QCOMPARE(out.pixelColor(2, 2), QColor(Qt::black));
+    QCOMPARE(out.pixelColor(0, 0), QColor(Qt::white));
+    QCOMPARE(TextTools::prepare(img, 2, 0, false).pixelColor(2, 2),
+             QColor(Qt::white));
+    QCOMPARE(TextTools::prepare(img, 1, 1, true).size(), QSize(24, 46));
+    QCOMPARE(TextTools::languages(
+                 "List of available languages (3):\r\neng\r\nspa\r\nosd\r\n"),
+             QStringList({"spa", "eng", "spa+eng"}));
+  }
+  void reviewDecisions() {
+    QString s = "La comprensión lec-\ntora es  esencial.";
+    bool correct = false;
+    QTimer::singleShot(0, this, [&] {
+      auto dlg = qobject_cast<QDialog *>(qApp->activeModalWidget());
+      if (!dlg)
+        return;
+      auto list = dlg->findChild<QListWidget *>();
+      QPlainTextEdit *out = nullptr;
+      for (auto e : dlg->findChildren<QPlainTextEdit *>())
+        if (!e->isReadOnly())
+          out = e;
+      if (list && out && list->count() == 2 &&
+          out->toPlainText() == "La comprensión lectora es esencial.") {
+        list->item(0)->setCheckState(Qt::Unchecked);
+        correct =
+            out->toPlainText() == "La comprensión lec-\ntora es esencial.";
+      }
+      dlg->accept();
+    });
+    TextTools::review(nullptr, s, "Prueba");
+    QVERIFY(correct);
+  }
   void composeAndReopen() {
     QImage extra(90, 60, QImage::Format_RGB32);
     extra.fill(Qt::red);

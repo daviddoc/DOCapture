@@ -1,6 +1,7 @@
 #include "canvas.h"
 #include "capture.h"
 #include "region.h"
+#include "texttools.h"
 #include <QtNetwork>
 #include <functional>
 #include <utility>
@@ -380,7 +381,7 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCA Capture 0.3.0");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCA Capture 0.4.0");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -419,110 +420,6 @@ class Editor : public QMainWindow {
                            ? QString("Monitor %1").arg(screens->count())
                            : s->name());
     screens->setCurrentText(last);
-  }
-  void textFrom(bool pdf, QImage captured = {}) {
-    auto exe = QStandardPaths::findExecutable(
-        pdf ? "pdftotext" : "tesseract",
-        {QCoreApplication::applicationDirPath() + "/tools"});
-    if (exe.isEmpty())
-      exe = QStandardPaths::findExecutable(pdf ? "pdftotext" : "tesseract");
-    if (exe.isEmpty()) {
-      QMessageBox::information(
-          this, "Texto",
-          pdf ? "Necesitas pdftotext de Poppler."
-              : "Necesitas Tesseract y el idioma seleccionado.");
-      return;
-    }
-    QStringList args;
-    if (pdf) {
-      auto f = QFileDialog::getOpenFileName(this, "Extraer texto digital", {},
-                                            "PDF (*.pdf)");
-      if (f.isEmpty())
-        return;
-      args = {f, "-"};
-    } else {
-      if (captured.isNull() && canvas->doc().image.isNull())
-        return;
-      auto lang = QInputDialog::getItem(this, "OCR local", "Idioma instalado",
-                                        {"spa", "eng", "spa+eng"}, 0, false);
-      if (lang.isEmpty())
-        return;
-      args = {"stdin", "stdout", "-l", lang};
-    }
-    auto p = new QProcess(this);
-    auto progress =
-        new QProgressDialog("Extrayendo texto…", "Cancelar", 0, 0, this);
-    progress->setWindowModality(Qt::WindowModal);
-    progress->setMinimumDuration(0);
-    connect(progress, &QProgressDialog::canceled, p, &QProcess::kill);
-    connect(p, &QProcess::errorOccurred, this, [=, this](auto error) {
-      if (error == QProcess::FailedToStart) {
-        info(p->errorString());
-        progress->deleteLater();
-        p->deleteLater();
-      }
-    });
-    connect(
-        p, &QProcess::finished, this,
-        [=, this](int code, QProcess::ExitStatus exit) {
-          bool stopped = progress->wasCanceled();
-          progress->hide();
-          progress->deleteLater();
-          p->deleteLater();
-          if (stopped)
-            return;
-          auto raw = QString::fromUtf8(p->readAllStandardOutput());
-          if (code || exit != QProcess::NormalExit || raw.trimmed().isEmpty()) {
-            auto err = QString::fromUtf8(p->readAllStandardError()).left(600);
-            QMessageBox::information(
-                this, "Texto",
-                err.isEmpty()
-                    ? "Sin texto digital. Prueba OCR sobre una imagen."
-                    : err);
-            return;
-          }
-          QDialog d(this);
-          d.setWindowTitle("Revisar texto · Original y propuesta editable");
-          d.resize(850, 510);
-          auto l = new QVBoxLayout(&d);
-          l->addWidget(
-              new QLabel("Original a la izquierda. Revisa los guiones y los "
-                         "saltos de la propuesta antes de copiar."));
-          auto row = new QHBoxLayout;
-          l->addLayout(row);
-          auto source = new QPlainTextEdit(raw), out = new QPlainTextEdit;
-          source->setReadOnly(true);
-          row->addWidget(source);
-          row->addWidget(out);
-          auto clean = raw;
-          clean.replace(QRegularExpression("(?<=\\p{L})-\\n(?=\\p{Ll})"), "");
-          clean.replace(QRegularExpression("(?<!\\n)\\n(?!\\n)"), " ");
-          out->setPlainText(clean);
-          auto buttons = new QHBoxLayout;
-          l->addLayout(buttons);
-          for (auto t : {"Restaurar original", "Copiar propuesta", "Cerrar"}) {
-            auto b = new QPushButton(t);
-            buttons->addWidget(b);
-            connect(b, &QPushButton::clicked, &d, [&, t] {
-              if (QString(t) == "Restaurar original")
-                out->setPlainText(raw);
-              else if (QString(t) == "Copiar propuesta")
-                qApp->clipboard()->setText(out->toPlainText());
-              else
-                d.accept();
-            });
-          }
-          d.exec();
-        });
-    p->start(exe, args);
-    if (!pdf) {
-      QByteArray data;
-      QBuffer buf(&data);
-      buf.open(QIODevice::WriteOnly);
-      (captured.isNull() ? canvas->renderImage() : captured).save(&buf, "PNG");
-      p->write(data);
-      p->closeWriteChannel();
-    }
   }
 
 public:
@@ -705,10 +602,18 @@ public:
       if (r >= 0)
         canvas->select(canvas->doc().marks.size() - 1 - r);
     });
+    box->addWidget(new QLabel("<b>TEXTO</b>"));
     auto txt = new QHBoxLayout;
     box->addLayout(txt);
-    button(txt, "OCR", [this] { textFrom(false); });
-    button(txt, "Texto PDF", [this] { textFrom(true); });
+    button(txt, "OCR",
+           [this] { TextTools::recognize(this, cfg, canvas->renderImage()); });
+    button(txt, "Texto PDF", [this] { TextTools::pdf(this, cfg); });
+    auto moreText = new QHBoxLayout;
+    box->addLayout(moreText);
+    button(
+        moreText, "Portapapeles", [this] { TextTools::clipboard(this, cfg); },
+        "Ctrl+Shift+V");
+    button(moreText, "Motores", [this] { TextTools::engines(this, cfg); });
     auto bottom = new QHBoxLayout;
     v->addLayout(bottom);
     undoBtn = button(bottom, "Deshacer", [this] { canvas->undo(); }, "Ctrl+Z");
@@ -835,7 +740,7 @@ public:
       return;
     }
     if (action == Region::Ocr) {
-      textFrom(false, img);
+      TextTools::recognize(this, cfg, img);
       return;
     }
     if (action == Region::Save) {
