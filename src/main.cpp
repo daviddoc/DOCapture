@@ -823,8 +823,7 @@ int main(int argc, char **argv) {
   app.setQuitOnLastWindowClosed(false);
   app.setApplicationName("DOCapture");
 #ifndef Q_OS_WIN
-  const auto old =
-      QDir(folder()).absoluteFilePath("../DOCA-Capture/capture.ini");
+  const auto old = QDir::cleanPath(folder() + "/../DOCA-Capture/capture.ini");
   const auto current = folder() + "/capture.ini";
   if (!app.arguments().contains("--self-test") && QFile::exists(old) &&
       !QFile::exists(current)) {

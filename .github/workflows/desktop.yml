@@ -17,7 +17,14 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2
           ctest --test-dir build --output-on-failure
+          export XDG_CONFIG_HOME="$(mktemp -d)"
+          mkdir -p "$XDG_CONFIG_HOME/DOCA-Capture"
+          echo '[previous]' > "$XDG_CONFIG_HOME/DOCA-Capture/capture.ini"
           xvfb-run -a ./build/DOCapture --check-screen
+          cmp "$XDG_CONFIG_HOME/DOCA-Capture/capture.ini" "$XDG_CONFIG_HOME/DOCapture/capture.ini"
+          echo '[current]' > "$XDG_CONFIG_HOME/DOCapture/capture.ini"
+          xvfb-run -a ./build/DOCapture --check-screen
+          grep -Fx '[current]' "$XDG_CONFIG_HOME/DOCapture/capture.ini"
           bash packaging/linux.sh
       - uses: actions/upload-artifact@v4
         with:
