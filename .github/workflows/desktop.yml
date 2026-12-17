@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Qt y compilación
+      - name: Descargar Qt, PDF y Multimedia
         shell: pwsh
         run: |
           python -m pip install aqtinstall
@@ -51,13 +51,21 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           $qt = 'C:\Qt\6.8.3\msvc2022_64'
           $env:PATH = "$qt\bin;$env:PATH"
+          "$qt\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Compilar DOCapture y pruebas
+        run: |
+          $qt = 'C:\Qt\6.8.3\msvc2022_64'
           cmake -S . -B build -A x64 "-DCMAKE_PREFIX_PATH=$qt"
           cmake --build build --config Release --parallel 2
           if ($LASTEXITCODE) { exit 1 }
-          ctest --test-dir build -C Release --output-on-failure
+      - name: Probar editor y Studio
+        run: |
+          ctest --test-dir build -C Release --output-on-failure --timeout 60
           $testResult = $LASTEXITCODE
           Get-Content build/editor-results.txt
           if ($testResult) { exit 1 }
+      - name: Preparar carpeta portable
+        run: |
           New-Item -ItemType Directory portable
           Copy-Item build\Release\DOCapture.exe portable
           windeployqt --release --no-translations --no-compiler-runtime portable\DOCapture.exe
@@ -65,11 +73,27 @@ jobs:
           $crt = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Redist\MSVC\*\x64\Microsoft.VC143.CRT' -Directory | Sort-Object FullName -Descending | Select-Object -First 1
           if (!$crt) { throw 'Falta el runtime de MSVC' }
           Copy-Item "$($crt.FullName)\*.dll" portable
+          $qt = 'C:\Qt\6.8.3\msvc2022_64'
+          foreach ($prefix in 'avcodec','avformat','avutil','swresample','swscale') {
+            Get-ChildItem "$qt\bin\$prefix-*.dll" | Copy-Item -Destination portable
+          }
+          if (!(Test-Path 'portable\multimedia\ffmpegmediaplugin.dll')) {
+            New-Item -Force -ItemType Directory portable\multimedia
+            Copy-Item "$qt\plugins\multimedia\ffmpegmediaplugin.dll" portable\multimedia
+          }
+      - name: Verificar arranque sin Qt en el PATH
+        run: |
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          $check = Start-Process portable\DOCapture.exe -ArgumentList '--self-test' -Wait -PassThru
-          if ($check.ExitCode) { throw 'Fallo en el arranque portable' }
-          $studio = Start-Process portable\DOCapture.exe -ArgumentList '--check-studio','-platform','offscreen' -Wait -PassThru
-          if ($studio.ExitCode) { throw 'Fallo en Studio portable' }
+          foreach ($mode in '--self-test','--check-studio') {
+            $process = Start-Process portable\DOCapture.exe -ArgumentList $mode,'-platform','offscreen' -PassThru
+            if (!$process.WaitForExit(30000)) {
+              $process.Kill()
+              throw "Tiempo agotado en $mode"
+            }
+            if ($process.ExitCode) { throw "Fallo en $mode" }
+          }
+      - name: Comprimir ZIP portable
+        run: |
           Compress-Archive portable\* DOCapture-0.6.0-Windows-Portable-x64.zip
       - uses: actions/upload-artifact@v4
         with:
