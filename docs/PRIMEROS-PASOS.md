@@ -1,8 +1,53 @@
-# DOCA Capture 0.3.0 · Prueba de escritorio
+# DOCA Capture 0.4.0 · Prueba de escritorio
 
 Versión experimental con Qt 6. El [plan](PLAN.md) y el [diseño de Studio](STUDIO.md) describen también funciones futuras. La aplicación de escritorio incluye captura fija y edición. Todavía no graba pantalla, micrófono ni cámara.
 
-## Novedades de 0.3.0
+## Texto y OCR en 0.4.0
+
+El panel **Texto** permite obtener y revisar contenido sin sustituir el proyecto gráfico. El procesamiento es local. Los motores externos y los modelos de idioma se instalan por separado.
+
+| Entrada | Cómo se usa |
+|---|---|
+| Portapapeles · Ctrl + Mayús + V | El texto pasa directamente a revisión. Una imagen abre el OCR. Si hay ambas cosas se puede elegir. |
+| OCR | Procesa la imagen del editor a resolución original, con sus anotaciones. Para reconocer una región durante una captura, pulsa O en el selector. |
+| Texto PDF | Extrae el texto digital del documento completo o reconoce una página por su número. |
+| Motores | Configura las rutas de Tesseract, pdftotext, pdftoppm y la carpeta de idiomas. |
+
+### Configuración local
+
+En Kubuntu puedes instalar los complementos con esta orden.
+
+```bash
+sudo apt install tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng tesseract-ocr-osd poppler-utils
+```
+
+En Windows puedes mantener los ejecutables y sus dependencias en la carpeta tools junto a DOCA. También se busca en PATH. Si eliges rutas explícitas en Motores se guardan en la configuración local. Si mueves esa carpeta a otra unidad, revisa las rutas absolutas. Para volver a la detección automática, vacía los campos. Selecciona únicamente herramientas de confianza.
+
+Tesseract lee los idiomas disponibles de su instalación o de la carpeta tessdata que selecciones. Si aparecen spa y eng, se ofrece spa+eng. Los archivos .traineddata se gestionan fuera de DOCA. Para revisar texto copiado directamente no necesitas instalar ningún componente adicional.
+
+### Reconocimiento
+
+- Elige el idioma y la distribución de texto de la imagen. Se ofrecen detección automática de bloques, bloque uniforme, una línea y texto disperso.
+- Comprueba la vista previa. Prueba grises para fondos de color, inversión para texto claro sobre fondo oscuro y binarización de Otsu para documentos de contraste suficiente.
+- Elige giro manual o detección de orientación mediante OSD. La detección requiere el modelo osd y suficiente texto. El giro automático se realiza durante el OCR.
+- La ampliación 2× está disponible para originales de hasta ocho megapíxeles. La preparación se aplica a una copia. La vista previa se calcula a menor resolución.
+- Las llamadas a motores se pueden cancelar y tienen un límite de tres minutos por proceso.
+
+### Revisión del texto
+
+El original está a la izquierda. En el centro se ven los cambios sugeridos por reglas. A la derecha puedes editar y copiar la propuesta.
+
+Las casillas turquesa aplican un cambio. Desmarca una para conservar el original. Al seleccionar una fila se sitúa el texto en el punto correspondiente. Usa el filtro para actuar sobre una sola categoría. Restaurar original afecta a todas las categorías. Si has editado a mano, la aplicación pide confirmación antes de recalcular. Guarda o copia el texto antes de cerrar.
+
+La detección de cabeceras y pies compara la primera y última línea de páginas con al menos tres líneas útiles. Busca repeticiones en al menos dos páginas y en dos tercios de las páginas con contenido. La propuesta inicial conserva esas líneas. Revisa expresiones con guion, listas, citas, nombres y columnas. El reconocimiento de tablas o de la estructura exacta de un artículo queda pendiente.
+
+TXT y Markdown usan UTF-8. La exportación Markdown convierte viñetas sencillas y separa las páginas originales cuando todavía se conservan los saltos de página del PDF. Después de editar a mano se exportan los saltos visibles del editor. No se modifica el PDF.
+
+### Ejercicio de prueba
+
+Abre el PDF de dos páginas que acompaña a esta versión y elige texto digital. Filtra por cabeceras y pies. Activa los cambios visibles y revisa cómo desaparecen las líneas repetidas. Vuelve a abrir el documento con OCR de página, elige la página 1 e idioma spa. Compara el tratamiento de la palabra «lectora», dividida entre dos renglones. El resultado depende del motor y de la versión de sus datos de idioma.
+
+## Edición de imágenes
 
 **Compatibilidad.** Esta versión lee los proyectos de 0.1 y 0.2. Al guardar escribe la versión 2 del formato .docacap. Si necesitas seguir abriendo un documento en una versión anterior, guarda la nueva edición con otro nombre.
 
@@ -84,12 +129,6 @@ Para capturar un menú, indica un retardo de cinco segundos, pulsa **Capturar** 
 6. Guarda con Ctrl + S para seguir editando o exporta con Ctrl + Mayús + S para compartir la imagen PNG. Ctrl + C copia una imagen plana al portapapeles.
 
 **Privacidad.** El proyecto .docacap conserva el fondo y los objetos editables. La herramienta Cubrir dibuja un rectángulo negro. Comprueba el PNG final, incluidas las anotaciones superpuestas, antes de compartir. No entregues un proyecto editable para ocultar datos. Esta versión no certifica el borrado de información sensible.
-
-## Texto
-
-OCR procesa la imagen visible a resolución original, con las anotaciones, mediante Tesseract. Elige un idioma instalado. Texto PDF extrae texto digital mediante pdftotext. Un PDF escaneado requiere abrir una imagen de la página y ejecutar OCR. La propuesta modifica guiones y saltos de línea, por lo que conviene compararla con el original antes de copiar.
-
-En Kubuntu los componentes opcionales son `tesseract-ocr`, `tesseract-ocr-spa`, `tesseract-ocr-eng` y `poppler-utils`. En Windows se buscan los ejecutables y sus dependencias en la carpeta tools junto a DOCA o en PATH. Los motores externos son opcionales y se ejecutan localmente.
 
 ## Compilación y pruebas
 
