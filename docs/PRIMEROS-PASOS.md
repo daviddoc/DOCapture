@@ -1,8 +1,36 @@
-# DOCA Capture 0.2.0 · Prueba de escritorio
+# DOCA Capture 0.3.0 · Prueba de escritorio
 
 Versión experimental con Qt 6. El [plan](PLAN.md) y el [diseño de Studio](STUDIO.md) describen también funciones futuras. La aplicación de escritorio incluye captura fija y edición. Todavía no graba pantalla, micrófono ni cámara.
 
-## Novedades de 0.2.0
+## Novedades de 0.3.0
+
+**Compatibilidad.** Esta versión lee los proyectos de 0.1 y 0.2. Al guardar escribe la versión 2 del formato .docacap. Si necesitas seguir abriendo un documento en una versión anterior, guarda la nueva edición con otro nombre.
+
+### Preparar una explicación ilustrada
+
+1. Abre una imagen, una captura o el proyecto de ejemplo de Gredos.
+2. Pulsa **Lupa**. Arrastra desde el detalle que quieras ampliar hasta la posición de la ampliación. En el panel derecho elige 2×, 3×, 4× o 5×. El grosor cambia el diámetro. Con **Mover** selecciona la lupa y arrastra uno de sus dos puntos para cambiar el origen o el destino.
+3. Pulsa **Paso** y elige círculo, cuadrado o rombo. La opción **Numeración** cambia la secuencia completa a números o letras y permite elegir desde dónde empezar. La posición 27 corresponde a AA.
+4. Usa **Bocadillo** y pulsa sobre la imagen para escribir. Selecciona **Mover** y haz doble clic en el texto para corregirlo. **Resaltar** traza un rectángulo translúcido.
+5. Con **Foco** crea una o más ventanas rectangulares de atención. El resto del fondo se oscurece. Con **Mover** ajusta sus esquinas.
+6. Selecciona una flecha para elegir punta simple, doble, línea discontinua o línea sin punta. El selector de estilo también sirve para establecer el diseño de las siguientes anotaciones de ese tipo.
+7. Pulsa **Duplicar** o Ctrl+D para crear una copia desplazada del objeto seleccionado. **Subir** y **Bajar** cambian el orden relativo entre objetos. Al intercambiar dos pasos se vuelve a calcular su numeración.
+
+### Componer y corregir imágenes
+
+**+ Imágenes** o Ctrl+I permite seleccionar varios archivos en una operación. Puedes añadirlos debajo, a la derecha o superponerlos. Con el lienzo vacío el primer archivo actúa como fondo. Cada imagen posterior conserva su contenido y sus controles de posición y tamaño. El espacio entre imágenes se configura en Preferencias. El lienzo ampliado admite hasta 32 megapíxeles. Al borrar un elemento, usa Recortar para eliminar el espacio sobrante.
+
+**Color del fondo** previsualiza brillo, contraste y saturación de la imagen base. La opción Restablecer devuelve los tres ajustes a cero. Las imágenes insertadas y las anotaciones conservan sus propios colores. Los cambios se pueden deshacer.
+
+**Sombras y esquinas** se aplican a rectángulos e imágenes insertadas. Selecciona el objeto y usa la lista de estilos del panel derecho. En Preferencias puedes ajustar el tamaño de iconos, ocultar los nombres de herramientas y elegir el grosor que se cargará al abrir la aplicación.
+
+### Orden de los efectos y privacidad
+
+Las imágenes insertadas, Pixelar y Desenfocar se procesan sobre el fondo en el orden de composición. El grosor controla el tamaño del mosaico o la intensidad del desenfoque. Los focos se aplican al conjunto. La lupa toma la muestra de esta composición, sin incluir las anotaciones vectoriales, que se dibujan encima. Las zonas de Cubrir se tapan antes de muestrear y al final de la exportación.
+
+Para datos sensibles usa **Cubrir** y revisa el PNG exportado, incluidas las ampliaciones. El pixelado y el desenfoque pueden dejar información legible. El proyecto editable conserva los originales, incluso las imágenes insertadas y las partes que queden fuera del encuadre.
+
+## Selector de captura
 
 Activa **Seleccionar región** y pulsa Capturar. El selector muestra la imagen congelada a pantalla completa, adaptada al monitor. La lupa de 5 aumentos enseña la coordenada y el color del píxel original. Los controles del selector quedan fuera de la imagen final.
 
