@@ -1,22 +1,35 @@
-# DOCapture 0.6.0 · Prueba de escritorio
+# DOCapture 0.7.0 · Prueba de escritorio
 
-Versión experimental con Qt 6. El [plan](PLAN.md) y el [diseño de Studio](STUDIO.md) describen también funciones futuras. Esta versión incorpora la primera implementación de Studio.
+Versión experimental con Qt 6. El [plan](PLAN.md) y el [diseño de Studio](STUDIO.md) describen también funciones futuras. Studio incorpora un mezclador de dos fuentes.
 
-## Studio 0.6 · Grabar un tutorial
+## Studio 0.7 · Grabar un tutorial
 
 Pulsa **Studio** en la barra inferior o **Ctrl + Mayús + R** dentro del editor. La cámara y el audio empiezan desactivados cada vez que abres Studio.
 
 1. Elige un monitor o una ventana disponible. En Wayland usa el selector del sistema cuando aparezca y concede acceso solo a lo que quieras mostrar. Las opciones dependen del portal y de PipeWire.
-2. En **Audio** elige una entrada. Para narrar selecciona tu micrófono. Si el sistema ofrece una entrada de monitorización del sonido del equipo, también puedes elegirla. Esta versión solo admite una entrada y no mezcla dos dispositivos.
+2. En **Voz** elige un micrófono. Activa **Sonido del equipo** para incluir la salida predeterminada. Puedes elegir ambas fuentes o grabar sin audio.
 3. Si quieres aparecer en el vídeo, elige la webcam, el formato, la esquina y el tamaño. El espejo afecta tanto a la vista previa como al vídeo. La cámara queda integrada en la imagen final.
 4. Selecciona MP4 o WebM, la frecuencia objetivo, el límite del lado mayor y el tiempo de preparación. Prueba primero 1280 píxeles y 24 FPS. La resolución se adapta a la fuente sin estirar la imagen.
 5. Pulsa **Vista previa**. Se activa la captura y, si la elegiste, la cámara. No se guarda vídeo hasta pulsar **Grabar** y terminar la cuenta atrás. Para cambiar de dispositivo pulsa **Detener** y vuelve a configurar la sesión.
 6. Para grabar solo una zona activa **Recortar** y arrastra el rectángulo sobre la vista previa. En este modo verás el origen completo. La cámara se añade a la esquina del recorte final.
 7. Pulsa **Grabar** y elige un archivo nuevo. Mueve los controles a otra pantalla o minimízalos durante la cuenta atrás. Si los dejas dentro del área capturada, podrían verse en la grabación. Evita mostrar notificaciones o información del alumnado.
-8. Puedes pausar y reanudar, silenciar el audio y detener la grabación. Durante la pausa los dispositivos permanecen conectados. **Detener** finaliza el archivo y libera las fuentes. Espera al mensaje de guardado y pulsa **Abrir vídeo** para comprobarlo.
+8. Puedes pausar y reanudar, silenciar el audio y detener la grabación. Durante la pausa los dispositivos permanecen conectados. **Detener** finaliza el archivo y libera las fuentes. Espera al mensaje de guardado y pulsa **Abrir archivo** para comprobarlo.
 
 El vídeo es independiente del proyecto de imagen `.docap`. La disponibilidad de códecs, la captura del puntero, la selección de ventanas y el rendimiento dependen del sistema. Comprueba imagen, sonido y sincronía con una toma breve antes de grabar una clase. Usa la última grabación finalizada como referencia. Si interrumpes la aplicación durante la grabación, el archivo puede quedar incompleto.
 
+
+## Audio y mezcla en Studio 0.7
+
+En **Studio** elige la entrada de **Voz** y activa **Sonido del equipo** si también quieres grabar lo que se reproduce por la salida predeterminada. Se puede usar una fuente o las dos. Si quieres grabar una explicación sin compartir la pantalla, activa **Solo audio · WAV** antes de pulsar **Vista previa**. Este modo deja la pantalla y la cámara inactivas.
+
+En **Vista previa** se abren las fuentes elegidas. Comprueba que cada medidor reacciona al sonido correcto. Una forma sencilla de probarlo es hablar primero y reproducir un vídeo después. Usa auriculares para evitar que el micrófono recoja los altavoces. Desactiva las notificaciones para evitar que se graben.
+
+- Ajusta los dos volúmenes entre 0 y 150 %. El 100 % conserva aproximadamente el nivel de entrada. Si ambos canales suenan a la vez, empieza con la voz al 80 % y el equipo al 30 %. Deja margen para que la suma no sature. Los medidores muestran picos por fuente, no el volumen integrado de la mezcla.
+- **Silenciar voz** y **Silenciar equipo** actúan de forma independiente. **Silenciar** desactiva ambos canales y respeta los silencios individuales al reactivar. El silencio afecta también a los WAV individuales. No desconecta físicamente los dispositivos.
+- **Guardar pistas WAV separadas** crea junto al archivo principal un WAV por fuente activa con los sufijos `-voz.wav` y `-equipo.wav`. Cada pista incorpora su ajuste de volumen y sus silencios. Importa las dos desde el mismo instante en Audacity para ajustar la mezcla. El vídeo conserva una única pista de audio mezclada.
+- Los WAV son PCM estéreo de 16 bits a 48 kHz. Ocupan unos 11,5 MB por minuto y archivo. El tamaño máximo por archivo es de 4 GiB, unas seis horas. Para sesiones largas divide la grabación. Usa un nombre nuevo si ya hay pistas anteriores.
+- Windows utiliza WASAPI en la salida de reproducción predeterminada. En Linux se necesitan `pactl` y `parec` del paquete `pulseaudio-utils` y un servidor PulseAudio o PipeWire con compatibilidad PulseAudio. Esto se aplica también a la AppImage. Si cambias de salida, detén la toma y vuelve a iniciar la vista previa.
+- Si no ves actividad o se interrumpe una fuente, comprueba los permisos, la salida predeterminada y el dispositivo elegido. Haz una toma corta y escúchala antes de iniciar una sesión larga. No se ha certificado la sincronización en grabaciones prolongadas.
 
 ## Proyectos y DOCapture Lens
 
@@ -63,7 +76,7 @@ El original no se modifica. La revisión se exporta como TXT o Markdown. Los arc
 
 Linux intenta recuperar las preferencias anteriores cuando aún no hay configuración de DOCapture. El paquete DEB sustituye al anterior y mantiene la orden `DOCA-Capture` como alias. Si usas AppImage, actualiza la ruta del atajo en KDE. En Windows copia las carpetas `config` y `tools` a la nueva carpeta portable si ya las utilizabas. Abre proyectos anteriores con extensión `.docacap` desde el botón **Abrir**.
 
-## Texto y OCR en 0.6.0
+## Texto y OCR en 0.7.0
 
 El panel **Texto** permite obtener y revisar contenido sin sustituir el proyecto gráfico. El procesamiento es local. Los motores externos y los modelos de idioma se instalan por separado.
 

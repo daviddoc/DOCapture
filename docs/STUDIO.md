@@ -1,6 +1,6 @@
 # DOCapture Studio · Especificación de grabación y ensayo
 
-[Plan general](PLAN.md) · La versión 0.6 implementa grabación rápida de vídeo compuesto y una entrada de audio. Consulta la [guía de uso](PRIMEROS-PASOS.md). El resto de este documento describe objetivos de diseño y ensayos pendientes.
+[Plan general](PLAN.md) · La versión 0.7 incluye vídeo compuesto, mezcla de voz y equipo, medidores de pico, modo solo audio y pistas WAV opcionales. Consulta la [guía de uso](PRIMEROS-PASOS.md). El resto de este documento describe objetivos de diseño y ensayos pendientes.
 
 ## Dos formas de trabajar
 

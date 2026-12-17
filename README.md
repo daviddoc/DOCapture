@@ -1,6 +1,6 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.6.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.7.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
@@ -9,7 +9,7 @@ Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La vers
 
 ## Prueba rápida
 
-Pulsa **Ctrl + Mayús + R** para abrir Studio. Elige una fuente y, opcionalmente, una entrada de audio y una cámara. Comprueba la vista previa antes de grabar. Consulta las [instrucciones de Studio](docs/PRIMEROS-PASOS.md) para recortar una zona y guardar el vídeo.
+Pulsa **Ctrl + Mayús + R** para abrir Studio. Elige una fuente y activa el micrófono, el sonido del equipo o ambos. Puedes integrar la cámara, guardar pistas WAV independientes o grabar solo audio. Comprueba la vista previa antes de grabar. Consulta las [instrucciones de Studio](docs/PRIMEROS-PASOS.md) para recortar una zona y guardar el vídeo.
 
 Usa `DOCapture --ocr` para seleccionar una región y copiar el texto con Intro. En el visor PDF puedes seleccionar texto digital o exportar una copia buscable de las páginas escaneadas. La exportación aplica OCR a imágenes de las páginas y no conserva los elementos interactivos.
 
@@ -31,4 +31,4 @@ ctest --test-dir build --output-on-failure
 
 En Windows se distribuye únicamente el ZIP portable de GitHub Actions. El flujo de compilación incluye una prueba de arranque con las bibliotecas de la carpeta portable.
 
-Quedan pendientes la mezcla simultánea de micrófono y sonido interno, las pistas editables y Android.
+En Linux, instala `pulseaudio-utils` para capturar la salida de sonido. Están pendientes la edición multipista dentro de Studio y la versión de Android.

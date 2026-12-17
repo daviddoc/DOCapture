@@ -1,0 +1,37 @@
+name: Prueba de mezcla con audio virtual
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/mixer.*', 'ci/audio.cpp', '.github/workflows/audio.yml']
+permissions:
+  contents: read
+jobs:
+  audio:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar el mezclador
+        shell: bash
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends g++ pkg-config qt6-base-dev qt6-multimedia-dev pulseaudio pulseaudio-utils
+          g++ -std=c++20 -fPIC -Isrc ci/audio.cpp src/mixer.cpp $(pkg-config --cflags --libs Qt6Multimedia) -o /tmp/audio-check
+      - name: Simular micrófono y salida con PulseAudio
+        shell: bash
+        run: |
+          set -eu
+          install -d -m 700 -o pulse -g pulse /tmp/docapture-audio
+          cat >/tmp/test.pa <<'PA'
+          load-module module-native-protocol-unix socket=/tmp/docapture-audio/native auth-anonymous=1
+          load-module module-null-sink sink_name=voice_sink rate=48000
+          load-module module-null-sink sink_name=desktop_sink rate=48000
+          load-module module-remap-source master=voice_sink.monitor source_name=voice_input source_properties=device.description=VoiceTest
+          set-default-sink desktop_sink
+          set-default-source voice_input
+          PA
+          export PULSE_SERVER=unix:/tmp/docapture-audio/native
+          runuser -u pulse -- env HOME=/tmp/docapture-audio XDG_RUNTIME_DIR=/tmp/docapture-audio pulseaudio --daemonize=yes --exit-idle-time=-1 -nF /tmp/test.pa --log-target=stderr
+          pactl list short sources
+          /tmp/audio-check
