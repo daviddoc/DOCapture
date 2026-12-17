@@ -55,7 +55,7 @@ private slots:
         p.drawImage(QRect(i*240+22,54,196,200),shots[i],QRect(182,165,196,200));
       }
       p.end();
-      QVERIFY(out.save("DOCapture-Lupa-0.13.0.png"));
+      QVERIFY(out.save("DOCapture-Lupa-0.14.0.png"));
     }
   }
   void layerControls(){
@@ -295,6 +295,55 @@ private slots:
     QCOMPARE(ProjectPath::output("prueba.docap"), QString("prueba.docap"));
     QCOMPARE(ProjectPath::output("lección.1"), QString("lección.1.docap"));
     QVERIFY(ProjectPath::output("").isEmpty());
+  }
+  void lensRectangles() {
+    // OCR reports the first lines of both labels before their second lines.
+    const QByteArray data =
+        "5\t1\t1\t1\t1\t1\t12\t20\t60\t12\t90\tArchivos\n"
+        "5\t1\t1\t1\t1\t2\t130\t19\t40\t12\t90\tNotas\n"
+        "5\t1\t1\t1\t2\t1\t10\t40\t65\t12\t90\trecientes\n"
+        "5\t1\t1\t1\t2\t2\t156\t41\t38\t12\t90\tclase\n"
+        "5\t1\t1\t1\t2\t3\t130\t40\t20\t12\t90\tde\n";
+    QTemporaryDir tmp;
+    QSettings cfg(tmp.filePath("lens.ini"), QSettings::IniFormat);
+    QImage bg(220,100,QImage::Format_RGB32);
+    bg.fill(Qt::white);
+    bool ran = false;
+    QTimer::singleShot(40, &c, [&] {
+      auto dlg = qobject_cast<QDialog*>(qApp->activeModalWidget());
+      QVERIFY(dlg);
+      auto close = qScopeGuard([&] { dlg->reject(); });
+      auto view = dlg->findChild<QGraphicsView*>();
+      auto preview = dlg->findChild<QPlainTextEdit*>();
+      auto join = dlg->findChild<QCheckBox*>("joinLines");
+      auto linear = dlg->findChild<QPushButton*>("textMode");
+      QVERIFY(view && preview && join && linear);
+      auto sweep = [&](QPointF a, QPointF b, Qt::KeyboardModifiers mods = {}) {
+        QTest::mousePress(view->viewport(), Qt::LeftButton, mods, view->mapFromScene(a));
+        QTest::mouseMove(view->viewport(), view->mapFromScene(b));
+        QTest::mouseRelease(view->viewport(), Qt::LeftButton, mods, view->mapFromScene(b));
+        return preview->toPlainText();
+      };
+      QCOMPARE(sweep({202,62},{120,12}),QString("Notas\nde clase"));
+      QCOMPARE(sweep({8,13},{133,58},Qt::ControlModifier),
+               QString("Notas\nde clase\n\nArchivos\nrecientes"));
+      join->click();
+      QCOMPARE(preview->toPlainText(),QString("Notas de clase\nArchivos recientes"));
+      sweep({5,5},{210,65},Qt::ControlModifier);
+      QCOMPARE(preview->toPlainText(),QString("Notas de clase\nArchivos recientes"));
+      QCOMPARE(sweep({81,15},{121,60}),QString());
+      view->scale(.75,.75);
+      QCOMPARE(sweep({8,13},{133,58}),QString("Archivos recientes"));
+      QCOMPARE(sweep({21,26},{21,26}),QString("Archivos"));
+      linear->click();
+      QCOMPARE(sweep({21,26},{140,26}),QString("Archivos Notas"));
+      QCOMPARE(sweep({8,13},{110,58},Qt::ShiftModifier),QString("Archivos recientes"));
+      ran = true;
+    });
+    OcrLens::show(&c,bg,data,cfg);
+    QVERIFY(ran);
+    QVERIFY(cfg.value("lens/join").toBool());
+    QVERIFY(!cfg.value("lens/rectangle").toBool());
   }
   void lensSelection() {
     auto words =

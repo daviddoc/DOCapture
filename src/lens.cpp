@@ -1,5 +1,7 @@
 #include "lens.h"
 #include "texttools.h"
+#include <algorithm>
+#include <utility>
 namespace OcrLens {
 QList<Word> parse(const QByteArray &data, QSize size) {
   QList<Word> result;
@@ -50,7 +52,50 @@ QString selection(const QList<Word> &words, int first, int last) {
   }
   return text;
 }
+// The OCR stream may interleave adjacent icons. Reconstruct only the visual
+// rows inside this box, independently of paragraph and line IDs.
+static QList<QList<int>> visualRows(const QList<Word> &words, QRectF box,
+                                    const QSet<int> &used) {
+  QList<int> ids;
+  for (int i = 0; i < words.size(); ++i)
+    if (!used.contains(i) && box.contains(QRectF(words[i].rect).center()))
+      ids << i;
+  auto center = [&](int i) { return QRectF(words[i].rect).center().y(); };
+  std::stable_sort(ids.begin(), ids.end(), [&](int a, int b) {
+    return center(a) < center(b);
+  });
+  QList<QList<int>> rows;
+  for (int i : ids) {
+    if (!rows.empty()) {
+      const auto &row = rows.last();
+      // Compare with a representative word rather than chaining through
+      // tall glyphs that might connect two consecutive lines.
+      int ref = row[row.size() / 2];
+      if (center(i) - center(ref) <=
+          .5 * qMax(words[ref].rect.height(), words[i].rect.height())) {
+        rows.last() << i;
+        continue;
+      }
+    }
+    rows.append(QList<int>{i});
+  }
+  for (auto &row : rows)
+    std::stable_sort(row.begin(), row.end(), [&](int a, int b) {
+      return words[a].rect.left() < words[b].rect.left();
+    });
+  return rows;
+}
+
 class View : public QGraphicsView {
+  struct Block {
+    QRectF box;
+    QList<QList<int>> rows;
+  };
+  QList<Block> blocks;
+  QSet<int> used, selected;
+  QPoint press;
+  QPointF origin;
+  bool dragging = false, drawingBox = false;
   int anchor = -1;
   int hit(QPoint pt) const {
     auto p = mapToScene(pt);
@@ -59,19 +104,83 @@ class View : public QGraphicsView {
         return i;
     return -1;
   }
+  void notify() {
+    viewport()->update();
+    changed();
+  }
+  void trackBox(QPoint pt) {
+    auto &block = blocks.last();
+    if ((press - pt).manhattanLength() < QApplication::startDragDistance()) {
+      int i = hit(press);
+      block.box = {};
+      block.rows.clear();
+      if (i >= 0 && !used.contains(i))
+        block.rows.append(QList<int>{i});
+    } else {
+      block.box = QRectF(origin, mapToScene(pt)).normalized().intersected(sceneRect());
+      block.rows = visualRows(words, block.box, used);
+    }
+    selected = used;
+    for (const auto &row : std::as_const(block.rows))
+      for (int i : row)
+        selected.insert(i);
+    notify();
+  }
   void mousePressEvent(QMouseEvent *e) override {
     if (e->button() != Qt::LeftButton)
       return;
-    anchor = hit(e->pos());
-    select(anchor, anchor);
+    dragging = true;
+    drawingBox = rectangular || e->modifiers().testFlag(Qt::ShiftModifier);
+    if (drawingBox) {
+      if (!(e->modifiers() & Qt::ControlModifier) || blocks.empty()) {
+        blocks.clear();
+        selected.clear();
+      }
+      first = last = anchor = -1;
+      used = selected;
+      blocks.append(Block{});
+      press = e->pos();
+      origin = mapToScene(press);
+      trackBox(press);
+    } else {
+      anchor = hit(e->pos());
+      select(anchor, anchor);
+    }
   }
   void mouseMoveEvent(QMouseEvent *e) override {
-    int i = hit(e->pos());
-    viewport()->setCursor(i < 0 ? Qt::ArrowCursor : Qt::IBeamCursor);
-    if (i >= 0 && anchor >= 0 && (e->buttons() & Qt::LeftButton) && i != last)
+    if (dragging && drawingBox) {
+      trackBox(e->pos());
+      return;
+    }
+    bool cross = rectangular || e->modifiers().testFlag(Qt::ShiftModifier);
+    int i = cross && !dragging ? -1 : hit(e->pos());
+    viewport()->setCursor(cross ? Qt::CrossCursor :
+                          i < 0 ? Qt::ArrowCursor : Qt::IBeamCursor);
+    if (dragging && anchor >= 0 && i >= 0 && i != last)
       select(anchor, i);
   }
+  void mouseReleaseEvent(QMouseEvent *e) override {
+    if (e->button() != Qt::LeftButton || !dragging)
+      return;
+    dragging = false;
+    if (drawingBox) {
+      trackBox(e->pos());
+      if (blocks.last().rows.isEmpty()) {
+        blocks.removeLast();
+        notify();
+      }
+      used.clear();
+    } else {
+      int i = hit(e->pos());
+      if (anchor >= 0 && i >= 0)
+        select(anchor, i);
+    }
+  }
   void mouseDoubleClickEvent(QMouseEvent *e) override {
+    if (rectangular || e->modifiers().testFlag(Qt::ShiftModifier)) {
+      mousePressEvent(e);
+      return;
+    }
     int i = hit(e->pos());
     if (i < 0)
       return;
@@ -84,7 +193,7 @@ class View : public QGraphicsView {
       auto &w = words[i];
       if (!visible.intersects(w.rect))
         continue;
-      if (i >= qMin(first, last) && i <= qMax(first, last))
+      if (selected.contains(i))
         p->fillRect(w.rect, QColor(96, 165, 250, 105));
       else if (marks) {
         p->setPen(
@@ -92,12 +201,19 @@ class View : public QGraphicsView {
         p->drawLine(w.rect.bottomLeft(), w.rect.bottomRight());
       }
     }
+    QPen border(QColor("#409aff"), 1.5);
+    border.setCosmetic(true);
+    p->setPen(border);
+    p->setBrush(QColor(64, 154, 255, 18));
+    for (const auto &block : blocks)
+      if (!block.box.isEmpty())
+        p->drawRect(block.box);
   }
 
 public:
   const QList<Word> &words;
   int first = -1, last = -1;
-  bool marks = true;
+  bool marks = true, rectangular = true;
   std::function<void()> changed;
   View(QGraphicsScene *scene, const QList<Word> &items)
       : QGraphicsView(scene), words(items) {
@@ -106,11 +222,35 @@ public:
     setAlignment(Qt::AlignCenter);
     setBackgroundBrush(QColor("#10161e"));
   }
+  int count() const { return selected.size(); }
+  QString text(bool join) const {
+    if (first >= 0)
+      return selection(words, first, last);
+    QStringList result;
+    for (const auto &block : blocks) {
+      QStringList lines;
+      for (const auto &row : block.rows) {
+        QStringList parts;
+        for (int i : row)
+          parts << words[i].text;
+        lines << parts.join(' ');
+      }
+      if (!lines.empty())
+        result << lines.join(join ? " " : "\n");
+    }
+    return result.join(join ? "\n" : "\n\n");
+  }
   void select(int a, int b) {
+    if (drawingBox) dragging = false;
+    blocks.clear();
+    used.clear();
+    selected.clear();
     first = a;
     last = b;
-    viewport()->update();
-    changed();
+    if (a >= 0 && b >= 0)
+      for (int i = qMin(a,b); i <= qMax(a,b); ++i)
+        selected.insert(i);
+    notify();
   }
   void expand(bool paragraph) {
     if (first < 0)
@@ -127,7 +267,8 @@ public:
     select(a, b);
   }
 };
-void show(QWidget *owner, const QImage &image, const QByteArray &data) {
+void show(QWidget *owner, const QImage &image, const QByteArray &data,
+          QSettings &cfg) {
   auto words = parse(data, image.size());
   if (words.isEmpty()) {
     QMessageBox::information(
@@ -154,6 +295,18 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data) {
   scene.addPixmap(QPixmap::fromImage(image));
   View view(&scene, words);
   auto fit = [&] { view.fitInView(scene.sceneRect(), Qt::KeepAspectRatio); };
+  auto mode = new QButtonGroup(&d);
+  auto box = new QPushButton("Rectángulo");
+  auto linear = new QPushButton("Texto");
+  for (auto button : {box, linear}) {
+    tools->addWidget(button);
+    button->setAutoDefault(false);
+    button->setCheckable(true);
+    mode->addButton(button);
+  }
+  box->setObjectName("boxMode");
+  linear->setObjectName("textMode");
+  tools->addStretch();
   add(tools, "−", [&] {
     if (view.transform().m11() > .02)
       view.scale(.8, .8);
@@ -163,7 +316,7 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data) {
     if (view.transform().m11() < 10)
       view.scale(1.25, 1.25);
   });
-  QCheckBox marks("Subrayar palabras");
+  QCheckBox marks("Subrayar");
   marks.setChecked(true);
   marks.setToolTip(
       "El naranja indica una confianza de OCR inferior a 65 sobre 100.");
@@ -172,14 +325,22 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data) {
     view.marks = on;
     view.viewport()->update();
   });
-  tools->addStretch();
-  auto line = add(tools, "Línea", [&] { view.expand(false); });
-  auto paragraph = add(tools, "Párrafo", [&] { view.expand(true); });
-  auto all = [&] { view.select(0, words.size() - 1); };
-  add(tools, "Todo", all);
   root->addWidget(&view, 1);
-  root->addWidget(new QLabel("Pulsa una palabra o arrastra entre dos palabras. "
-                             "Doble clic para seleccionar una línea."));
+  auto options = new QHBoxLayout;
+  root->addLayout(options);
+  QLabel hint;
+  hint.setWordWrap(true);
+  hint.setStyleSheet("color:#a7b9d1");
+  options->addWidget(&hint, 1);
+  QCheckBox join("Unir líneas de cada zona");
+  join.setObjectName("joinLines");
+  join.setChecked(cfg.value("lens/join", false).toBool());
+  options->addWidget(&join);
+  auto line = add(options, "Línea", [&] { view.expand(false); });
+  auto paragraph = add(options, "Párrafo", [&] { view.expand(true); });
+  auto all = [&] { view.select(0, words.size() - 1); };
+  add(options, "Todo", all);
+  auto clear = add(options, "Limpiar", [&] { view.select(-1, -1); });
   QPlainTextEdit preview;
   preview.setReadOnly(true);
   preview.setMaximumHeight(110);
@@ -192,7 +353,7 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data) {
   actions->addWidget(&status);
   actions->addStretch();
   auto copy = [&] {
-    if (view.first < 0)
+    if (!view.count())
       return;
     qApp->clipboard()->setText(preview.toPlainText());
     status.setText("Texto copiado");
@@ -204,19 +365,39 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data) {
   send->setObjectName("primary");
   add(actions, "Cerrar", [&] { d.accept(); });
   view.changed = [&] {
-    bool active = view.first >= 0;
-    for (auto b : {line, paragraph, send, review})
-      b->setEnabled(active);
-    preview.setPlainText(selection(words, view.first, view.last));
-    status.setText(QString("Palabras seleccionadas · %1 de %2")
-                       .arg(active ? qAbs(view.last - view.first) + 1 : 0)
-                       .arg(words.size()));
+    for (auto b : {send, review, clear})
+      b->setEnabled(view.count() > 0);
+    bool area = view.first < 0 && (view.rectangular || view.count());
+    join.setVisible(area);
+    line->setVisible(!area);
+    paragraph->setVisible(!area);
+    line->setEnabled(view.first >= 0);
+    paragraph->setEnabled(view.first >= 0);
+    preview.setPlainText(view.text(join.isChecked()));
+    status.setText(QString("%1 de %2 palabras").arg(view.count()).arg(words.size()));
   };
+  auto setMode = [&] {
+    view.rectangular = box->isChecked();
+    view.viewport()->setCursor(view.rectangular ? Qt::CrossCursor : Qt::IBeamCursor);
+    hint.setText(view.rectangular
+        ? "Arrastra alrededor del texto. Ctrl + arrastrar añade otra zona."
+        : "Arrastra entre palabras. Doble clic selecciona la línea. Mayús + arrastrar delimita una zona.");
+    view.changed();
+  };
+  (cfg.value("lens/rectangle", true).toBool() ? box : linear)->setChecked(true);
+  QObject::connect(mode, &QButtonGroup::buttonClicked, &d, [&] {
+    cfg.setValue("lens/rectangle", box->isChecked());
+    setMode();
+  });
+  QObject::connect(&join, &QCheckBox::toggled, &d, [&](bool on) {
+    cfg.setValue("lens/join", on);
+    view.changed();
+  });
   QObject::connect(new QShortcut(QKeySequence::SelectAll, &d),
                    &QShortcut::activated, &d, all);
   QObject::connect(new QShortcut(QKeySequence::Copy, &d), &QShortcut::activated,
                    &d, copy);
-  view.changed();
+  setMode();
   QTimer::singleShot(0, &d, fit);
   d.exec();
 }

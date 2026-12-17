@@ -1,11 +1,19 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.13.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.14.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
 - [Diseño de DOCapture Studio](docs/STUDIO.md)
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
+
+## Lens 0.14
+
+Una vez reconocido el texto, selecciona **Rectángulo** y arrastra desde cualquier punto de la imagen. Se incluyen las palabras cuyo centro está dentro de la zona. La vista previa muestra el texto que se copiará. Las marcas naranjas señalan palabras con baja confianza.
+
+Para iconos o columnas, dibuja un rectángulo por etiqueta. Mantén **Ctrl** al arrastrar para añadir zonas sin duplicar palabras. Se copian en el orden de selección. **Unir líneas de cada zona** deja una etiqueta por línea. Desmarca esta opción para conservar los saltos de línea de cada bloque. **Limpiar** permite empezar de nuevo sin repetir el reconocimiento.
+
+Para documentos, selecciona **Texto** y arrastra de una palabra a otra. Un doble clic selecciona la línea. **Mayús + arrastrar** permite delimitar una zona temporalmente. **Todo** usa el orden de lectura original del OCR. Lens recuerda el modo y la opción de unir líneas, sin guardar las zonas marcadas.
 
 ## Editor y captura 0.13
 

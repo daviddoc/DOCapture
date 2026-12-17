@@ -415,7 +415,7 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
            "Reconociendo texto en el equipo…"))
     return;
   if (interactive.isChecked())
-    OcrLens::show(owner, im, output);
+    OcrLens::show(owner, im, output, cfg);
   else
     review(owner, QString::fromUtf8(output), "OCR · " + lang.currentText());
 }
