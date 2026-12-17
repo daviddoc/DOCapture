@@ -85,7 +85,7 @@ jobs:
         run: |
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           foreach ($mode in '--self-test','--check-studio') {
-            $process = Start-Process portable\DOCapture.exe -ArgumentList $mode,'-platform','offscreen' -PassThru
+            $process = Start-Process portable\DOCapture.exe -ArgumentList $mode -PassThru
             if (!$process.WaitForExit(30000)) {
               $process.Kill()
               throw "Tiempo agotado en $mode"
