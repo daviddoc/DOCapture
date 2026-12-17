@@ -1,1 +1,30 @@
-# DOCA_Capture
+# DOCapture
+
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión experimental 0.5.0 añade un visor de PDF que permite recortar material, extraer imágenes y revisar el texto de un documento mixto.
+
+- [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
+- [Plan de desarrollo](docs/PLAN.md)
+- [Diseño de DOCapture Studio](docs/STUDIO.md)
+- [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
+
+## Prueba rápida
+
+Abre un PDF con **Ctrl + Mayús + O**, arrastra sobre una ilustración y pulsa **Enviar al editor**. Añade flechas y pasos numerados. Guarda el proyecto en formato editable `.docacap` o exporta la composición como PNG.
+
+El visor y la extracción de texto digital funcionan con Qt PDF. El reconocimiento local necesita Tesseract y los idiomas que quieras usar. Para conservar las columnas o extraer las imágenes incrustadas instala Poppler. El documento original permanece intacto.
+
+## Compilación local en Linux
+
+Con un compilador C++20, CMake 3.21 o posterior, Ninja, Qt 6.4 o posterior y las dependencias de escritorio disponibles en Ubuntu 24.04 puedes ejecutar lo siguiente.
+
+```bash
+sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-pdf-dev qt6-qpa-plugins libxfixes-dev libx11-dev
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+./build/DOCapture
+```
+
+En Windows se distribuye únicamente el ZIP portable de GitHub Actions. El flujo de compilación incluye una prueba de arranque con las bibliotecas de la carpeta portable.
+
+La grabación de tutoriales, el audio, la cámara y la versión de Android siguen en fase de diseño.

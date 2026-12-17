@@ -1,8 +1,24 @@
-# DOCA Capture 0.4.0 · Prueba de escritorio
+# DOCapture 0.5.0 · Prueba de escritorio
 
 Versión experimental con Qt 6. El [plan](PLAN.md) y el [diseño de Studio](STUDIO.md) describen también funciones futuras. La aplicación de escritorio incluye captura fija y edición. Todavía no graba pantalla, micrófono ni cámara.
 
-## Texto y OCR en 0.4.0
+## Visor PDF
+
+Abre **PDF** con **Ctrl + Mayús + O** o selecciona un documento desde **Abrir**. Cambia de página con las miniaturas, las flechas o el campo numérico. Si cambias el tamaño de la ventana pulsa **Ajustar**.
+
+- Arrastra para delimitar una región. Puedes copiarla como imagen, llevarla al editor o reconocerla con OCR. **Quitar selección** recupera toda la página. Cambiar de página borra el recorte.
+- Las operaciones de **Páginas completas** ignoran el recorte. Usa **Solo página actual** o escribe un intervalo como `3, 1-2, 5`. El orden se conserva y cada página se procesa una sola vez.
+- **Automático** extrae el texto digital y aplica OCR a las páginas sin texto. Si una página contiene una imagen escaneada y solo el número de página en texto digital, usa **OCR de todas las páginas** para esa página o reconoce una zona.
+- **Texto digital** no necesita Tesseract. **Conservar columnas** utiliza pdftotext de Poppler. Revisa la propuesta de espacios antes de aceptarla si necesitas mantener la alineación.
+- **Exportar páginas PNG** genera una imagen por página con 3000 píxeles en el lado largo. **Extraer imágenes internas** usa pdfimages de Poppler y puede devolver cero archivos para una ilustración vectorial. Cada exportación crea una carpeta nueva. Si cancelas, los archivos terminados se conservan.
+
+El original no se modifica. La revisión se exporta como TXT o Markdown. No se genera un PDF con capa de texto y los archivos protegidos que requieren contraseña deben abrirse previamente en otra herramienta.
+
+### Actualizar desde DOCA-Capture
+
+Linux intenta recuperar las preferencias anteriores cuando aún no hay configuración de DOCapture. El paquete DEB sustituye al anterior y mantiene la orden `DOCA-Capture` como alias. Si usas AppImage, actualiza la ruta del atajo en KDE. En Windows copia las carpetas `config` y `tools` a la nueva carpeta portable si ya las utilizabas. Se conserva la extensión `.docacap`.
+
+## Texto y OCR en 0.5.0
 
 El panel **Texto** permite obtener y revisar contenido sin sustituir el proyecto gráfico. El procesamiento es local. Los motores externos y los modelos de idioma se instalan por separado.
 
@@ -11,7 +27,7 @@ El panel **Texto** permite obtener y revisar contenido sin sustituir el proyecto
 | Portapapeles · Ctrl + Mayús + V | El texto pasa directamente a revisión. Una imagen abre el OCR. Si hay ambas cosas se puede elegir. |
 | OCR | Procesa la imagen del editor a resolución original, con sus anotaciones. Para reconocer una región durante una captura, pulsa O en el selector. |
 | Texto PDF | Extrae el texto digital del documento completo o reconoce una página por su número. |
-| Motores | Configura las rutas de Tesseract, pdftotext, pdftoppm y la carpeta de idiomas. |
+| Motores | Configura las rutas de Tesseract, pdftotext, pdftoppm, pdfimages y la carpeta de idiomas. |
 
 ### Configuración local
 
@@ -21,9 +37,9 @@ En Kubuntu puedes instalar los complementos con esta orden.
 sudo apt install tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng tesseract-ocr-osd poppler-utils
 ```
 
-En Windows puedes mantener los ejecutables y sus dependencias en la carpeta tools junto a DOCA. También se busca en PATH. Si eliges rutas explícitas en Motores se guardan en la configuración local. Si mueves esa carpeta a otra unidad, revisa las rutas absolutas. Para volver a la detección automática, vacía los campos. Selecciona únicamente herramientas de confianza.
+En Windows puedes mantener los ejecutables y sus dependencias en la carpeta tools junto a DOCapture. También se busca en PATH. Si eliges rutas explícitas en Motores se guardan en la configuración local. Si mueves esa carpeta a otra unidad, revisa las rutas absolutas. Para volver a la detección automática, vacía los campos. Selecciona únicamente herramientas de confianza.
 
-Tesseract lee los idiomas disponibles de su instalación o de la carpeta tessdata que selecciones. Si aparecen spa y eng, se ofrece spa+eng. Los archivos .traineddata se gestionan fuera de DOCA. Para revisar texto copiado directamente no necesitas instalar ningún componente adicional.
+Tesseract lee los idiomas disponibles de su instalación o de la carpeta tessdata que selecciones. Si aparecen spa y eng, se ofrece spa+eng. Los archivos .traineddata se gestionan fuera de DOCapture. Para revisar texto copiado directamente no necesitas instalar ningún componente adicional.
 
 ### Reconocimiento
 
@@ -45,7 +61,7 @@ TXT y Markdown usan UTF-8. La exportación Markdown convierte viñetas sencillas
 
 ### Ejercicio de prueba
 
-Abre el PDF de dos páginas que acompaña a esta versión y elige texto digital. Filtra por cabeceras y pies. Activa los cambios visibles y revisa cómo desaparecen las líneas repetidas. Vuelve a abrir el documento con OCR de página, elige la página 1 e idioma spa. Compara el tratamiento de la palabra «lectora», dividida entre dos renglones. El resultado depende del motor y de la versión de sus datos de idioma.
+Abre DOCapture-lectura.pdf y selecciona las páginas 1-2 en modo Texto digital. Después prueba las tres páginas en Automático para incluir el experimento escaneado. Filtra por cabeceras y pies. Activa los cambios visibles y revisa cómo desaparecen las líneas repetidas. Vuelve a abrir el documento con OCR de página, elige la página 1 e idioma spa. Compara el tratamiento de la palabra «lectora», dividida entre dos renglones. El resultado depende del motor y de la versión de sus datos de idioma.
 
 ## Edición de imágenes
 
@@ -104,14 +120,14 @@ En el editor, selecciona **Mover**, pulsa el objeto y arrastra los puntos turque
 ## Primer inicio
 
 - **Kubuntu**. Para la AppImage x86-64, habilita la ejecución en las propiedades del archivo de Dolphin. Si falta FUSE, ejecuta el archivo con la opción `--appimage-extract-and-run`. La AppImage de prueba se preparó con Qt 6.8.2 sobre Debian 13. El paquete DEB usa las bibliotecas Qt del sistema. Elige un formato.
-- **Windows x64**. Descomprime todo el ZIP portable en una carpeta con permiso de escritura. Mantén juntos el ejecutable, las DLL y los subdirectorios. Las preferencias se guardan en `config/capture.ini`. No se requiere instalador de DOCA.
+- **Windows x64**. Descomprime todo el ZIP portable en una carpeta con permiso de escritura. Mantén juntos el ejecutable, las DLL y los subdirectorios. Las preferencias se guardan en `config/capture.ini`. No se requiere instalador de DOCapture.
 - **GitHub Actions**. La compilación de Linux genera DEB y TAR.GZ con dependencias de sistema. En Windows descarga el artefacto y extrae también el ZIP interior. La AppImage de prueba se distribuye aparte.
 
 ## Capturar desde otra aplicación
 
-En Windows y X11, deja DOCA abierto o pulsa **A bandeja**. El atajo global de prueba es **Ctrl + Mayús + 7**. Si está ocupado, la casilla se desactiva y aparece un aviso. Cerrar la ventana termina la aplicación.
+En Windows y X11, deja DOCapture abierto o pulsa **A bandeja**. El atajo global de prueba es **Ctrl + Mayús + 7**. Si está ocupado, la casilla se desactiva y aparece un aviso. Cerrar la ventana termina la aplicación.
 
-En KDE Wayland abre las preferencias de atajos de Plasma, añade una orden y asigna la combinación que prefieras. Con el DEB instalado usa `DOCA-Capture --region`. Con AppImage utiliza la ruta absoluta del archivo seguida de `--region`. Si vas a usar Impr Pant, revisa antes su asignación en Spectacle. El portal puede solicitar interacción y decide qué opciones ofrece para el puntero.
+En KDE Wayland abre las preferencias de atajos de Plasma, añade una orden y asigna la combinación que prefieras. Con el DEB instalado usa `DOCapture --region`. Con AppImage utiliza la ruta absoluta del archivo seguida de `--region`. Si vas a usar Impr Pant, revisa antes su asignación en Spectacle. El portal puede solicitar interacción y decide qué opciones ofrece para el puntero.
 
 - `--region` solicita la captura y abre el selector de región. Esc vuelve al editor sin sustituir el proyecto.
 - `--capture` solicita la imagen completa que entregue el motor.

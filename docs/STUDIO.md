@@ -1,4 +1,4 @@
-# DOCA Studio · Especificación de grabación y ensayo
+# DOCapture Studio · Especificación de grabación y ensayo
 
 [Plan general](PLAN.md) · Propuesta técnica pendiente de validación.
 

@@ -1,6 +1,6 @@
-# DOCA Capture · Plan de producto y desarrollo
+# DOCapture · Plan de producto y desarrollo
 
-**Estado** · Diseño inicial, 16 de diciembre de 2026. Las versiones son hitos propuestos. Las funciones descritas están pendientes de implementación y pruebas.
+**Estado** · 17 de diciembre de 2026. La [guía de escritorio](PRIMEROS-PASOS.md) recoge las funciones disponibles en 0.5.0. Los hitos siguientes son propuestas. Del bloque de documentos quedan pendientes la selección directa de texto por región y la generación de PDF buscable.
 
 ## Objetivo
 
