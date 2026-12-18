@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y cmake g++ pkg-config qt6-multimedia-dev qt6-base-dev qt6-pdf-dev qt6-qpa-plugins libxfixes-dev libx11-dev ninja-build xvfb xauth
+          DEBIAN_FRONTEND=noninteractive apt-get install -y cmake g++ pkg-config qt6-multimedia-dev qt6-base-dev qt6-pdf-dev qt6-qpa-plugins qt6-image-formats-plugins libheif-dev libxfixes-dev libx11-dev ninja-build xvfb xauth
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2
           ctest --test-dir build --output-on-failure || { cat build/interface-results.txt || true; exit 1; }
@@ -50,7 +50,7 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install aqtinstall
-          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -m qtpdf qtmultimedia -O C:\Qt
+          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -m qtpdf qtmultimedia qtimageformats -O C:\Qt
           if ($LASTEXITCODE) { exit 1 }
           $qt = 'C:\Qt\6.8.3\msvc2022_64'
           $env:PATH = "$qt\bin;$env:PATH"
@@ -82,6 +82,7 @@ jobs:
           if (!$crt) { throw 'Falta el runtime de MSVC' }
           Copy-Item "$($crt.FullName)\*.dll" portable
           $qt = 'C:\Qt\6.8.3\msvc2022_64'
+          Copy-Item "$qt\plugins\imageformats\qwebp.dll" portable\imageformats -Force
           foreach ($prefix in 'avcodec','avformat','avutil','swresample','swscale') {
             Get-ChildItem "$qt\bin\$prefix-*.dll" | Copy-Item -Destination portable
           }
@@ -92,7 +93,7 @@ jobs:
       - name: Verificar arranque sin Qt en el PATH
         run: |
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          foreach ($mode in '--self-test','--check-interface','--check-studio') {
+          foreach ($mode in '--self-test','--check-formats','--check-interface','--check-studio') {
             $process = Start-Process portable\DOCapture.exe -ArgumentList $mode -PassThru
             if (!$process.WaitForExit(30000)) {
               $process.Kill()
@@ -102,7 +103,7 @@ jobs:
           }
       - name: Comprimir ZIP portable
         run: |
-          Compress-Archive portable\* DOCapture-0.17.0-Windows-Portable-x64.zip
+          Compress-Archive portable\* DOCapture-0.18.0-Windows-Portable-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: DOCapture-Windows-portable

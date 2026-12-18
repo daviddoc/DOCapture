@@ -20,6 +20,13 @@ enum Tool {
   Lens,
   Picture
 };
+struct Shadow {
+  bool enabled=false;
+  QPoint offset{5,6};
+  int blur=5;
+  QColor color{0,0,0,115};
+  void paint(QPainter &out,QRectF bounds,QSize size,const std::function<void(QPainter&)> &draw) const;
+};
 struct Mark {
   int type;
   QPointF a, b;
@@ -37,6 +44,19 @@ struct Mark {
   int angle=0;
   QSizeF boxSize;
   int fontPixels=0;
+  Shadow shadow;
+  bool customPoint=false;
+  QPointF control;
+  QJsonArray rich;
+  QJsonObject styleData() const;
+  void readStyle(const QJsonObject &obj);
+  bool hasPoint() const {return (type==Arrow && (variant==4 || variant==7))||(type==Bubble && variant!=2);}
+  QPointF point() const;
+  bool cubic() const {return type==Arrow && variant==7;}
+  QPointF secondPoint() const;
+  QPainterPath curve() const;
+  bool hit(QPointF pos,double pad) const;
+  static bool canShadow(int t){return t==Arrow || t==Box || t==Oval || t==Text || t==Step || t==Bubble || t==Pen || t==Picture;}
   QRectF bounds() const;
   QTransform transform() const;
   QRectF extent() const { return transform().mapRect(bounds()); }
@@ -68,7 +88,8 @@ class Canvas : public QWidget {
   int handle = -1;
   double ratio = 1;
   QRectF frame;
-  QRectF crop;
+  QRectF crop, marquee;
+  bool selecting=false;
   Page before;
   QList<int> others;
   QList<QLineF> guides;
@@ -86,6 +107,7 @@ protected:
   void mousePressEvent(QMouseEvent *) override;
   void mouseMoveEvent(QMouseEvent *) override;
   void mouseReleaseEvent(QMouseEvent *) override;
+  void contextMenuEvent(QContextMenuEvent *) override;
   void mouseDoubleClickEvent(QMouseEvent *) override;
 
 public:
@@ -99,6 +121,11 @@ public:
   bool multiple() const { return !others.isEmpty(); }
   void toggleSelection(int i);
   void applyPreset(const Mark &style);
+  void changeShadow(Shadow value);
+  void editText();
+  void resetPoint();
+  Shadow shadows[Picture+1];
+  QJsonArray textStyle[Picture+1];
   int tool = Move, selected = -1, widthPx = 6;
   QColor ink = "#ffd45c";
   const Page &doc() const { return page; }
@@ -137,4 +164,5 @@ public:
 signals:
   void changed();
   void picked();
+  void contextRequested(QPoint global);
 };

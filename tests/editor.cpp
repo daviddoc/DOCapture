@@ -55,7 +55,7 @@ private slots:
         p.drawImage(QRect(i*240+22,54,196,200),shots[i],QRect(182,165,196,200));
       }
       p.end();
-      QVERIFY(out.save("DOCapture-Lupa-0.17.0.png"));
+      QVERIFY(out.save("DOCapture-Lupa-0.18.0.png"));
     }
   }
   void layerControls(){
@@ -640,6 +640,123 @@ private slots:
     QCOMPARE(b.topLeft(),QPointF(-1920,0));
     QCOMPARE((QPointF(60,0)-b.topLeft())-(QPointF(1850,0)-a.topLeft()),QPointF(130,0));
     QVERIFY(Region::viewport(desktop,desktop,{1920,1080}).isEmpty());
+  }
+  void marqueeAndContext(){
+    Mark a{Box,{45,45},{100,100},Qt::blue,4},b{Oval,{130,60},{210,130},Qt::red,5};
+    Mark cover{Cover,{60,110},{100,135},Qt::black,3};
+    Mark fixed=b;fixed.locked=true;
+    c.load({c.doc().image,{a,b,cover,fixed}});
+    drag(Move,{23,23},{265,182});
+    QCOMPARE(c.selection().size(),2);
+    QVERIFY(!c.canUndo());
+    QSignalSpy spy(&c,&Canvas::contextRequested);
+    QContextMenuEvent e(QContextMenuEvent::Mouse,QPoint(85,85),c.mapToGlobal(QPoint(85,85)));
+    QApplication::sendEvent(&c,&e);
+    QCOMPARE(spy.count(),1);
+    c.nudge({7,8});
+    QCOMPARE(c.doc().marks.at(1).a,QPointF(137,68));
+    QCOMPARE(c.doc().marks.at(2).a,cover.a);
+    c.undo();QCOMPARE(c.doc().marks.at(0).a,a.a);
+  }
+  void cubicArrow(){
+    Mark arrow{Arrow,{45,80},{225,80},Qt::blue,4};arrow.variant=7;
+    c.load({c.doc().image,{arrow}});
+    c.select(0);
+    for(auto grip:{arrow.point(),arrow.secondPoint()}){
+      QTest::mousePress(&c,Qt::LeftButton,{},grip.toPoint()+QPoint(15,15));
+      QTest::mouseRelease(&c,Qt::LeftButton,{},grip.toPoint()+QPoint(30,28));
+    }
+    QCOMPARE(c.doc().marks.at(0).point(),arrow.point()+QPointF(15,13));
+    QCOMPARE(c.doc().marks.at(0).secondPoint(),arrow.secondPoint()+QPointF(15,13));
+    Canvas other;QVERIFY(other.restore(c.project()));
+    QCOMPARE(other.renderImage(),c.renderImage());
+    c.resetPoint();
+    QCOMPARE(c.doc().marks.at(0).point(),arrow.point());
+    QCOMPARE(c.doc().marks.at(0).secondPoint(),arrow.secondPoint());
+  }
+  void movableControls(){
+    for(int t:{Arrow,Bubble}){
+      Mark m{t,{60,60},{180,60},Qt::blue,3,"Prueba"};
+      if(t==Arrow)m.variant=4;else {m.boxSize={120,55};m.fill=Qt::yellow;}
+      c.load({c.doc().image,{m}});
+      c.select(0);
+      auto original=c.renderImage();
+      QTest::mousePress(&c,Qt::LeftButton,{},m.point().toPoint()+QPoint(15,15));
+      QTest::mouseRelease(&c,Qt::LeftButton,{},QPoint(251,170));
+      QVERIFY(c.doc().marks[0].customPoint);
+      QCOMPARE(c.doc().marks[0].point(),QPointF(236,155));
+      QVERIFY(original!=c.renderImage());
+      Canvas other;QVERIFY(other.restore(c.project()));
+      QCOMPARE(other.renderImage(),c.renderImage());
+      c.nudge({5,-2});
+      QCOMPARE(c.doc().marks[0].point(),QPointF(241,153));
+      c.undo();c.undo();
+      QCOMPARE(c.renderImage(),original);
+    }
+  }
+  void shadowAndRichText(){
+    Mark m{Text,{20,25},{},Qt::blue,4,"Guion de radio"};
+    m.boxSize={270,72};
+    m.rich={QJsonArray{0,5,"Arial",24,true,false,false,4},QJsonArray{5,9,"Arial",16,false,true,true,4}};
+    c.load({c.doc().image,{m}});
+    c.select(0);
+    auto original=c.renderImage();
+    Shadow sh;sh.enabled=true;sh.blur=4;sh.offset={9,11};
+    c.changeShadow(sh);
+    QVERIFY(c.renderImage()!=original);
+    Canvas other;QVERIFY(other.restore(c.project()));
+    QCOMPARE(other.renderImage(),c.renderImage());
+    QCOMPARE(other.doc().marks[0].rich,m.rich);
+    c.undo();QCOMPARE(c.renderImage(),original);
+    auto style=m.styleData();
+    Mark preset{};preset.type=Text;preset.readStyle(style);
+    c.select(0);c.applyPreset(preset);
+    QCOMPARE(c.doc().marks[0].text,m.text);
+    QCOMPARE(c.doc().marks[0].rich.size(),1);
+    QCOMPARE(c.doc().marks[0].rich.at(0).toArray().at(1).toInt(),int(m.text.size()));
+    c.shadows[Text]={};c.textStyle[Text]={};
+  }
+  void namedTextStyle(){
+    c.use(Text);
+    Mark m{Text,{},{},Qt::blue,4};
+    m.rich.append(QJsonArray{0,0,"Arial",39,false,true,true,4});
+    c.applyPreset(m);
+    QTimer::singleShot(20,&c,[]{
+      auto d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if(!d)return;
+      auto ed=d->findChild<QTextEdit*>();
+      if(!ed){d->reject();return;}
+      ed->insertPlainText("Prueba");
+      d->accept();
+    });
+    QTest::mouseClick(&c,Qt::LeftButton,{},QPoint(120,105));
+    QCOMPARE(c.doc().marks.size(),1);
+    auto run=c.doc().marks.first().rich.first().toArray();
+    QCOMPARE(run.at(3).toInt(),39);
+    QVERIFY(run.at(5).toBool());
+    c.textStyle[Text]={};
+  }
+  void richEditor(){
+    Mark m{Text,{40,35},{},Qt::blue,5,"Prueba inicial"};
+    c.load({c.doc().image,{m}});
+    c.select(0);
+    QTimer::singleShot(20,&c,[]{
+      auto d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if(!d)return;
+      auto ed=d->findChild<QTextEdit*>();
+      if(!ed){d->reject();return;}
+      ed->setPlainText("Texto nuevo");
+      auto cursor=ed->textCursor();cursor.setPosition(5,QTextCursor::KeepAnchor);
+      ed->setTextCursor(cursor);
+      d->findChild<QSpinBox*>()->setValue(37);
+      d->accept();
+    });
+    c.editText();
+    QCOMPARE(c.doc().marks[0].text,QString("Texto nuevo"));
+    auto runs=c.doc().marks[0].rich;
+    QVERIFY(runs.size()>=2);
+    QCOMPARE(runs.at(0).toArray().at(3).toInt(),37);
+    c.undo();QCOMPARE(c.doc().marks.at(0).text,m.text);
   }
   void selectAndTransform(){
     Mark a{Box,{60,60},{100,100},Qt::blue,4},b{Oval,{180,60},{220,100},Qt::red,5};

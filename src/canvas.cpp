@@ -1,3 +1,4 @@
+#include "lettering.h"
 #include "dialogs.h"
 #include "canvas.h"
 #include <cmath>
@@ -92,6 +93,7 @@ void Canvas::nudge(QPointF by){
   commit(old);
 }
 void Mark::shift(QPointF d) {
+  if(customPoint)control+=d;
   a += d;
   b += d;
   points.translate(d);
@@ -118,7 +120,7 @@ void Canvas::use(int t) {
     dragging = false;
     before = {};
   }
-  others.clear(); guides.clear();
+  others.clear(); guides.clear(); selecting=false;marquee={};
   tool = t;
   selected = -1;
   crop = {};
@@ -208,6 +210,57 @@ static QList<QPointF> handles(const Mark &m) {
   }
   return {};
 }
+QPointF Mark::point() const {
+  if(customPoint)return control;
+  if(type==Arrow){
+    auto d=b-a;
+    if(cubic())return a+d/3+QPointF(-d.y(),d.x())*.25;
+    return (a+b)*.5+QPointF(-d.y(),d.x())*.35;
+  }
+  auto r=bounds();
+  return {variant==1||variant==4?r.right()-9:r.left()+9,variant>=3?r.top()-14:r.bottom()+14};
+}
+QPointF Mark::secondPoint() const {
+  if(!points.isEmpty())return points.first();
+  auto d=b-a;return b-d/3-QPointF(-d.y(),d.x())*.25;
+}
+QPainterPath Mark::curve() const{
+  QPainterPath path(a);
+  if(cubic())path.cubicTo(point(),secondPoint(),b);else path.quadTo(point(),b);
+  return path;
+}
+static QPainterPath bubblePath(const Mark &m){
+  auto r=m.bounds();
+  QPainterPath body;body.addRoundedRect(r,10,10);
+  if(m.variant==2)return body;
+  auto tip=m.point();
+  QPainterPath tail;
+  if(!m.customPoint){
+    double side=m.variant==1||m.variant==4?-1:1;
+    double x=side>0?r.left():r.right(),y=m.variant>=3?r.top()+4:r.bottom()-4;
+    tail.moveTo(x+side*10,y);tail.lineTo(x+side*26,y);
+  } else {
+    if(r.contains(tip))return body;
+    auto d=tip-r.center();
+    bool vertical=qAbs(d.y())*r.width()>=qAbs(d.x())*r.height();
+    auto base=r.center()+d*(vertical?r.height()/qMax(.001,2*qAbs(d.y())):r.width()/qMax(.001,2*qAbs(d.x())))*.80;
+    QPointF span=vertical?QPointF(qMin(9.,r.width()*.22),0):QPointF(0,qMin(9.,r.height()*.22));
+    if(vertical)base.setX(qBound(r.left()+span.x()+2,base.x(),r.right()-span.x()-2));
+    else base.setY(qBound(r.top()+span.y()+2,base.y(),r.bottom()-span.y()-2));
+    tail.moveTo(base-span);tail.lineTo(base+span);
+  }
+  tail.lineTo(tip);tail.closeSubpath();return body.united(tail);
+}
+bool Mark::hit(QPointF pos,double pad) const{
+  auto q=transform().inverted().map(pos);
+  if(type==Lens)return QLineF(b,q).length()<12*width || QLineF(a,q).length()<6*width;
+  if(type==Arrow && hasPoint()){
+    QPainterPathStroker pen;pen.setWidth(2*pad+width);
+    return pen.createStroke(curve()).contains(q);
+  }
+  if(type==Bubble && bubblePath(*this).contains(q))return true;
+  return bounds().adjusted(-pad,-pad,pad,pad).contains(q);
+}
 void Canvas::paintContent(QPainter &p, bool guide) const {
   auto bg = ground();
   p.drawImage(0, 0, bg);
@@ -215,6 +268,7 @@ void Canvas::paintContent(QPainter &p, bool guide) const {
   int n = 0;
   for (auto &m : page.marks) {
     if(!m.visible || !m.opacity) continue;
+    auto draw=[&](QPainter &p){
     p.save();
     p.setOpacity(m.opacity/100.);
     p.setPen(
@@ -233,12 +287,12 @@ void Canvas::paintContent(QPainter &p, bool guide) const {
         p.setPen(pen);
       }
       QPointF tangent=m.a;
-      if(m.variant==4 || m.variant==5){
+      if(m.hasPoint() || m.variant==5){
         QPainterPath path(m.a);
         auto d=m.b-m.a;
-        if(m.variant==4){
-          tangent=(m.a+m.b)*.5+QPointF(-d.y(),d.x())*.35;
-          path.quadTo(tangent,m.b);
+        if(m.hasPoint()){
+          tangent=m.cubic()?m.secondPoint():m.point();
+          path=m.curve();
         } else {
           tangent={m.a.x()+d.x()*.5,m.b.y()};
           path.lineTo(tangent.x(),m.a.y());
@@ -308,7 +362,7 @@ void Canvas::paintContent(QPainter &p, bool guide) const {
                                 QPointF(r.left(), r.center().y())});
       else
         p.drawEllipse(r);
-      auto label = page.label(n++);
+      auto label = page.label(n);
       auto font = fontFor(m.width);
       auto len = QFontMetricsF(font).horizontalAdvance(label);
       if (len > r.width() * .73)
@@ -328,24 +382,13 @@ void Canvas::paintContent(QPainter &p, bool guide) const {
     case Bubble:
     case Text: {
       if(m.type==Bubble){
-        QPainterPath body;
-        body.addRoundedRect(r,10,10);
-        if(m.variant!=2){
-          double side=(m.variant==1 || m.variant==4)?-1:1;
-          double x=side>0?r.left():r.right();
-          QPainterPath tail;
-          tail.moveTo(x+side*10,r.bottom()-4);
-          tail.lineTo(x+side*26,r.bottom()-4);
-          tail.lineTo(x+side*9,r.bottom()+14);
-          tail.closeSubpath();
-          if(m.variant>=3) tail=QTransform(1,0,0,-1,0,2*r.center().y()).map(tail);
-          body=body.united(tail);
-        }
+        auto body=bubblePath(m);
         p.drawPath(body);
         p.setPen(m.fill.isValid() && m.fill.alpha()>100 ?
                  QColor(m.fill.lightness()>130?"#111827":"#ffffff"):m.color);
       }
       auto font=lettering(m);
+      if(!m.rich.isEmpty()){Lettering::paint(p,m,r,font);break;}
       p.setFont(font);
       if(m.boxSize.isEmpty() && !m.text.contains('\n')) p.drawText(m.a,m.text);
       else {
@@ -381,6 +424,16 @@ void Canvas::paintContent(QPainter &p, bool guide) const {
 
     }
     p.restore();
+    };
+    if(m.shadow.enabled && m.type!=Picture){
+      auto area=m.extent();
+      if(m.hasPoint())area|=QRectF(m.transform().map(m.point()),QSizeF(1,1));
+      if(m.cubic())area|=QRectF(m.transform().map(m.secondPoint()),QSizeF(1,1));
+      double pad=m.type==Arrow?6*m.width:m.width+4;
+      m.shadow.paint(p,area.adjusted(-pad,-pad,pad,pad),page.image.size(),draw);
+    }
+    draw(p);
+    if(m.type==Step) ++n;
   }
   for (const auto &m : page.marks)
     if (m.type == Cover)
@@ -408,6 +461,16 @@ void Canvas::paintContent(QPainter &p, bool guide) const {
         p.setBrush(Qt::white);
         p.drawLine(grip);
         p.drawEllipse(grip.p2(),6/ratio,6/ratio);
+        p.restore();
+      }
+      if(mark.hasPoint()){
+        auto pt=mark.point();
+        p.save();
+        p.setPen(QPen(QColor("#60a5fa"),1.5/ratio,Qt::DashLine));
+        if(mark.type==Arrow){p.drawLine(mark.a,pt);p.drawLine(mark.cubic()?mark.secondPoint():pt,mark.b);}
+        p.setBrush(QColor("#ffc857"));p.setPen(QPen(QColor("#162029"),1/ratio));
+        p.drawEllipse(pt,6/ratio,6/ratio);
+        if(mark.cubic())p.drawEllipse(mark.secondPoint(),6/ratio,6/ratio);
         p.restore();
       }
       for (auto point : handles(mark))
@@ -461,6 +524,10 @@ void Canvas::paintEvent(QPaintEvent *) {
   p.setClipRect(page.image.rect());
   p.setRenderHint(QPainter::SmoothPixmapTransform);
   paintContent(p, true);
+  if(selecting){
+    p.setBrush(QColor(48,142,255,42));p.setPen(QPen(QColor("#60a5fa"),1/ratio));
+    p.drawRect(marquee);
+  }
   if (!crop.isEmpty()) {
     QPainterPath path;
     path.addRect(page.image.rect());
@@ -475,23 +542,25 @@ QPointF Canvas::local(QPointF p) const {
   return {qBound(0., q.x(), double(page.image.width())),
           qBound(0., q.y(), double(page.image.height()))};
 }
-static QString editAnnotation(QWidget *owner,int type,QString value={}){
-  QDialog d(owner);
-  auto root=Dialogs::root(d,type==Bubble?"Bocadillo":"Texto",510,290);
-  QPlainTextEdit text;
-  text.setPlainText(value);
-  text.setAccessibleName("Texto de la anotación");
-  text.setPlaceholderText("Escribe una o varias líneas…");
-  root->addWidget(&text,1);
-  auto buttons=Dialogs::footer(d,root,value.isEmpty()?"Insertar":"Aplicar");
-  auto ok=buttons->button(QDialogButtonBox::Ok);
-  auto validate=[&]{ok->setEnabled(!text.toPlainText().trimmed().isEmpty());};
-  QObject::connect(&text,&QPlainTextEdit::textChanged,&d,validate);
-  validate();
-  ok->setShortcut(QKeySequence(Qt::CTRL|Qt::Key_Return));
-  ok->setToolTip("Ctrl + Intro");
-  text.setFocus();
-  return d.exec()?text.toPlainText():QString();
+void Canvas::editText(){
+  if(!movable(selected)||multiple()||dragging)return;
+  auto m=page.marks.at(selected);
+  if(m.type!=Text && m.type!=Bubble)return;
+  if(Lettering::edit(this,m,lettering(m))){
+    auto old=page;
+    page.marks[selected]=m;commit(old);
+  }
+}
+void Canvas::contextMenuEvent(QContextMenuEvent *e){
+  if(dragging || page.image.isNull())return;
+  if(e->reason()==QContextMenuEvent::Mouse && frame.contains(e->pos())){
+    int hit=-1;
+    auto q=local(e->pos());
+    for(int i=page.marks.size()-1;i>=0;--i)
+      if(movable(i) && page.marks.at(i).hit(q,7/ratio)){hit=i;break;}
+    if(!selection().contains(hit) && !(multiple() && selectionBox(page).bounds().contains(q)))select(hit);
+  }
+  emit contextRequested(e->globalPos());
 }
 void Canvas::mousePressEvent(QMouseEvent *e) {
   if (page.image.isNull() || !frame.contains(e->position()) ||
@@ -502,6 +571,12 @@ void Canvas::mousePressEvent(QMouseEvent *e) {
   bool add=tool==Move && e->modifiers().testFlag(Qt::ControlModifier);
   if (!add && tool == Move && movable(selected)) {
     auto m=selectionBox(page);
+    if(m.cubic() && QLineF(m.transform().map(m.secondPoint()),down).length()<8/ratio){
+      handle=6;dragging=true;before=page;return;
+    }
+    if(m.hasPoint() && QLineF(m.transform().map(m.point()),down).length()<8/ratio){
+      handle=5;dragging=true;before=page;return;
+    }
     if(Mark::rotates(m.type) && QLineF(m.transform().map(pivotHandle(m,ratio,page.image.rect()).p2()),down).length()<9/ratio){
       handle=4;
       dragging=true;
@@ -522,12 +597,7 @@ void Canvas::mousePressEvent(QMouseEvent *e) {
     double k = 7 / ratio;
     for (int i = page.marks.size() - 1; i >= 0; --i) {
       if (!movable(i)) continue;
-      if (page.marks[i].type == Lens
-              ? QLineF(page.marks[i].b, down).length() <
-                        12 * page.marks[i].width ||
-                    QLineF(page.marks[i].a, down).length() <
-                        6 * page.marks[i].width
-              : page.marks[i].bounds().adjusted(-k, -k, k, k).contains(page.marks[i].transform().inverted().map(down))) {
+      if(page.marks.at(i).hit(down,k)){
         hit=i;
         break;
       }
@@ -536,6 +606,7 @@ void Canvas::mousePressEvent(QMouseEvent *e) {
     if(hit<0 && multiple() && selectionBox(page).bounds().contains(down)) hit=selected;
     if(!multiple() || !selection().contains(hit)) select(hit);
     if (selected < 0) {
+      selecting=dragging=true;before=page;marquee=QRectF(down,down);
       update();
       emit picked();
       return;
@@ -547,12 +618,13 @@ void Canvas::mousePressEvent(QMouseEvent *e) {
     return;
   Mark m{tool, down, down, ink, widthPx, {}, {}, defaults[tool]};
   if(tool==Bubble) m.fontPixels=bubblePixels;
+  m.shadow=shadows[tool];
   m.fill=fills[tool];
   m.outline=!noStroke[tool];
   if (tool == Text || tool == Bubble) {
     dragging = false;
-    m.text = editAnnotation(this,tool);
-    if (m.text.trimmed().isEmpty()) {
+    m.rich=textStyle[tool];
+    if (!Lettering::edit(this,m,lettering(m))) {
       before = {};
       return;
     }
@@ -575,6 +647,8 @@ void Canvas::mouseMoveEvent(QMouseEvent *e) {
     if(!movable(selected) || !frame.contains(e->position())) return;
     auto m=selectionBox(page);
     auto q=m.transform().inverted().map(local(e->position()));
+    if(m.cubic() && QLineF(m.secondPoint(),q).length()<8/ratio){setCursor(Qt::OpenHandCursor);return;}
+    if(m.hasPoint() && QLineF(m.point(),q).length()<8/ratio){setCursor(Qt::OpenHandCursor);return;}
     if(Mark::rotates(m.type) && QLineF(pivotHandle(m,ratio,page.image.rect()).p2(),q).length()<9/ratio){
       setCursor(Qt::OpenHandCursor);return;
     }
@@ -590,6 +664,7 @@ void Canvas::mouseMoveEvent(QMouseEvent *e) {
     return;
   }
   auto q = local(e->position());
+  if(selecting){marquee=QRectF(down,q).normalized();update();return;}
   if (tool == Crop){
     if(cropRatio){
       auto delta=q-down;
@@ -620,6 +695,12 @@ void Canvas::mouseMoveEvent(QMouseEvent *e) {
     else if(multiple()){
       transformSet(q,e->modifiers().testFlag(Qt::ShiftModifier));
       update();return;
+    }
+    else if(handle==6){
+      m.points.clear();m.points<<m.transform().inverted().map(q);
+    }
+    else if(handle==5){
+      m.control=m.transform().inverted().map(q);m.customPoint=true;
     }
     else if(handle==4){
       auto c=m.bounds().center();
@@ -657,6 +738,21 @@ void Canvas::mouseReleaseEvent(QMouseEvent *e) {
   mouseMoveEvent(e);
   guides.clear();
   dragging = false;
+  if(selecting){
+    selecting=false;before={};
+    if(marquee.width()>2 && marquee.height()>2){
+      for(int i=0;i<page.marks.size();++i){
+        auto &m=page.marks.at(i);
+        if(m.locked || !m.visible || m.group || !Mark::rotates(m.type))continue;
+        auto r=m.extent();
+        if(marquee.contains(r.topLeft()) && marquee.contains(r.bottomRight()))others.append(i);
+      }
+      if(!others.isEmpty()){
+        selected=others.takeLast();ink=page.marks.at(selected).color;widthPx=page.marks.at(selected).width;
+      }
+    }
+    marquee={};update();emit picked();return;
+  }
   bool valid = tool == Step || QLineF(down, local(e->position())).length() >= 1;
   if (tool == Lens && !valid) {
     page.marks[selected].b = down + QPointF(90, -70);
@@ -699,12 +795,8 @@ void Canvas::mouseDoubleClickEvent(QMouseEvent *) {
        page.marks[selected].type != Bubble))
     return;
   dragging = false;
-  auto s = editAnnotation(this,page.marks[selected].type,page.marks[selected].text);
-  if (!s.trimmed().isEmpty()) {
-    auto old = page;
-    page.marks[selected].text = s;
-    commit(old);
-  }
+  before={};
+  editText();
 }
 QByteArray Canvas::project() const {
   QByteArray data;
@@ -729,10 +821,11 @@ QByteArray Canvas::project() const {
                            QString::fromLatin1(asset.toBase64()),m.visible,m.locked,
                            m.opacity,m.group,m.name,
                            m.fill.isValid()?m.fill.name(QColor::HexArgb):QString(),m.outline,
-                           m.angle,m.boxSize.width(),m.boxSize.height(),m.fontPixels});
+                           m.angle,m.boxSize.width(),m.boxSize.height(),m.fontPixels,
+                           m.styleData(),m.customPoint,m.control.x(),m.control.y()});
   }
   return QJsonDocument(
-             QJsonObject{{"version", 4},{"margin",page.margin},{"start",page.start.name()},{"end",page.end.name()},
+             QJsonObject{{"version", 5},{"margin",page.margin},{"start",page.start.name()},{"end",page.end.name()},
                          {"first", page.first},
                          {"letters", page.letters},
                          {"brightness", page.brightness},
@@ -745,7 +838,7 @@ QByteArray Canvas::project() const {
 bool Canvas::restore(const QByteArray &data) {
   auto root = QJsonDocument::fromJson(data).object();
   int version = root["version"].toInt();
-  if ((version < 1 || version > 4) || !root["marks"].isArray())
+  if ((version < 1 || version > 5) || !root["marks"].isArray())
     return false;
   Page p;
   if(version>=3){
@@ -766,7 +859,7 @@ bool Canvas::restore(const QByteArray &data) {
     return false;
   for (auto row : root["marks"].toArray()) {
     auto r = row.toArray();
-    if (r.size() != (version == 1 ? 9 : version==2 ? 11 : version==3?16:22) || !r[8].isArray())
+    if (r.size() != (version == 1 ? 9 : version==2 ? 11 : version==3?16:version==4?22:26) || !r[8].isArray())
       return false;
     Mark m{r[0].toInt(),
            {r[1].toDouble(), r[2].toDouble()},
@@ -776,7 +869,7 @@ bool Canvas::restore(const QByteArray &data) {
            r[7].toString(),
            {}};
     if (version >= 2) {
-      m.variant = qBound(0, r[9].toInt(), m.type==Arrow?6:m.type==Bubble?4:3);
+      m.variant = qBound(0, r[9].toInt(), m.type==Arrow?7:m.type==Bubble?4:3);
       if(version>=3){
         m.visible=m.type==Cover || r[11].toBool(true);
         m.locked=r[12].toBool();
@@ -792,7 +885,7 @@ bool Canvas::restore(const QByteArray &data) {
     if (m.type < Arrow || m.type > (version == 1 ? Cover : Picture) ||
         m.width < 1 || m.width > 36 || !m.color.isValid())
       return false;
-    if(version==4){
+    if(version>=4){
       if(Mark::shape(m.type)){
         m.fill=QColor(r[16].toString());
         m.outline=r[17].toBool(true) || !m.fill.isValid() || !m.fill.alpha();
@@ -802,6 +895,14 @@ bool Canvas::restore(const QByteArray &data) {
       if(m.type==Text || m.type==Bubble)
         m.boxSize=QSizeF(r[19].toDouble(),r[20].toDouble());
     } else if(m.type==Bubble){m.fill=m.color;m.outline=false;}
+    if(version==5){
+      if(!r[22].isObject())return false;
+      Mark style{};
+      style.type=m.type;style.readStyle(r[22].toObject());
+      m.shadow=style.shadow;m.rich=style.rich;
+      m.customPoint=r[23].toBool();
+      m.control={r[24].toDouble(),r[25].toDouble()};
+    }
     for (auto pair : r[8].toArray()) {
       auto a = pair.toArray();
       if (a.size() != 2)
@@ -862,6 +963,11 @@ void Canvas::transformSet(QPointF q,bool precise){
     auto center=tr.map(m.bounds().center());
     if(scale!=1){
       m.a*=scale;m.b*=scale;
+      if(m.customPoint)m.control*=scale;
+      for(int j=0;j<m.rich.size();++j){
+        auto run=m.rich.at(j).toArray();
+        if(run.size()==8){run[3]=qBound(6,qRound(run[3].toInt()*scale),240);m.rich[j]=run;}
+      }
       for(auto &pt:m.points) pt*=scale;
       if(!m.boxSize.isEmpty()) m.boxSize*=scale;
       m.width=qBound(1,qRound(m.width*scale),36);
@@ -910,12 +1016,22 @@ void Canvas::applyPreset(const Mark &s){
   defaults[t]=s.variant;
   fills[t]=s.fill;
   noStroke[t]=!s.outline && s.fill.isValid() && s.fill.alpha();
+  shadows[t]=s.shadow;
+  textStyle[t]=s.rich;
   if(t==Bubble) bubblePixels=qBound(6,s.fontPixels,180);
   if(selected<0){emit picked();return;}
   auto old=page;
   auto &m=page.marks[selected];
   m.color=ink;m.width=widthPx;m.variant=s.variant;
   m.fill=s.fill;m.outline=!noStroke[t];
+  m.shadow=s.shadow;
+  if(s.rich.isEmpty() && (t==Bubble || t==Text))m.rich={};
+  if(!s.rich.isEmpty()){
+    m.rich=s.rich;
+    auto run=m.rich.at(0).toArray();
+    if(run.size()==8){run[0]=0;run[1]=int(m.text.size());m.rich=QJsonArray{QJsonValue(run)};}
+    if(m.boxSize.isEmpty())m.resizeTo(m.bounds());
+  }
   if(t==Bubble) m.fontPixels=bubblePixels;
   commit(old);
 }

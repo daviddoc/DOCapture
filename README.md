@@ -1,11 +1,22 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.17.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.18.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
 - [Diseño de DOCapture Studio](docs/STUDIO.md)
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
+
+## Anotaciones y formatos 0.18
+
+- Abre o añade WebP, HEIC y HEIF. DOCapture trabaja con una imagen fija. Para HEIC se necesita libheif con un decodificador HEVC en Linux o las extensiones HEIF y HEVC de Windows. La lectura alternativa de HEIC admite hasta 64 Mpx. No se exporta a HEIC.
+- **Exportar…** (Ctrl + Mayús + S) guarda PNG, JPEG con fondo blanco, WebP sin pérdida o un PDF de una página con la composición aplanada. También funciona al guardar una región. La extensión escrita tiene prioridad sobre el filtro. Para un PDF con texto reconocible usa **Texto y OCR → Exportar PDF buscable**.
+- Haz doble clic en un texto o bocadillo. Selecciona una parte para cambiar la fuente, el tamaño, la negrita, la cursiva o el subrayado. Sin selección se aplica a todo el texto. Alinea por párrafos y confirma con Ctrl + Intro.
+- Con **Mover**, arrastra los puntos amarillos de una flecha curva (uno o dos controles) o de un bocadillo. El menú del botón derecho permite restablecerlos.
+- Arrastra desde una zona vacía para seleccionar los objetos incluidos por completo. Las capas ocultas, bloqueadas o agrupadas y las herramientas Cubrir y Lupa se mantienen fuera de la selección múltiple.
+- En **Propiedades → Sombra** ajusta el desplazamiento, color, desenfoque y opacidad. **Estilos → Guardar estilo como…** conserva estilos por herramienta en las preferencias locales. El estilo de un texto mixto utiliza el formato del primer fragmento. El proyecto conserva todos los fragmentos.
+
+Los proyectos nuevos utilizan la versión interna 5 de .docap. Se leen las versiones 1 a 4. Guarda una copia si necesitas volver a editar el original con una versión anterior.
 
 ## Edición conjunta 0.17
 
@@ -50,7 +61,7 @@ Para documentos, selecciona **Texto** y arrastra de una palabra a otra. Un doble
 
 La flecha junto a Capturar permite elegir «Todas las pantallas». Una región puede empezar en un monitor y acabar en otro. Ctrl+A selecciona todo. Con un escritorio de geometría desconocida, la selección se hace sobre una vista conjunta. Se conservan las preferencias explícitas de monitor en Wayland. El portal puede requerir autorización.
 
-En el editor, F6 oculta los laterales. En Archivo > Preferencias puedes mostrar los nombres de las herramientas. El menú Texto y OCR agrupa Lens y las funciones de PDF. Los proyectos nuevos usan el formato interno 4 de .docap. Se leen los formatos 1 a 3. Para conservar un original anterior, guarda una copia con otro nombre.
+En el editor, F6 oculta los laterales. En Archivo > Preferencias puedes mostrar los nombres de las herramientas. El menú Texto y OCR agrupa Lens y las funciones de PDF. La versión 0.13 usaba el formato interno 4 de .docap. Para conservar un original anterior, guarda una copia con otro nombre.
 
 | Herramienta | Controles |
 | --- | --- |
@@ -105,7 +116,7 @@ El visor y la extracción de texto digital funcionan con Qt PDF. El reconocimien
 Con un compilador C++20, CMake 3.21 o posterior, Ninja, Qt 6.8 o posterior y las dependencias de escritorio disponibles en Debian 13 puedes ejecutar lo siguiente.
 
 ```bash
-sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-multimedia-dev qt6-pdf-dev qt6-qpa-plugins libxfixes-dev libx11-dev
+sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-multimedia-dev qt6-pdf-dev qt6-qpa-plugins qt6-image-formats-plugins libheif-dev libxfixes-dev libx11-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure

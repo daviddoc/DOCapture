@@ -1,3 +1,4 @@
+#include "formats.h"
 #include "dialogs.h"
 #include "actionbar.h"
 #include "canvas.h"
@@ -152,36 +153,137 @@ class Editor : public QMainWindow {
   QColor currentFill() const {
     return canvas->selected<0?canvas->fills[canvas->tool]:canvas->doc().marks.at(canvas->selected).fill;
   }
-  QPushButton *favorite=new QPushButton("Estilo favorito");
+  QPushButton *favorite=new QPushButton("Estilos");
   QPushButton *organizeSet=new QPushButton("Alinear y distribuir");
   QList<QShortcut*> toolKeys;
   const QString defaultKeys="VCFRENTPOHBDXAL";
   QString keyFor(int i) const {
     return cfg.value(QString("keys/%1").arg(i),defaultKeys.mid(i,1)).toString();
   }
-  void preset(bool save){
+  QPushButton *shadeButton=new QPushButton("Sombra…");
+  QPushButton *textButton=new QPushButton("Editar texto…");
+  int activeType() const {
     int i=canvas->selected;
-    int t=i<0?canvas->tool:canvas->doc().marks.at(i).type;
-    QString k=QString("favorite/%1/").arg(t);
-    if(save){
-      cfg.setValue(k+"color",canvas->ink);
-      cfg.setValue(k+"width",canvas->widthPx);
-      cfg.setValue(k+"variant",qMax(0,styles->currentIndex()));
-      cfg.setValue(k+"fill",currentFill());
-      cfg.setValue(k+"outline",outline->isChecked());
-      cfg.setValue(k+"pixels",fontSize->value());
-      info("Estilo guardado para "+names[t]);
-    } else {
-      Mark m{};
-      m.type=t;
-      m.color=cfg.value(k+"color").value<QColor>();
-      m.width=cfg.value(k+"width").toInt();
-      m.variant=qBound(0,cfg.value(k+"variant").toInt(),qMax(0,styles->count()-1));
-      m.fill=cfg.value(k+"fill").value<QColor>();
-      m.outline=cfg.value(k+"outline",true).toBool();
-      m.fontPixels=cfg.value(k+"pixels").toInt();
-      canvas->applyPreset(m);
+    return i<0?canvas->tool:canvas->doc().marks.at(i).type;
+  }
+  Mark currentStyle() const {
+    int t=activeType();
+    if(canvas->selected>=0)return canvas->doc().marks.at(canvas->selected);
+    Mark m{t,{},{},canvas->ink,canvas->widthPx};
+    m.fill=currentFill();m.outline=!canvas->noStroke[t];
+    m.variant=canvas->defaults[t];m.fontPixels=canvas->bubblePixels;
+    m.shadow=canvas->shadows[t];m.rich=canvas->textStyle[t];
+    return m;
+  }
+  void stylesMenu(QMenu *menu){
+    menu->clear();
+    int t=activeType();
+    auto key=QString("library/%1").arg(t);
+    auto entries=QJsonDocument::fromJson(cfg.value(key).toByteArray()).object();
+    if(cfg.contains(QString("favorite/%1/color").arg(t)))
+      menu->addAction("Favorito anterior",this,[this]{oldFavorite();});
+    for(auto name:entries.keys()){
+      Mark m{};m.type=t;m.readStyle(entries[name].toObject());
+      auto label=QString(name).replace("&","&&");
+      menu->addAction(sample(m.color),label,this,[this,m]{canvas->applyPreset(m);});
     }
+    if(!menu->isEmpty())menu->addSeparator();
+    menu->addAction("Guardar estilo como…",this,[this,key,entries]() mutable {
+      auto name=QInputDialog::getText(this,"Biblioteca de estilos","Nombre del estilo").trimmed();
+      if(name.isEmpty())return;
+      if(name.size()>64){info("El nombre admite hasta 64 caracteres.");return;}
+      if(entries.contains(name) && QMessageBox::question(this,"Estilos","¿Sustituir el estilo «"+name+"»?",
+         QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
+      auto m=currentStyle();
+      if(!m.rich.isEmpty()){
+        auto run=m.rich.at(0).toArray();
+        if(run.size()==8){run[0]=0;run[1]=0;m.rich=QJsonArray{QJsonValue(run)};}
+      }
+      entries[name]=m.styleData();
+      cfg.setValue(key,QJsonDocument(entries).toJson(QJsonDocument::Compact));
+      info("Estilo guardado · "+name);
+    });
+    if(!entries.isEmpty())menu->addAction("Eliminar estilo…",this,[this,key,entries]() mutable {
+      auto name=QInputDialog::getItem(this,"Biblioteca de estilos","Eliminar estilo",entries.keys(),0,false);
+      if(name.isEmpty() || QMessageBox::question(this,"Estilos","¿Eliminar «"+name+"»?",
+         QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
+      entries.remove(name);cfg.setValue(key,QJsonDocument(entries).toJson(QJsonDocument::Compact));
+    });
+  }
+  void shadowDialog(){
+    auto m=currentStyle();auto value=m.shadow;
+    QDialog d(this);
+    auto root=Dialogs::root(d,"Sombra · "+names[m.type],480,505);
+    auto preview=new Dialogs::Preview;
+    root->addWidget(preview,1);
+    auto on=new QCheckBox("Mostrar sombra");
+    on->setChecked(true);root->addWidget(on);
+    auto form=Dialogs::form(root);
+    auto field=[&](QString label,int low,int high,int n,QString unit){
+      auto spin=new QSpinBox;spin->setRange(low,high);spin->setValue(n);spin->setSuffix(unit);
+      form->addRow(label,Dialogs::slider(*spin,label));return spin;
+    };
+    auto x=field("Horizontal",-100,100,value.offset.x()," px");
+    auto y=field("Vertical",-100,100,value.offset.y()," px");
+    auto blur=field("Desenfoque",0,32,value.blur," px");
+    auto alpha=field("Opacidad",0,100,qRound(value.color.alphaF()*100)," %");
+    auto color=new QPushButton("Color de sombra…");color->setAutoDefault(false);root->addWidget(color);
+    auto refresh=[&]{
+      value.enabled=on->isChecked();value.offset={x->value(),y->value()};value.blur=blur->value();
+      value.color.setAlphaF(alpha->value()/100.);
+      color->setIcon(sample(value.color));
+      QImage out(510,230,QImage::Format_RGB32);out.fill(QColor("#e4edf7"));
+      QPainter p(&out);p.setRenderHint(QPainter::Antialiasing);
+      auto card=[](QPainter &q){q.setPen(Qt::NoPen);q.setBrush(Qt::white);q.drawRoundedRect(QRectF(132,67,246,96),13,13);};
+      value.paint(p,QRectF(132,67,246,96),out.size(),card);card(p);
+      p.setPen(QColor("#12233c"));auto f=p.font();f.setPixelSize(26);f.setBold(true);p.setFont(f);
+      p.drawText(out.rect(),Qt::AlignCenter,"DOCapture");p.end();
+      preview->display(out);
+    };
+    connect(color,&QPushButton::clicked,&d,[&]{
+      auto c=QColorDialog::getColor(value.color,&d,"Color de sombra");
+      if(c.isValid()){value.color=c;refresh();}
+    });
+    for(auto field:{x,y,blur,alpha})connect(field,&QSpinBox::valueChanged,&d,refresh);
+    connect(on,&QCheckBox::toggled,&d,refresh);
+    refresh();Dialogs::footer(d,root,"Aplicar");
+    if(d.exec())canvas->changeShadow(value);
+  }
+  void contextAt(QPoint global){
+    QMenu menu;
+    int i=canvas->selected;
+    if(canvas->movable(i)){
+      auto m=canvas->doc().marks.at(i);
+      if(!canvas->multiple()){
+        if(m.type==Text || m.type==Bubble)menu.addAction("Editar texto…",canvas,&Canvas::editText);
+        if(m.hasPoint() && (m.customPoint || (m.cubic() && !m.points.isEmpty())))menu.addAction("Restablecer punto de control",canvas,&Canvas::resetPoint);
+        if(Mark::canShadow(m.type))menu.addAction("Sombra…",this,[this]{shadowDialog();});
+        if(!favorite->isHidden())stylesMenu(menu.addMenu("Estilos"));
+        menu.addSeparator();
+        menu.addAction("Subir capa",this,[this]{canvas->reorder(1);});
+        menu.addAction("Bajar capa",this,[this]{canvas->reorder(-1);});
+      }else menu.addAction("Organizar selección…",this,[this]{arrangeDialog();});
+      menu.addAction("Duplicar",canvas,&Canvas::duplicate);
+      menu.addAction("Eliminar",canvas,&Canvas::erase);
+      menu.addSeparator();
+    }
+    menu.addAction("Deshacer",this,[this]{canvas->undo();})->setEnabled(canvas->canUndo());
+    menu.addAction("Rehacer",this,[this]{canvas->undo(true);})->setEnabled(canvas->canRedo());
+    menu.addAction("Copiar imagen",this,[this]{qApp->clipboard()->setImage(canvas->renderImage());});
+    menu.addAction("Exportar…",this,[this]{save(false);});
+    menu.exec(global);
+  }
+  void oldFavorite(){
+    int t=activeType();
+    auto k=QString("favorite/%1/").arg(t);
+    Mark m{};m.type=t;
+    m.color=cfg.value(k+"color").value<QColor>();
+    m.width=cfg.value(k+"width").toInt();
+    m.variant=qBound(0,cfg.value(k+"variant").toInt(),qMax(0,styles->count()-1));
+    m.fill=cfg.value(k+"fill").value<QColor>();
+    m.outline=cfg.value(k+"outline",true).toBool();
+    m.fontPixels=cfg.value(k+"pixels").toInt();
+    canvas->applyPreset(m);
   }
   void refreshStyle() {
     QSignalBlocker block(styles);
@@ -196,7 +298,7 @@ class Editor : public QMainWindow {
     case Oval: help="Arrastra para dibujar una elipse.";break;
     case Arrow:
       styles->addItems(
-          {"Flecha simple", "Doble punta", "Discontinua", "Línea sin punta", "Flecha curva", "Conector en codo","Punta sólida"});
+          {"Flecha simple", "Doble punta", "Discontinua", "Línea sin punta", "Flecha curva", "Conector en codo","Punta sólida","Curva de dos controles"});
       break;
     case Step:
       styles->addItems({"Círculo", "Cuadrado", "Rombo"});
@@ -231,7 +333,7 @@ class Editor : public QMainWindow {
       help = "Doble clic para editar. Arrastra una esquina para ajustar el tamaño.";
       break;
     case Cover:
-      help = "Comprueba el PNG antes de compartir.";
+      help = "Comprueba la imagen exportada antes de compartir.";
       break;
     }
     auto mark=i>=0?&canvas->doc().marks.at(i):nullptr;
@@ -269,7 +371,18 @@ class Editor : public QMainWindow {
                                      : canvas->defaults[t]);
     bool many=canvas->multiple();
     if(mark && Mark::rotates(t) && edit && help.isEmpty()) help="Arrastra el tirador circular para girar. Mayús ajusta el giro a 15°.";
-    favorite->setVisible(!many && t>=Arrow && t!=Cover && t!=Focus && t!=Picture);
+    if(mark && mark->hasPoint())help=t==Arrow?"Arrastra los controles amarillos para curvar la flecha.":"Arrastra el punto amarillo para mover la punta. Doble clic para editar.";
+    if(t==Move)help="Arrastra desde una zona vacía para seleccionar varios objetos. Ctrl + clic cambia la selección.";
+    if(mark && !mark->rich.isEmpty()){
+      fontSize->hide();
+      if(t==Text){stroke->hide();styles->hide();}
+    }
+    textButton->setVisible(!many && mark && (t==Bubble || t==Text));
+    textButton->setEnabled(edit);
+    shadeButton->setVisible(!many && Mark::canShadow(t));
+    shadeButton->setEnabled(edit);
+    shadeButton->setText((mark?mark->shadow.enabled:canvas->shadows[t].enabled)?"Editar sombra…":"Sombra…");
+    favorite->setVisible(!many && t>=Arrow && t!=Cover && t!=Focus);
     favorite->setEnabled(edit);
     organizeSet->setVisible(many);
     if(many){
@@ -618,7 +731,7 @@ class Editor : public QMainWindow {
   void combine() {
     auto paths = QFileDialog::getOpenFileNames(
         this, "Añadir imágenes", {},
-        "Imágenes (*.png *.jpg *.jpeg *.bmp *.webp)");
+        "Imágenes (*.png *.jpg *.jpeg *.bmp *.webp *.heic *.heif)");
     if (paths.isEmpty())
       return;
     QStringList modes = {"Superponer", "Añadir a la derecha", "Añadir debajo"};
@@ -648,12 +761,11 @@ class Editor : public QMainWindow {
     paths.clear();
     for(int i=0;i<files->count();++i) paths<<files->item(i)->data(Qt::UserRole).toString();
     for (auto &path : paths) {
-      QImageReader rd(path);
-      rd.setAutoTransform(true);
-      if (!canvas->insertImage(rd.read(),mode.currentIndex(),spacing.value())) {
+      QString error;
+      if (!canvas->insertImage(Formats::read(path,error),mode.currentIndex(),spacing.value())) {
         QMessageBox::warning(this, "Composición",
                              "No se pudo añadir " + path +
-                                 ". Comprueba el formato y el límite de 32 "
+                                 " · "+error+" Comprueba el formato y el límite de 32 "
                                  "megapíxeles al ampliar el lienzo.");
         break;
       }
@@ -685,21 +797,38 @@ class Editor : public QMainWindow {
         QMessageBox::Save);
     return r == QMessageBox::Discard || (r == QMessageBox::Save && save(true));
   }
+  bool exportImage(const QImage &im){
+    if(im.isNull()){info("Abre una imagen para exportarla");return false;}
+    QStringList filters={"PNG (*.png)","JPEG (*.jpg *.jpeg)","WebP (*.webp)","PDF (*.pdf)"};
+    QStringList extensions={"png","jpg","webp","pdf"};
+    QString filter=filters.at(qBound(0,cfg.value("export/format",0).toInt(),3));
+    auto path=QFileDialog::getSaveFileName(this,"Exportar imagen",
+      "Captura-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss"),filters.join(";;"),&filter);
+    if(path.isEmpty())return false;
+    auto ext=QFileInfo(path).suffix().toLower();
+    if(ext=="jpeg") ext="jpg";
+    if(!extensions.contains(ext)){
+      ext=extensions.at(qMax(0,filters.indexOf(filter)));
+      path+="."+ext;
+      if(QFile::exists(path) && QMessageBox::question(this,"Exportar","¿Reemplazar "+path+"?",
+           QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return false;
+    }
+    QSaveFile f(path);
+    if(!f.open(QIODevice::WriteOnly) || !Formats::write(f,im,ext) || !f.commit()){
+      QMessageBox::warning(this,"Exportar","No se pudo guardar "+path+". Comprueba el formato, el tamaño y los permisos.");
+      return false;
+    }
+    cfg.setValue("export/format",int(extensions.indexOf(ext)));
+    info("Exportado a "+path);
+    return true;
+  }
   bool save(bool project) {
-    if (canvas->doc().image.isNull())
-      return false;
-    auto ext = project ? ".docap" : ".png";
-    auto path = QFileDialog::getSaveFileName(
-        this,
-        project ? "Guardar proyecto con originales" : "Exportar imagen plana",
-        "Captura-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss") +
-            ext,
-        project ? "Proyecto (*.docap)" : "Imagen (*.png)");
-    if (path.isEmpty())
-      return false;
-    auto target =
-        project ? ProjectPath::output(path)
-                : (path.endsWith(ext, Qt::CaseInsensitive) ? path : path + ext);
+    if (canvas->doc().image.isNull())return false;
+    if(!project)return exportImage(canvas->renderImage());
+    auto path=QFileDialog::getSaveFileName(this,"Guardar proyecto con originales",
+      "Captura-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss")+".docap","Proyecto (*.docap)");
+    if(path.isEmpty())return false;
+    auto target=ProjectPath::output(path);
     if (target != path && QFile::exists(target) &&
         QMessageBox::question(this, "Guardar", "¿Reemplazar " + target + "?",
                               QMessageBox::Yes | QMessageBox::No,
@@ -708,17 +837,15 @@ class Editor : public QMainWindow {
     path = target;
     QSaveFile f(path);
     bool ok = f.open(QIODevice::WriteOnly);
-    if (ok && project) {
+    if (ok) {
       auto data = canvas->project();
       ok = !data.isEmpty() && f.write(data) == data.size();
-    } else if (ok)
-      ok = canvas->renderImage().save(&f, "PNG");
+    }
     if (!ok || !f.commit()) {
       QMessageBox::warning(this, "Guardar", "No se pudo escribir el archivo.");
       return false;
     }
-    if (project)
-      dirty = false;
+    dirty = false;
     sync();
     info("Guardado en " + path);
     return true;
@@ -736,7 +863,7 @@ class Editor : public QMainWindow {
     auto path = QFileDialog::getOpenFileName(
         this, "Abrir", {},
         "Imagen, PDF o proyecto (*.pdf *.docap *.docacap *.png *.jpg "
-        "*.jpeg *.bmp *.webp);;Todos (*)");
+        "*.jpeg *.bmp *.webp *.heic *.heif);;Todos (*)");
     if (path.endsWith(".pdf", Qt::CaseInsensitive)) {
       openPdf(path);
       return;
@@ -751,11 +878,10 @@ class Editor : public QMainWindow {
         return;
       }
     } else {
-      QImageReader rd(path);
-      rd.setAutoTransform(true);
-      auto im = rd.read();
+      QString error;
+      auto im = Formats::read(path,error);
       if (im.isNull()) {
-        info(rd.errorString());
+        QMessageBox::warning(this,"Abrir",error);
         return;
       }
       canvas->load({im, {}});
@@ -765,7 +891,7 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.17.0");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.18.0");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -894,7 +1020,7 @@ public:
       }
     },"Ctrl+C"));
     file->addAction("Guardar proyecto…",QKeySequence("Ctrl+S"),this,[this]{save(true);});
-    button(top,"Exportar PNG",[this]{save(false);},"Ctrl+Shift+S");
+    button(top,"Exportar…",[this]{save(false);},"Ctrl+Shift+S");
     image->addAction("Añadir imágenes…",QKeySequence("Ctrl+I"),this,[this]{combine();});
     image->addAction("Ajustes de color…",this,[this]{colorDialog();});
     image->addAction("Marco…",this,[this]{frameDialog();});
@@ -927,7 +1053,7 @@ public:
     for (int t : {Arrow, Step, Box, Lens, Picture,Text,Bubble,Focus,Mosaic,Blur})
       canvas->defaults[t] =
           qBound(0, cfg.value(QString("style/%1").arg(t), 0).toInt(),
-                 (t==Step || t==Text) ? 2 : t==Bubble ? 4 : t==Arrow ? 6 : (t==Focus || t==Mosaic || t==Blur)?1:3);
+                 (t==Step || t==Text) ? 2 : t==Bubble ? 4 : t==Arrow ? 7 : (t==Focus || t==Mosaic || t==Blur)?1:3);
     for (int i = 0; i < Picture; i++) {
       if(i==Arrow || i==Cover || i==Mosaic){
         auto rule=new QFrame;
@@ -1128,13 +1254,12 @@ public:
     box->addWidget(opacity);
     auto menu=new QMenu(favorite);
     favorite->setMenu(menu);
-    auto apply=menu->addAction("Aplicar estilo guardado",this,[this]{preset(false);});
-    menu->addAction("Guardar estilo actual",this,[this]{preset(true);});
-    connect(menu,&QMenu::aboutToShow,this,[this,apply]{
-      int i=canvas->selected;
-      int t=i<0?canvas->tool:canvas->doc().marks.at(i).type;
-      apply->setEnabled(cfg.contains(QString("favorite/%1/color").arg(t)));
-    });
+    connect(menu,&QMenu::aboutToShow,this,[this,menu]{stylesMenu(menu);});
+    connect(canvas,&Canvas::contextRequested,this,&Editor::contextAt);
+    connect(shadeButton,&QPushButton::clicked,this,[this]{shadowDialog();});
+    connect(textButton,&QPushButton::clicked,canvas,&Canvas::editText);
+    box->addWidget(textButton);
+    box->addWidget(shadeButton);
     box->addWidget(favorite);
     box->addWidget(organizeSet);
     auto operations=new QMenu(organizeSet);
@@ -1423,27 +1548,7 @@ public:
       TextTools::recognize(this, cfg, img, action == Region::Lens);
       return;
     }
-    if (action == Region::Save) {
-      auto path = QFileDialog::getSaveFileName(this, "Guardar región",
-                                               "Captura.png", "Imagen (*.png)");
-      if (path.isEmpty())
-        return;
-      if (!path.endsWith(".png", Qt::CaseInsensitive)) {
-        path += ".png";
-        if (QFile::exists(path) &&
-            QMessageBox::question(this, "Guardar",
-                                  "¿Reemplazar " + path + "?") !=
-                QMessageBox::Yes)
-          return;
-      }
-      QSaveFile file(path);
-      if (!file.open(QIODevice::WriteOnly) || !img.save(&file, "PNG") ||
-          !file.commit())
-        QMessageBox::warning(this, "Guardar", "No se pudo guardar la región.");
-      else
-        info("Guardado en " + path);
-      return;
-    }
+    if(action==Region::Save){exportImage(img);return;}
     if (confirm()) {
       canvas->load({img, {}});
       if (!msg.isEmpty())
@@ -1686,6 +1791,7 @@ int main(int argc, char **argv) {
     cap.grab(app.primaryScreen(), true);
     return code;
   }
+  if(args.contains("--check-formats")) return Formats::check()?0:1;
   if (args.contains("--self-test")) {
     Editor w(true);
     w.show();

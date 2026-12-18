@@ -20,6 +20,9 @@ void Canvas::variant(int t, int value) {
     return;
   auto old = page;
   page.marks[selected].variant = value;
+  if(t==Bubble || t==Arrow)page.marks[selected].customPoint=false;
+  if(t==Arrow)page.marks[selected].points.clear();
+  if((t==Box || t==Picture) && (value&2))page.marks[selected].shadow.enabled=false;
   commit(old);
 }
 void Canvas::numbering(int first, bool letters) {
@@ -207,6 +210,11 @@ QImage Canvas::ground() const {
       continue;
     if (m.type == Picture) {
       QPainter p(&result);
+      if(m.shadow.enabled)m.shadow.paint(p,m.extent(),result.size(),[&](QPainter &mask){
+        mask.setTransform(m.transform(),true);
+        mask.setOpacity(m.opacity/100.);
+        mask.drawImage(r,m.asset);
+      });
       p.setOpacity(m.opacity/100.);
       p.setRenderHints(QPainter::Antialiasing |
                        QPainter::SmoothPixmapTransform);
@@ -344,4 +352,59 @@ void Canvas::paintBackdrop(QPainter &p) const {
   g.setColorAt(0,page.start);
   g.setColorAt(1,page.end);
   p.fillRect(r,g);
+}
+
+void Shadow::paint(QPainter &out,QRectF bounds,QSize size,const std::function<void(QPainter&)> &draw) const {
+  if(!enabled || !color.alpha())return;
+  int pad=blur*2+2;
+  QRect area=bounds.adjusted(-pad,-pad,pad,pad).intersected(
+    QRectF(QPointF(),size).translated(-offset).adjusted(-pad,-pad,pad,pad)).toAlignedRect();
+  if(area.isEmpty() || qint64(area.width())*area.height()>64000000)return;
+  QImage mask(area.size(),QImage::Format_ARGB32_Premultiplied);
+  if(mask.isNull())return;
+  mask.fill(Qt::transparent);
+  QPainter p(&mask);
+  p.setRenderHint(QPainter::Antialiasing);
+  p.translate(-area.topLeft());draw(p);
+  p.resetTransform();p.setCompositionMode(QPainter::CompositionMode_SourceIn);
+  p.fillRect(mask.rect(),color);p.end();
+  if(blur)soften(mask,blur);
+  out.drawImage(area.topLeft()+offset,mask);
+}
+
+void Canvas::changeShadow(Shadow value){
+  if(dragging || multiple())return;
+  int t=selected<0?tool:page.marks.at(selected).type;
+  if(!Mark::canShadow(t) || (selected>=0 && !movable(selected)))return;
+  shadows[t]=value;
+  if(t==Box || t==Picture)defaults[t]&=1;
+  if(selected<0){emit picked();return;}
+  auto old=page;
+  auto &m=page.marks[selected];
+  if(t==Box || t==Picture)m.variant&=1;
+  m.shadow=value;commit(old);
+}
+void Canvas::resetPoint(){
+  if(!movable(selected)||multiple()||dragging)return;
+  auto old=page;
+  page.marks[selected].customPoint=false;
+  if(page.marks[selected].type==Arrow)page.marks[selected].points.clear();
+  commit(old);
+}
+QJsonObject Mark::styleData() const {
+  return {{"color",color.name()},{"width",width},{"variant",variant},
+    {"fill",fill.isValid()?fill.name(QColor::HexArgb):QString()},{"outline",outline},{"pixels",fontPixels},
+    {"shadow",shadow.enabled},{"dx",shadow.offset.x()},{"dy",shadow.offset.y()},
+    {"blur",shadow.blur},{"shade",shadow.color.name(QColor::HexArgb)},{"rich",rich}};
+}
+void Mark::readStyle(const QJsonObject &o){
+  color=QColor(o["color"].toString());width=qBound(1,o["width"].toInt(),36);
+  variant=qBound(0,o["variant"].toInt(),type==Arrow?7:type==Bubble?4:3);
+  fill=QColor(o["fill"].toString());outline=o["outline"].toBool(true)||!fill.isValid()||!fill.alpha();
+  fontPixels=qBound(0,o["pixels"].toInt(),180);
+  shadow.enabled=canShadow(type)&&o["shadow"].toBool();
+  shadow.offset={qBound(-100,o["dx"].toInt(),100),qBound(-100,o["dy"].toInt(),100)};
+  shadow.blur=qBound(0,o["blur"].toInt(),32);
+  QColor shade(o["shade"].toString());if(shade.isValid())shadow.color=shade;
+  if(type==Text || type==Bubble)rich=o["rich"].toArray();
 }
