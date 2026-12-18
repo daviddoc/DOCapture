@@ -44,16 +44,22 @@ void Canvas::duplicate() {
   if (!movable(selected) || dragging)
     return;
   auto old = page;
-  auto m = page.marks[selected];
-  m.group=0;
-  m.shift({16, 16});
-  page.marks.append(m);
-  selected = page.marks.size() - 1;
+  auto ids=selection();
+  std::sort(ids.begin(),ids.end());
+  others.clear();
+  for(int id:ids){
+    auto m=old.marks.at(id);
+    m.group=0;
+    m.shift({16,16});
+    page.marks.append(m);
+    others<<page.marks.size()-1;
+  }
+  selected=others.takeLast();
   commit(old);
 }
 void Canvas::reorder(int delta) {
   int i = selected + delta;
-  if (dragging || !movable(selected) || i < 0 || i >= page.marks.size())
+  if (multiple() || dragging || !movable(selected) || i < 0 || i >= page.marks.size())
     return;
   auto old = page;
   page.marks.move(selected, i);
@@ -260,6 +266,7 @@ bool Canvas::layer(int i, bool visible, bool locked, int opacity, QString name) 
   opacity=qBound(0,opacity,100);
   if(m.locked==locked && m.visible==visible && m.opacity==opacity && m.name==name)
     return false;
+  if(locked || !visible) others.clear();
   m.locked=locked;
   m.visible=visible;
   m.opacity=opacity;
@@ -292,6 +299,7 @@ bool Canvas::arrange(QList<int> ids,int op) {
     int id=1;
     for(const auto &m:old.marks) id=qMax(id,m.group+1);
     for(int i:ids) page.marks[i].group=id;
+    others.clear();
   } else if(op==9) {
     QSet<int> groups;
     for(int i:ids) if(old.marks[i].group) groups.insert(old.marks[i].group);

@@ -1,11 +1,24 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.16.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.17.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
 - [Diseño de DOCapture Studio](docs/STUDIO.md)
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
+
+## Edición conjunta 0.17
+
+1. Con **Mover** (V), selecciona un objeto. Mantén **Ctrl** y haz clic en otros para añadirlos o quitarlos. Usa **Esc** para cancelar la selección.
+2. Arrastra para mover, usa las esquinas para escalar y el tirador circular para girar. Con **Mayús**, el giro avanza en pasos de 15°. El tirador cambia de lado si falta espacio en el borde superior.
+3. En **Propiedades → Alinear y distribuir** puedes alinear dos objetos o repartir el espacio entre tres o más. Agrupar para mover crea un grupo persistente. Desagrupa en **Capas → Organizar** antes de volver a transformar sus miembros.
+4. Las guías ajustan bordes y centros al mover. Mantén **Alt** para ignorarlas o desactívalas en **Archivo → Preferencias → Editor**.
+
+La selección conjunta admite objetos visibles, desbloqueados y sin agrupar que se pueden girar. Quedan fuera Cubrir y Lupa. El escalado respeta los límites de grosor y tamaño de texto. Las guías y los tiradores solo aparecen durante la edición.
+
+En **Propiedades → Estilo favorito** puedes guardar y aplicar un estilo por herramienta compatible. Incluye la variante, el color, el grosor y, según el objeto, el relleno, el trazo y el tamaño de letra del bocadillo. Las flechas admiten punta sólida y los bocadillos pueden llevar la cola arriba o abajo.
+
+**Archivo → Preferencias → Atajos** permite asignar una letra de A a Z a cada herramienta, quitar la asignación o restaurar los valores iniciales. Los atajos de herramienta funcionan con el foco en el lienzo.
 
 ## Interfaz 0.16
 

@@ -88,7 +88,7 @@ void Canvas::nudge(QPointF by){
   auto old=page;
   int group=page.marks[selected].group;
   for(int i=0;i<page.marks.size();++i)
-    if(i==selected || (group && page.marks[i].group==group)) page.marks[i].shift(by);
+    if(i==selected || others.contains(i) || (group && page.marks[i].group==group)) page.marks[i].shift(by);
   commit(old);
 }
 void Mark::shift(QPointF d) {
@@ -118,6 +118,7 @@ void Canvas::use(int t) {
     dragging = false;
     before = {};
   }
+  others.clear(); guides.clear();
   tool = t;
   selected = -1;
   crop = {};
@@ -179,13 +180,22 @@ void Canvas::erase() {
   if (!movable(selected) || dragging)
     return;
   auto old = page;
-  page.marks.removeAt(selected);
+  auto ids=selection();
+  std::sort(ids.begin(),ids.end(),std::greater<int>());
+  for(int id:ids) page.marks.removeAt(id);
+  others.clear();
   selected = -1;
   commit(old);
 }
-static QPointF pivotHandle(const Mark &m,double ratio){
+static QLineF pivotHandle(const Mark &m,double ratio,QRectF image){
   auto r=m.bounds();
-  return {r.center().x(),r.top()-26/ratio};
+  double x=r.center().x(),y=r.center().y(),length=26/ratio;
+  QList<QLineF> options={{x,r.top(),x,r.top()-length},{x,r.bottom(),x,r.bottom()+length},
+    {r.right(),y,r.right()+length,y},{r.left(),y,r.left()-length,y}};
+  double pad=6/ratio;
+  auto safe=image.adjusted(pad,pad,-pad,-pad);
+  for(auto line:options) if(safe.contains(m.transform().map(line.p2()))) return line;
+  return {x,r.top(),x,r.top()+length};
 }
 static QList<QPointF> handles(const Mark &m) {
   if (m.type == Arrow || m.type == Lens)
@@ -250,7 +260,14 @@ void Canvas::paintContent(QPainter &p, bool guide) const {
           p.drawLine(ln);
         }
       };
-      head(m.b, tangent);
+      if(m.variant==6){
+        QLineF axis(m.b,m.a);
+        axis.setLength(qMin(5.*m.width,axis.length()*.7));
+        auto tip=axis.p2();
+        auto side=axis.normalVector().p2()-m.b;
+        p.setBrush(m.color);
+        p.drawPolygon(QPolygonF{m.b,tip+side*.45,tip-side*.45});
+      } else head(m.b, tangent);
       if (m.variant == 1)
         head(m.a, m.b);
       break;
@@ -314,13 +331,14 @@ void Canvas::paintContent(QPainter &p, bool guide) const {
         QPainterPath body;
         body.addRoundedRect(r,10,10);
         if(m.variant!=2){
-          double side=m.variant==1?-1:1;
+          double side=(m.variant==1 || m.variant==4)?-1:1;
           double x=side>0?r.left():r.right();
           QPainterPath tail;
           tail.moveTo(x+side*10,r.bottom()-4);
           tail.lineTo(x+side*26,r.bottom()-4);
           tail.lineTo(x+side*9,r.bottom()+14);
           tail.closeSubpath();
+          if(m.variant>=3) tail=QTransform(1,0,0,-1,0,2*r.center().y()).map(tail);
           body=body.united(tail);
         }
         p.drawPath(body);
@@ -369,23 +387,30 @@ void Canvas::paintContent(QPainter &p, bool guide) const {
       p.fillRect(m.bounds().toAlignedRect(), Qt::black);
   if (guide && movable(selected)) {
     p.save();
-    p.setTransform(page.marks[selected].transform(),true);
+    auto mark=selectionBox(page);
+    p.setPen(QPen(QColor("#60a5fa"),1.5/ratio));
+    for(auto line:guides) p.drawLine(line);
+    for(int id:selection()) if(multiple()){
+      auto &part=page.marks.at(id);
+      p.drawPolygon(part.transform().map(QPolygonF(part.bounds())));
+    }
+    p.setTransform(mark.transform(),true);
     p.setPen(QPen(Qt::white, 1 / ratio, Qt::DashLine));
-    p.drawRect(page.marks[selected].bounds().adjusted(-6, -6, 6, 6));
+    p.drawRect(mark.bounds().adjusted(-3/ratio,-3/ratio,3/ratio,3/ratio));
     if (tool == Move) {
       p.setPen(QPen(QColor("#162029"), 1 / ratio));
       p.setBrush(QColor("#60a5fa"));
-      auto &mark=page.marks[selected];
+
       if(Mark::rotates(mark.type)){
-        auto grip=pivotHandle(mark,ratio);
+        auto grip=pivotHandle(mark,ratio,page.image.rect());
         p.save();
         p.setPen(QPen(QColor("#2573c9"),1.5/ratio));
         p.setBrush(Qt::white);
-        p.drawLine(grip,grip+QPointF(0,26/ratio));
-        p.drawEllipse(grip,6/ratio,6/ratio);
+        p.drawLine(grip);
+        p.drawEllipse(grip.p2(),6/ratio,6/ratio);
         p.restore();
       }
-      for (auto point : handles(page.marks[selected]))
+      for (auto point : handles(mark))
         p.drawEllipse(point, 5 / ratio, 5 / ratio);
     }
     p.restore();
@@ -474,25 +499,26 @@ void Canvas::mousePressEvent(QMouseEvent *e) {
     return;
   down = local(e->position());
   handle = -1;
-  if (tool == Move && movable(selected)) {
-    const auto &m=page.marks.at(selected);
-    if(Mark::rotates(m.type) && QLineF(m.transform().map(pivotHandle(m,ratio)),down).length()<9/ratio){
+  bool add=tool==Move && e->modifiers().testFlag(Qt::ControlModifier);
+  if (!add && tool == Move && movable(selected)) {
+    auto m=selectionBox(page);
+    if(Mark::rotates(m.type) && QLineF(m.transform().map(pivotHandle(m,ratio,page.image.rect()).p2()),down).length()<9/ratio){
       handle=4;
       dragging=true;
       before=page;
       return;
     }
-    auto points = handles(page.marks[selected]);
+    auto points = handles(m);
     for (int i = 0; i < points.size(); ++i)
-      if (QLineF(page.marks[selected].transform().map(points[i]), down).length() < 8 / ratio) {
+      if (QLineF(m.transform().map(points[i]), down).length() < 8 / ratio) {
         handle = i;
         dragging = true;
         before = page;
         return;
       }
   }
-  selected = -1;
   if (tool == Move) {
+    int hit=-1;
     double k = 7 / ratio;
     for (int i = page.marks.size() - 1; i >= 0; --i) {
       if (!movable(i)) continue;
@@ -502,10 +528,13 @@ void Canvas::mousePressEvent(QMouseEvent *e) {
                     QLineF(page.marks[i].a, down).length() <
                         6 * page.marks[i].width
               : page.marks[i].bounds().adjusted(-k, -k, k, k).contains(page.marks[i].transform().inverted().map(down))) {
-        select(i);
+        hit=i;
         break;
       }
     }
+    if(add){toggleSelection(hit);return;}
+    if(hit<0 && multiple() && selectionBox(page).bounds().contains(down)) hit=selected;
+    if(!multiple() || !selection().contains(hit)) select(hit);
     if (selected < 0) {
       update();
       emit picked();
@@ -544,9 +573,9 @@ void Canvas::mouseMoveEvent(QMouseEvent *e) {
     if(tool!=Move) return;
     setCursor(Qt::ArrowCursor);
     if(!movable(selected) || !frame.contains(e->position())) return;
-    auto &m=page.marks.at(selected);
+    auto m=selectionBox(page);
     auto q=m.transform().inverted().map(local(e->position()));
-    if(Mark::rotates(m.type) && QLineF(pivotHandle(m,ratio),q).length()<9/ratio){
+    if(Mark::rotates(m.type) && QLineF(pivotHandle(m,ratio,page.image.rect()).p2(),q).length()<9/ratio){
       setCursor(Qt::OpenHandCursor);return;
     }
     auto grips=handles(m);
@@ -573,12 +602,24 @@ void Canvas::mouseMoveEvent(QMouseEvent *e) {
   else if (tool == Move) {
     auto m = before.marks[selected];
     if (handle < 0) {
-      m.shift(q - down);
+      guides.clear();
+      auto delta=q-down;
+      if(snapping && !m.group && m.type!=Cover && !e->modifiers().testFlag(Qt::AltModifier))
+        delta=snap(delta);
+      m.shift(delta);
+      for(int i:others){
+        page.marks[i]=before.marks[i];
+        page.marks[i].shift(delta);
+      }
       if(m.group) for(int i=0;i<page.marks.size();++i)
         if(i!=selected && before.marks[i].group==m.group){
           page.marks[i]=before.marks[i];
           page.marks[i].shift(q-down);
         }
+    }
+    else if(multiple()){
+      transformSet(q,e->modifiers().testFlag(Qt::ShiftModifier));
+      update();return;
     }
     else if(handle==4){
       auto c=m.bounds().center();
@@ -614,6 +655,7 @@ void Canvas::mouseReleaseEvent(QMouseEvent *e) {
   if (!dragging || e->button() != Qt::LeftButton)
     return;
   mouseMoveEvent(e);
+  guides.clear();
   dragging = false;
   bool valid = tool == Step || QLineF(down, local(e->position())).length() >= 1;
   if (tool == Lens && !valid) {
@@ -639,6 +681,7 @@ void Canvas::mouseReleaseEvent(QMouseEvent *e) {
             (m.type == Arrow || m.type == Lens ? QLineF(m.a, m.b).length() >= 1
                                                : !m.bounds().isEmpty());
   }
+  if(multiple()) widthPx=page.marks.at(selected).width;
   if (valid)
     commit(before);
   else {
@@ -651,7 +694,7 @@ void Canvas::mouseReleaseEvent(QMouseEvent *e) {
   before = {};
 }
 void Canvas::mouseDoubleClickEvent(QMouseEvent *) {
-  if (!movable(selected) || tool != Move ||
+  if (multiple() || !movable(selected) || tool != Move ||
       (page.marks[selected].type != Text &&
        page.marks[selected].type != Bubble))
     return;
@@ -733,7 +776,7 @@ bool Canvas::restore(const QByteArray &data) {
            r[7].toString(),
            {}};
     if (version >= 2) {
-      m.variant = qBound(0, r[9].toInt(), m.type==Arrow?5:3);
+      m.variant = qBound(0, r[9].toInt(), m.type==Arrow?6:m.type==Bubble?4:3);
       if(version>=3){
         m.visible=m.type==Cover || r[11].toBool(true);
         m.locked=r[12].toBool();
@@ -769,4 +812,110 @@ bool Canvas::restore(const QByteArray &data) {
   }
   load(p);
   return true;
+}
+
+void Canvas::toggleSelection(int i){
+  if(dragging || !movable(i)) return;
+  auto eligible=[&](int id){
+    auto &m=page.marks.at(id);
+    return movable(id) && !m.group && Mark::rotates(m.type);
+  };
+  if(selected<0){select(i);return;}
+  if(!eligible(i) || !eligible(selected)) return;
+  if(i==selected){
+    if(others.isEmpty()){use(Move);return;}
+    selected=others.takeLast();
+    ink=page.marks.at(selected).color;
+    widthPx=page.marks.at(selected).width;
+  } else if(!others.removeOne(i)) others.append(i);
+  update();emit picked();
+}
+
+Mark Canvas::selectionBox(const Page &doc) const {
+  if(!multiple()) return doc.marks.at(selected);
+  auto r=doc.marks.at(selected).extent();
+  for(int id:others){
+    auto e=doc.marks.at(id).extent();
+    r=QRectF(QPointF(qMin(r.left(),e.left()),qMin(r.top(),e.top())),
+             QPointF(qMax(r.right(),e.right()),qMax(r.bottom(),e.bottom())));
+  }
+  return {Box,r.topLeft(),r.bottomRight(),Qt::white,1};
+}
+
+void Canvas::transformSet(QPointF q,bool precise){
+  auto box=selectionBox(before);
+  auto pivot=box.bounds().center();
+  double scale=1;
+  int degrees=0;
+  if(handle==4){
+    int step=precise?15:1;
+    degrees=qRound(std::remainder(QLineF(pivot,q).angleTo(QLineF(pivot,down)),360.)/step)*step;
+  } else {
+    pivot=handles(box).at((handle+2)%4);
+    auto v=down-pivot;
+    scale=qBound(.05,QPointF::dotProduct(q-pivot,v)/qMax(1.,QPointF::dotProduct(v,v)),20.);
+  }
+  QTransform tr;
+  tr.translate(pivot.x(),pivot.y()).rotate(degrees).scale(scale,scale).translate(-pivot.x(),-pivot.y());
+  for(int id:selection()){
+    auto m=before.marks.at(id);
+    auto center=tr.map(m.bounds().center());
+    if(scale!=1){
+      m.a*=scale;m.b*=scale;
+      for(auto &pt:m.points) pt*=scale;
+      if(!m.boxSize.isEmpty()) m.boxSize*=scale;
+      m.width=qBound(1,qRound(m.width*scale),36);
+      if(m.fontPixels) m.fontPixels=qBound(6,qRound(m.fontPixels*scale),180);
+    }
+    m.angle=int(std::remainder(double(m.angle+degrees),360.));
+    m.shift(center-m.bounds().center());
+    page.marks[id]=m;
+  }
+}
+
+QPointF Canvas::snap(QPointF delta){
+  if(QLineF({},delta).length()<1) return delta;
+  auto rect=selectionBox(before).extent().translated(delta);
+  QPointF correction;
+  double best[2]={5/ratio,5/ratio}, target[2]={};
+  auto check=[&](QRectF other){
+    for(int axis=0;axis<2;++axis){
+      auto positions=[axis](QRectF r)->std::array<double,3>{
+        if(axis) return {r.top(),r.center().y(),r.bottom()};
+        return {r.left(),r.center().x(),r.right()};
+      };
+      for(double p:positions(rect)) for(double t:positions(other)){
+        if(qAbs(t-p)>=best[axis]) continue;
+        best[axis]=qAbs(t-p);
+        target[axis]=t;
+        if(axis) correction.setY(t-p);else correction.setX(t-p);
+      }
+    }
+  };
+  check(page.image.rect());
+  for(int i=0;i<before.marks.size();++i){
+    auto &m=before.marks.at(i);
+    if(i!=selected && !others.contains(i) && m.visible && m.type!=Cover) check(m.extent());
+  }
+  if(best[0]<5/ratio) guides<<QLineF(target[0],0,target[0],page.image.height());
+  if(best[1]<5/ratio) guides<<QLineF(0,target[1],page.image.width(),target[1]);
+  return delta+correction;
+}
+
+void Canvas::applyPreset(const Mark &s){
+  int t=selected<0?tool:page.marks.at(selected).type;
+  if(dragging || multiple() || t!=s.type || t<Arrow || t>Picture || t==Cover ||
+     (selected>=0 && !movable(selected)) || !s.color.isValid()) return;
+  ink=s.color; widthPx=qBound(1,s.width,36);
+  defaults[t]=s.variant;
+  fills[t]=s.fill;
+  noStroke[t]=!s.outline && s.fill.isValid() && s.fill.alpha();
+  if(t==Bubble) bubblePixels=qBound(6,s.fontPixels,180);
+  if(selected<0){emit picked();return;}
+  auto old=page;
+  auto &m=page.marks[selected];
+  m.color=ink;m.width=widthPx;m.variant=s.variant;
+  m.fill=s.fill;m.outline=!noStroke[t];
+  if(t==Bubble) m.fontPixels=bubblePixels;
+  commit(old);
 }

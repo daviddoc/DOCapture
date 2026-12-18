@@ -55,7 +55,7 @@ private slots:
         p.drawImage(QRect(i*240+22,54,196,200),shots[i],QRect(182,165,196,200));
       }
       p.end();
-      QVERIFY(out.save("DOCapture-Lupa-0.16.0.png"));
+      QVERIFY(out.save("DOCapture-Lupa-0.17.0.png"));
     }
   }
   void layerControls(){
@@ -640,6 +640,65 @@ private slots:
     QCOMPARE(b.topLeft(),QPointF(-1920,0));
     QCOMPARE((QPointF(60,0)-b.topLeft())-(QPointF(1850,0)-a.topLeft()),QPointF(130,0));
     QVERIFY(Region::viewport(desktop,desktop,{1920,1080}).isEmpty());
+  }
+  void selectAndTransform(){
+    Mark a{Box,{60,60},{100,100},Qt::blue,4},b{Oval,{180,60},{220,100},Qt::red,5};
+    c.load({c.doc().image,{a,b}});
+    QTest::mouseClick(&c,Qt::LeftButton,{},QPoint(95,95));
+    QTest::mouseClick(&c,Qt::LeftButton,Qt::ControlModifier,QPoint(215,95));
+    QVERIFY(c.multiple());
+    auto original=c.renderImage();
+    QTest::mousePress(&c,Qt::LeftButton,{},QPoint(155,49));
+    QTest::mouseRelease(&c,Qt::LeftButton,Qt::ShiftModifier,QPoint(201,95));
+    QCOMPARE(c.doc().marks[0].angle,90);
+    QCOMPARE(c.doc().marks[1].angle,90);
+    QCOMPARE(c.doc().marks[0].bounds().center(),QPointF(140,20));
+    c.undo();
+    QCOMPARE(c.renderImage(),original);
+    c.select(0);c.toggleSelection(1);
+    QTest::mousePress(&c,Qt::LeftButton,{},QPoint(235,115));
+    QTest::mouseRelease(&c,Qt::LeftButton,{},QPoint(315,135));
+    QCOMPARE(c.doc().marks[0].bounds(),QRectF(60,60,60,60));
+    QCOMPARE(c.doc().marks[1].bounds(),QRectF(240,60,60,60));
+    c.duplicate();
+    QCOMPARE(c.doc().marks.size(),4);
+    c.erase();
+    QCOMPARE(c.doc().marks.size(),2);
+    c.undo();
+    QCOMPARE(c.doc().marks.size(),4);
+    c.undo();c.undo();
+    QCOMPARE(c.renderImage(),original);
+  }
+  void smartGuides(){
+    Mark a{Box,{30,30},{70,70},Qt::blue,4},b{Oval,{170,100},{210,140},Qt::red,5};
+    c.load({c.doc().image,{a,b}});
+    drag(Move,{65,65},{75,133});
+    QCOMPARE(c.doc().marks[0].a,QPointF(40,100));
+    c.undo();
+    QTest::mousePress(&c,Qt::LeftButton,{},QPoint(65,65));
+    QTest::mouseRelease(&c,Qt::LeftButton,Qt::AltModifier,QPoint(75,133));
+    QCOMPARE(c.doc().marks[0].a,QPointF(40,98));
+  }
+  void styleAndProtection(){
+    Mark a{Arrow,{20,25},{80,50},Qt::blue,4},b{Bubble,{110,80},{},Qt::red,3,"Texto"};
+    Mark cover{Cover,{300,20},{350,80},Qt::black,3};
+    Mark fixed=a; fixed.locked=true;
+    c.load({c.doc().image,{a,b,cover,fixed}});
+    c.select(0);c.toggleSelection(2);c.toggleSelection(3);
+    QVERIFY(!c.multiple());
+    a.variant=6;a.color=Qt::green;
+    c.applyPreset(a);
+    c.select(1);b.variant=4;b.fontPixels=18;b.fill=Qt::yellow;
+    c.applyPreset(b);
+    Canvas restored;
+    QVERIFY(restored.restore(c.project()));
+    QCOMPARE(restored.doc().marks[0].variant,6);
+    QCOMPARE(restored.doc().marks[1].variant,4);
+    QCOMPARE(restored.renderImage(),c.renderImage());
+    QCOMPARE(restored.renderImage().pixelColor(320,35),QColor(Qt::black));
+    c.undo();c.undo();
+    QCOMPARE(c.doc().marks[0].color,QColor(Qt::blue));
+    c.defaults[Arrow]=c.defaults[Bubble]=0;
   }
   void paintAndTransform(){
     for(int t:{Box,Oval}){

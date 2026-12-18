@@ -70,6 +70,12 @@ class Canvas : public QWidget {
   QRectF frame;
   QRectF crop;
   Page before;
+  QList<int> others;
+  QList<QLineF> guides;
+  Mark selectionBox(const Page &doc) const;
+  QPointF snap(QPointF delta);
+  void transformSet(QPointF q, bool precise);
+
   double zoom = 1;
   QPointF local(QPointF p) const;
   void commit(Page old);
@@ -84,7 +90,15 @@ protected:
 
 public:
   Canvas();
-  bool grid=true;
+  bool grid=true, snapping=true;
+  QList<int> selection() const {
+    auto ids=others;
+    if(selected>=0) ids.append(selected);
+    return ids;
+  }
+  bool multiple() const { return !others.isEmpty(); }
+  void toggleSelection(int i);
+  void applyPreset(const Mark &style);
   int tool = Move, selected = -1, widthPx = 6;
   QColor ink = "#ffd45c";
   const Page &doc() const { return page; }

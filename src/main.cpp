@@ -152,6 +152,37 @@ class Editor : public QMainWindow {
   QColor currentFill() const {
     return canvas->selected<0?canvas->fills[canvas->tool]:canvas->doc().marks.at(canvas->selected).fill;
   }
+  QPushButton *favorite=new QPushButton("Estilo favorito");
+  QPushButton *organizeSet=new QPushButton("Alinear y distribuir");
+  QList<QShortcut*> toolKeys;
+  const QString defaultKeys="VCFRENTPOHBDXAL";
+  QString keyFor(int i) const {
+    return cfg.value(QString("keys/%1").arg(i),defaultKeys.mid(i,1)).toString();
+  }
+  void preset(bool save){
+    int i=canvas->selected;
+    int t=i<0?canvas->tool:canvas->doc().marks.at(i).type;
+    QString k=QString("favorite/%1/").arg(t);
+    if(save){
+      cfg.setValue(k+"color",canvas->ink);
+      cfg.setValue(k+"width",canvas->widthPx);
+      cfg.setValue(k+"variant",qMax(0,styles->currentIndex()));
+      cfg.setValue(k+"fill",currentFill());
+      cfg.setValue(k+"outline",outline->isChecked());
+      cfg.setValue(k+"pixels",fontSize->value());
+      info("Estilo guardado para "+names[t]);
+    } else {
+      Mark m{};
+      m.type=t;
+      m.color=cfg.value(k+"color").value<QColor>();
+      m.width=cfg.value(k+"width").toInt();
+      m.variant=qBound(0,cfg.value(k+"variant").toInt(),qMax(0,styles->count()-1));
+      m.fill=cfg.value(k+"fill").value<QColor>();
+      m.outline=cfg.value(k+"outline",true).toBool();
+      m.fontPixels=cfg.value(k+"pixels").toInt();
+      canvas->applyPreset(m);
+    }
+  }
   void refreshStyle() {
     QSignalBlocker block(styles);
     styles->clear();
@@ -159,13 +190,13 @@ class Editor : public QMainWindow {
     int t = i >= 0 ? canvas->doc().marks.at(i).type : canvas->tool;
     QString help;
     switch (t) {
-    case Move: help="Selecciona un objeto para editarlo o abre Capas.";break;
+    case Move: help="Ctrl + clic añade o quita objetos. Alt al arrastrar desactiva las guías.";break;
     case Crop: help="Arrastra para recortar. Deshaz con Ctrl+Z."; break;
     case Pen: help="Dibuja a mano alzada. Usa Mover para ajustar el tamaño.";break;
     case Oval: help="Arrastra para dibujar una elipse.";break;
     case Arrow:
       styles->addItems(
-          {"Flecha simple", "Doble punta", "Discontinua", "Línea sin punta", "Flecha curva", "Conector en codo"});
+          {"Flecha simple", "Doble punta", "Discontinua", "Línea sin punta", "Flecha curva", "Conector en codo","Punta sólida"});
       break;
     case Step:
       styles->addItems({"Círculo", "Cuadrado", "Rombo"});
@@ -193,7 +224,7 @@ class Editor : public QMainWindow {
       help = "El grosor regula la intensidad. Para ocultar datos usa Cubrir.";
       break;
     case Bubble:
-      styles->addItems({"Cola izquierda","Cola derecha","Sin cola"});
+      styles->addItems({"Abajo izquierda","Abajo derecha","Sin cola","Arriba izquierda","Arriba derecha"});
       help="Doble clic para editar. Arrastra una esquina para ajustar el tamaño.";break;
     case Text:
       styles->addItems({"Negrita","Normal","Cursiva"});
@@ -236,17 +267,31 @@ class Editor : public QMainWindow {
     if (styles->count())
       styles->setCurrentIndex(i >= 0 ? canvas->doc().marks.at(i).variant
                                      : canvas->defaults[t]);
+    bool many=canvas->multiple();
+    if(mark && Mark::rotates(t) && edit && help.isEmpty()) help="Arrastra el tirador circular para girar. Mayús ajusta el giro a 15°.";
+    favorite->setVisible(!many && t>=Arrow && t!=Cover && t!=Focus && t!=Picture);
+    favorite->setEnabled(edit);
+    organizeSet->setVisible(many);
+    if(many){
+      title->setText(QString("%1 objetos").arg(canvas->selection().size()));
+      for(QWidget *w:QList<QWidget*>{outline,filled,fillButton,color,fontSize,stroke,stepOptions,rotation,styles}) w->hide();
+      help="Arrastra una esquina para escalar o el tirador circular para girar. Mayús ajusta el giro a 15°. Ctrl + clic cambia la selección. Esc la cancela.";
+    }
     propertyHint->setText(help);
     propertyHint->setVisible(!help.isEmpty());
   }
   QPushButton *removeButton=nullptr;
   void applyAppearance() {
+    canvas->snapping=cfg.value("guides",true).toBool();
     canvas->grid=cfg.value("grid",true).toBool();
     canvas->update();
     int px = qBound(16,cfg.value("icons", 20).toInt(),32);
     bool labels = cfg.value("labels", false).toBool();
     for (int i = 0; i < tools.size(); i++) {
       auto b = tools[i];
+      auto key=keyFor(i);
+      toolKeys.at(i)->setKey(QKeySequence(key));
+      b->setToolTip(names[i]+(key.isEmpty()?QString():" · "+key));
       b->setText(labels ? names[i] : QString());
       b->setIconSize(QSize(px, px));
       b->setObjectName("tool");
@@ -289,6 +334,24 @@ class Editor : public QMainWindow {
       page->addWidget(field);
       return field;
     };
+    auto hotkeys=Dialogs::page(pages,"Atajos");
+    hotkeys->addWidget(Dialogs::label("Con el foco en el lienzo, pulsa una letra para elegir herramienta. Cada letra se puede usar una sola vez."));
+    auto keyForm=Dialogs::form(hotkeys);
+    QList<QComboBox*> combos;
+    for(int i=0;i<Picture;i++){
+      auto cb=new QComboBox;
+      cb->addItem("Sin atajo",QString());
+      for(char ch='A';ch<='Z';++ch){
+        QString letter=QString(QChar::fromLatin1(ch));
+        cb->addItem(letter,letter);
+      }
+      cb->setCurrentIndex(qMax(0,cb->findData(keyFor(i))));
+      keyForm->addRow(names[i],cb);
+      combos<<cb;
+    }
+    button(hotkeys,"Restablecer atajos",[this,combos]{
+      for(int i=0;i<combos.size();++i) combos[i]->setCurrentIndex(combos[i]->findData(defaultKeys.mid(i,1)));
+    })->setAutoDefault(false);
     auto icon=spin(16,32,cfg.value("icons",20).toInt()," px");
     auto width=spin(1,36,cfg.value("width",6).toInt()," px");
     auto gap=spin(0,500,cfg.value("gap",16).toInt()," px");
@@ -296,6 +359,7 @@ class Editor : public QMainWindow {
     form->addRow("Tamaño de iconos",Dialogs::slider(*icon,"Tamaño de iconos"));
     auto labels=check(editor,"Mostrar nombres de herramientas",cfg.value("labels",false).toBool());
     auto grid=check(editor,"Mostrar cuadrícula de puntos",canvas->grid);
+    auto guides=check(editor,"Ajustar a guías al mover",canvas->snapping);
     auto sample=new QHBoxLayout;
     editor->addLayout(sample);
     auto group=new QButtonGroup(&d);
@@ -341,8 +405,25 @@ class Editor : public QMainWindow {
     engines->setAutoDefault(false);
     text->addWidget(Dialogs::label("Los cambios de motores se guardan en su propia ventana."));
     text->addStretch();
-    Dialogs::footer(d,root,"Guardar");
+    auto buttons=Dialogs::footer(d,root,"Guardar",false);
+    connect(buttons,&QDialogButtonBox::accepted,&d,[&]{
+      QMap<QString,int> used;
+      for(int i=0;i<combos.size();++i){
+        auto key=combos[i]->currentData().toString();
+        if(key.isEmpty()) continue;
+        if(used.contains(key)){
+          pages->setCurrentWidget(pages->widget(3));
+          combos[i]->setFocus();
+          QMessageBox::information(&d,"Atajo repetido",key+" está asignada a "+names[used[key]]+" y "+names[i]+". Elige otra letra.");
+          return;
+        }
+        used[key]=i;
+      }
+      d.accept();
+    });
     if(!d.exec()) return;
+    for(int i=0;i<combos.size();++i) cfg.setValue(QString("keys/%1").arg(i),combos[i]->currentData());
+    cfg.setValue("guides",guides->isChecked());
     cfg.setValue("loupeMarker",marker->currentIndex());
     cfg.setValue("icons",icon->value());
     cfg.setValue("labels",labels->isChecked());
@@ -449,7 +530,7 @@ class Editor : public QMainWindow {
     for(int row=0;row<layers->count();++row){
       auto item=new QListWidgetItem(layers->item(row)->text(),&list);
       const auto &m=canvas->doc().marks.at(layers->count()-1-row);
-      item->setCheckState(!m.locked && m.type!=Cover && row==layers->currentRow()?Qt::Checked:Qt::Unchecked);
+      item->setCheckState(!m.locked && m.type!=Cover && canvas->selection().contains(layers->count()-1-row)?Qt::Checked:Qt::Unchecked);
       if(m.locked || m.type==Cover) item->setFlags(Qt::NoItemFlags);
     }
     layout.addWidget(&list);
@@ -684,7 +765,7 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.16.0");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.17.0");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -700,9 +781,10 @@ class Editor : public QMainWindow {
     locked->setChecked(mark && mark->locked);
     shown->setEnabled(mark && !mark->locked && mark->type!=Cover);
     shown->setChecked(mark && mark->visible);
-    opacity->setVisible(mark && mark->type!=Cover && mark->type!=Focus);
+    opacity->setVisible(!canvas->multiple() && mark && mark->type!=Cover && mark->type!=Focus);
     opacity->setEnabled(shown->isEnabled() && mark->type!=Focus);
     opacity->setValue(mark?mark->opacity:100);
+    if(canvas->multiple()){titleEdit->setEnabled(false);shown->setEnabled(false);locked->setEnabled(false);}
     bool editable=!mark || canvas->movable(canvas->selected);
     styles->setEnabled(editable);
     stroke->setEnabled(editable);
@@ -845,7 +927,7 @@ public:
     for (int t : {Arrow, Step, Box, Lens, Picture,Text,Bubble,Focus,Mosaic,Blur})
       canvas->defaults[t] =
           qBound(0, cfg.value(QString("style/%1").arg(t), 0).toInt(),
-                 (t==Step || t==Text || t==Bubble) ? 2 : t==Arrow ? 5 : (t==Focus || t==Mosaic || t==Blur)?1:3);
+                 (t==Step || t==Text) ? 2 : t==Bubble ? 4 : t==Arrow ? 6 : (t==Focus || t==Mosaic || t==Blur)?1:3);
     for (int i = 0; i < Picture; i++) {
       if(i==Arrow || i==Cover || i==Mosaic){
         auto rule=new QFrame;
@@ -860,6 +942,10 @@ public:
       b->setStyleSheet("text-align:left;padding-left:9px");
       b->setToolTip(names[i]);
       b->setAccessibleName(names[i]);
+      auto key=new QShortcut(canvas);
+      key->setContext(Qt::WidgetShortcut);
+      connect(key,&QShortcut::activated,b,&QPushButton::click);
+      toolKeys<<key;
       tools << b;
     }
     left->addStretch();
@@ -1040,6 +1126,26 @@ public:
     box->addWidget(rotation);
     connect(rotation,&QSpinBox::valueChanged,canvas,&Canvas::rotateMark);
     box->addWidget(opacity);
+    auto menu=new QMenu(favorite);
+    favorite->setMenu(menu);
+    auto apply=menu->addAction("Aplicar estilo guardado",this,[this]{preset(false);});
+    menu->addAction("Guardar estilo actual",this,[this]{preset(true);});
+    connect(menu,&QMenu::aboutToShow,this,[this,apply]{
+      int i=canvas->selected;
+      int t=i<0?canvas->tool:canvas->doc().marks.at(i).type;
+      apply->setEnabled(cfg.contains(QString("favorite/%1/color").arg(t)));
+    });
+    box->addWidget(favorite);
+    box->addWidget(organizeSet);
+    auto operations=new QMenu(organizeSet);
+    organizeSet->setMenu(operations);
+    QStringList ops={"Izquierda","Centro horizontal","Derecha","Arriba","Centro vertical","Abajo","Distribuir horizontalmente","Distribuir verticalmente","Agrupar para mover"};
+    for(int j=0;j<ops.size();++j){
+      if(j==3 || j==6 || j==8) operations->addSeparator();
+      operations->addAction(ops[j],this,[this,j]{
+        if(!canvas->arrange(canvas->selection(),j)) info("Para distribuir, selecciona tres objetos con espacio suficiente.");
+      });
+    }
     propertyHint->setWordWrap(true);
     box->addWidget(propertyHint);
     propertyHint->setStyleSheet("color:#b4c6df");
