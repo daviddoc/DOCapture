@@ -1,3 +1,5 @@
+#include "dialogs.h"
+#include "actionbar.h"
 #include "pdfview.h"
 #include "texttools.h"
 #include <QPdfSelection>
@@ -132,7 +134,11 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
   d.setWindowFlag(Qt::WindowMaximizeButtonHint);
   d.resize(QSize(1160, 810).boundedTo(
       owner->screen()->availableGeometry().size() * 0.92));
-  auto row = new QHBoxLayout(&d);
+  auto root=new QVBoxLayout(&d);
+  auto bar=new ActionBar;
+  root->addLayout(bar);
+  auto row=new QHBoxLayout;
+  root->addLayout(row,1);
   QListWidget list;
   list.setFixedWidth(129);
   list.setIconSize({94, 110});
@@ -149,8 +155,7 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
   row->addWidget(&list);
   auto center = new QVBoxLayout;
   row->addLayout(center, 1);
-  auto bar = new QHBoxLayout;
-  center->addLayout(bar);
+
   QSpinBox number;
   number.setRange(1, pdf.pageCount());
   number.setPrefix("Página ");
@@ -164,8 +169,26 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
     QObject::connect(b, &QPushButton::clicked, &d, fn);
     return b;
   };
-  button(bar, "‹", [&] { number.stepDown(); });
-  button(bar, "›", [&] { number.stepUp(); });
+  auto pageButton=[&](int direction){
+    auto b=button(bar,"",[&,direction]{number.stepBy(direction);});
+    QPixmap icon(32,32);icon.fill(Qt::transparent);
+    QPainter painter(&icon);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(QColor("#b9d8ff"),3,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+    painter.drawPolyline(QPolygon{{16-4*direction,7},{16+5*direction,16},{16-4*direction,25}});
+    painter.end();
+    b->setIcon(QIcon(icon));
+    b->setAccessibleName(direction>0?"Página siguiente":"Página anterior");
+    b->setToolTip(b->accessibleName());
+    auto update=[b,&number,direction]{b->setEnabled(direction>0?number.value()<number.maximum():number.value()>1);};
+    QObject::connect(&number,&QSpinBox::valueChanged,b,update);
+    update();
+  };
+  pageButton(-1);pageButton(1);
+  auto thumbsToggle=button(bar,"Miniaturas",[&]{list.setVisible(list.isHidden());});
+  thumbsToggle->setCheckable(true);
+  thumbsToggle->setChecked(d.width()>=900);
+  list.setVisible(thumbsToggle->isChecked());
   bar->addStretch();
   QScrollArea area;
   center->addWidget(&area, 1);
@@ -211,8 +234,9 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
     zoom = qMin(6., zoom * 1.25);
     showPage();
   });
-  center->addWidget(
-      new QLabel("Arrastra sobre la página para seleccionar una zona."));
+  auto hint=Dialogs::label("");
+  center->addWidget(hint);
+  new Dialogs::Resize(&area,&d,showPage);
   QObject::connect(&number, &QSpinBox::valueChanged, &d, [&](int n) {
     sheet->clearRegion();
     list.setCurrentRow(n - 1);
@@ -237,10 +261,12 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
   });
   thumbs.start(85);
   QTimer::singleShot(0, &d, showPage);
-  auto side = new QVBoxLayout;
-  row->addLayout(side);
-  side->setSpacing(8);
-  side->addWidget(new QLabel("<b>Página o selección</b>"));
+  auto rail=new QVBoxLayout;
+  row->addLayout(rail);
+  auto tabs=new QTabWidget;
+  tabs->setFixedWidth(qBound(265,d.fontMetrics().horizontalAdvance("Extraer imágenes internas")+68,420));
+  rail->addWidget(tabs,1);
+  auto side=Dialogs::page(tabs,"Selección");
   QCheckBox digital("Seleccionar texto digital");
   side->addWidget(&digital);
   QImage result;
@@ -288,6 +314,7 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
   auto switchMode = [&](bool on) {
     sheet->clearRegion();
     sheet->textMode = on;
+    hint->setText(on?"Arrastra sobre las palabras para seleccionar texto digital.":"Arrastra para recortar una zona. Sin selección se usa la página completa.");
     sheet->setCursor(on ? Qt::IBeamCursor : Qt::CrossCursor);
     for (auto button : {editImage, copyImage, recognize})
       button->setVisible(!on);
@@ -304,19 +331,22 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
                        copyImage->click();
                    });
   button(side, "Quitar selección", [&] { sheet->clearRegion(); });
-  side->addSpacing(14);
-  side->addWidget(new QLabel("<b>Páginas completas</b>"));
+  side->addStretch();
+  side=Dialogs::page(tabs,"Páginas");
+  side->addWidget(Dialogs::label("Intervalo de páginas","subhead"));
   QLineEdit range(
       pdf.pageCount() == 1 ? "1" : "1-" + QString::number(pdf.pageCount()));
   range.setPlaceholderText("Ej. 1-3, 5");
   range.setMaxLength(512);
   range.setAccessibleName("Intervalo de páginas");
   side->addWidget(&range);
+  side->addWidget(Dialogs::label("Ejemplo: 1-3, 5"));
   button(side, "Solo página actual",
          [&] { range.setText(QString::number(number.value())); });
   QComboBox mode;
   mode.addItems({"Automático · texto u OCR", "Texto digital",
                  "OCR de todas las páginas", "Conservar columnas"});
+  side->addWidget(Dialogs::label("Lectura de texto","subhead"));
   side->addWidget(&mode);
   auto interval = [&] {
     auto ids = pages(range.text(), pdf.pageCount());
@@ -456,7 +486,7 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
   button(side, "Exportar páginas PNG", [&] { process(1); });
   button(side, "Extraer imágenes internas", [&] { process(2); });
   side->addStretch();
-  button(side, "Cerrar", [&] { d.reject(); });
+  button(rail, "Cerrar", [&] { d.reject(); });
   d.exec();
   return result;
 }

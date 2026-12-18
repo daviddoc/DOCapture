@@ -84,6 +84,7 @@ protected:
 
 public:
   Canvas();
+  bool grid=true;
   int tool = Move, selected = -1, widthPx = 6;
   QColor ink = "#ffd45c";
   const Page &doc() const { return page; }

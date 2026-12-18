@@ -55,7 +55,7 @@ private slots:
         p.drawImage(QRect(i*240+22,54,196,200),shots[i],QRect(182,165,196,200));
       }
       p.end();
-      QVERIFY(out.save("DOCapture-Lupa-0.15.0.png"));
+      QVERIFY(out.save("DOCapture-Lupa-0.16.0.png"));
     }
   }
   void layerControls(){

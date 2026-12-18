@@ -1,3 +1,5 @@
+#include "dialogs.h"
+#include "actionbar.h"
 #include "texttools.h"
 namespace TextTools {
 void review(QWidget *owner, QString raw, QString title) {
@@ -12,7 +14,7 @@ void review(QWidget *owner, QString raw, QString title) {
   auto changes = suggest(source);
   QDialog dlg(owner);
   dlg.setWindowTitle("DOCapture · Revisar texto");
-  dlg.resize(1140, 670);
+  Dialogs::size(dlg,1140,670);
   auto root = new QVBoxLayout(&dlg);
   root->setContentsMargins(16, 16, 16, 16);
   root->setSpacing(10);
@@ -20,13 +22,16 @@ void review(QWidget *owner, QString raw, QString title) {
   root->addLayout(line);
   auto heading = new QLabel;
   heading->setTextFormat(Qt::PlainText);
-  heading->setText("REVISIÓN   /   " + title);
+  heading->setText(title);
+  heading->setToolTip(title);
+  heading->setWordWrap(true);
+  heading->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+  heading->setMaximumHeight(48);
   heading->setStyleSheet("color:#60a5fa;font-weight:bold");
-  line->addWidget(heading);
-  line->addStretch();
+  line->addWidget(heading,1);
   auto status = new QLabel;
   line->addWidget(status);
-  auto tools = new QHBoxLayout;
+  auto tools = new ActionBar;
   root->addLayout(tools);
   auto button = [&](QHBoxLayout *layout, QString text) {
     auto b = new QPushButton(text);
@@ -39,8 +44,13 @@ void review(QWidget *owner, QString raw, QString title) {
   auto filter = new QComboBox;
   filter->addItems({"Todos los cambios", "Guiones", "Párrafos", "Espacios",
                     "Cabeceras y pies"});
-  tools->addWidget(filter);
   tools->addStretch();
+  tools->addWidget(filter);
+  auto switcher=new QTabBar;
+  switcher->setAccessibleName("Panel de revisión");
+  for(auto label:{"Original","Cambios","Propuesta"}) switcher->addTab(label);
+  switcher->setCurrentIndex(2);
+  root->addWidget(switcher);
   auto splitter = new QSplitter;
   root->addWidget(splitter, 1);
   auto orig = new QPlainTextEdit, proposal = new QPlainTextEdit;
@@ -56,7 +66,20 @@ void review(QWidget *owner, QString raw, QString title) {
   pane("Original", orig);
   pane("Cambios", list);
   pane("Propuesta editable", proposal);
-  splitter->setSizes({365, 330, 365});
+  splitter->setChildrenCollapsible(false);
+  splitter->setHandleWidth(5);
+  bool wasSmall=true;
+  auto adapt=[&]{
+    bool small=dlg.width()<960;
+    switcher->setVisible(small);
+    for(int i=0;i<3;i++)
+      splitter->widget(i)->setVisible(!small || i==switcher->currentIndex());
+    if(!small && wasSmall) splitter->setSizes({365,330,365});
+    wasSmall=small;
+  };
+  new Dialogs::Resize(&dlg,&dlg,adapt);
+  QObject::connect(switcher,&QTabBar::currentChanged,&dlg,adapt);
+  adapt();
   for (auto t : {orig, proposal}) {
     t->setStyleSheet("QPlainTextEdit{padding:9px;font-size:15px;selection-"
                      "background-color:#1e3a5f;}");
@@ -97,18 +120,18 @@ void review(QWidget *owner, QString raw, QString title) {
     row->setToolTip(
         "Marca para aplicar o desmarca para conservar el original.");
   }
-  auto guide = new QLabel(
-      "Casilla turquesa · cambio aplicado     /     Casilla vacía · original "
-      "conservado     /     ↵ salto de línea     /     · espacio");
-  guide->setWordWrap(true);
-  guide->setStyleSheet("color:#b4c6cf;font-size:12px");
+  auto guide=Dialogs::label("Marca los cambios que quieras aplicar. La propuesta se puede editar antes de copiar o guardar.");
   root->addWidget(guide);
-  auto foot = new QHBoxLayout;
+  auto foot=new ActionBar;
   root->addLayout(foot);
-  auto restore = button(foot, "Restaurar original");
+  auto restore=button(foot,"Restaurar original");
   foot->addStretch();
-  auto txt = button(foot, "Guardar TXT"), md = button(foot, "Guardar MD"),
-       copy = button(foot, "Copiar propuesta"), close = button(foot, "Cerrar");
+  auto exportButton=button(foot,"Guardar");
+  auto exportMenu=new QMenu(exportButton);
+  auto txt=exportMenu->addAction("Texto (.txt)");
+  auto md=exportMenu->addAction("Markdown (.md)");
+  exportButton->setMenu(exportMenu);
+  auto copy=button(foot,"Copiar propuesta"), close=button(foot,"Cerrar");
   copy->setObjectName("primary");
   auto accepted = [&]() {
     return std::count_if(changes.cbegin(), changes.cend(),
@@ -227,8 +250,8 @@ void review(QWidget *owner, QString raw, QString title) {
     else
       status->setText("Guardado en UTF-8");
   };
-  QObject::connect(txt, &QPushButton::clicked, &dlg, [&] { save(false); });
-  QObject::connect(md, &QPushButton::clicked, &dlg, [&] { save(true); });
+  QObject::connect(txt, &QAction::triggered, &dlg, [&] { save(false); });
+  QObject::connect(md, &QAction::triggered, &dlg, [&] { save(true); });
   QObject::connect(close, &QPushButton::clicked, &dlg, &QDialog::accept);
   refresh();
   if (changes.isEmpty()) {
@@ -237,6 +260,7 @@ void review(QWidget *owner, QString raw, QString title) {
     all->setEnabled(false);
     none->setEnabled(false);
     filter->setEnabled(false);
+    guide->setText("No hay correcciones sugeridas. Puedes editar el texto directamente.");
   }
   dlg.exec();
 }

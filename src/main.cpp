@@ -1,3 +1,4 @@
+#include "dialogs.h"
 #include "actionbar.h"
 #include "canvas.h"
 #include "capture.h"
@@ -240,6 +241,8 @@ class Editor : public QMainWindow {
   }
   QPushButton *removeButton=nullptr;
   void applyAppearance() {
+    canvas->grid=cfg.value("grid",true).toBool();
+    canvas->update();
     int px = qBound(16,cfg.value("icons", 20).toInt(),32);
     bool labels = cfg.value("labels", false).toBool();
     for (int i = 0; i < tools.size(); i++) {
@@ -269,48 +272,96 @@ class Editor : public QMainWindow {
   }
   void settingsDialog() {
     QDialog d(this);
-    d.setWindowTitle("Preferencias del editor");
-    QFormLayout form(&d);
-    QSpinBox icon;
-    icon.setRange(16, 32);
-    icon.setValue(cfg.value("icons", 20).toInt());
-    icon.setSuffix(" px");
-    QCheckBox labels("Mostrar nombres de herramientas");
-    labels.setChecked(cfg.value("labels", false).toBool());
-    QSpinBox gap;
-    gap.setRange(0, 500);
-    gap.setValue(cfg.value("gap", 16).toInt());
-    gap.setSuffix(" px");
-    QSpinBox width;
-    width.setRange(1, 36);
-    width.setValue(cfg.value("width", 6).toInt());
-    form.addRow("Tamaño de iconos", &icon);
-    form.addRow(&labels);
-    form.addRow("Espacio entre imágenes", &gap);
-    form.addRow("Grosor al iniciar", &width);
-    QComboBox marker;
-    marker.addItems({"Cruz","Cuadrado","Cruz y cuadrado"});
-    marker.setCurrentIndex(qBound(0,cfg.value("loupeMarker",0).toInt(),2));
-    form.addRow("Mira de la lupa (X)",&marker);
-    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    form.addRow(&buttons);
-    connect(&buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
-    connect(&buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
-    if (d.exec()) {
-      cfg.setValue("loupeMarker",marker.currentIndex());
-      cfg.setValue("icons", icon.value());
-      cfg.setValue("labels", labels.isChecked());
-      cfg.setValue("gap", gap.value());
-      cfg.setValue("width", width.value());
-      applyAppearance();
+    auto root=Dialogs::root(d,"Preferencias",665,464);
+    auto pages=new QTabWidget;
+    root->addWidget(pages,1);
+    auto editor=Dialogs::page(pages,"Editor");
+    auto capture=Dialogs::page(pages,"Captura");
+    auto text=Dialogs::page(pages,"Texto y OCR");
+    auto spin=[](int lo,int hi,int value,QString unit){
+      auto field=new QSpinBox;
+      field->setRange(lo,hi);field->setSuffix(unit);field->setValue(value);
+      return field;
+    };
+    auto check=[](QVBoxLayout *page,QString title,bool state){
+      auto field=new QCheckBox(title);
+      field->setChecked(state);
+      page->addWidget(field);
+      return field;
+    };
+    auto icon=spin(16,32,cfg.value("icons",20).toInt()," px");
+    auto width=spin(1,36,cfg.value("width",6).toInt()," px");
+    auto gap=spin(0,500,cfg.value("gap",16).toInt()," px");
+    auto form=Dialogs::form(editor);
+    form->addRow("Tamaño de iconos",Dialogs::slider(*icon,"Tamaño de iconos"));
+    auto labels=check(editor,"Mostrar nombres de herramientas",cfg.value("labels",false).toBool());
+    auto grid=check(editor,"Mostrar cuadrícula de puntos",canvas->grid);
+    auto sample=new QHBoxLayout;
+    editor->addLayout(sample);
+    auto group=new QButtonGroup(&d);
+    for(int t:{Move,Arrow,Box,Text}){
+      auto b=new QPushButton(toolIcon(t),names[t]);
+      b->setAccessibleName(names[t]);
+      b->setToolTip(names[t]);
+      b->setFocusPolicy(Qt::NoFocus);
+      b->setAutoDefault(false);
+      b->setCheckable(true);
+      b->setChecked(t==Move);
+      b->setObjectName("tool");
+      group->addButton(b);
+      sample->addWidget(b);
+      auto show=[=,this]{b->setIconSize({icon->value(),icon->value()});b->setText(labels->isChecked()?names[t]:QString());};
+      connect(labels,&QCheckBox::toggled,b,show);
+      connect(icon,&QSpinBox::valueChanged,b,show);
+      show();
     }
+    sample->addStretch();
+    editor->addWidget(Dialogs::label("Anotación y composición","subhead"));
+    auto drawing=Dialogs::form(editor);
+    drawing->addRow("Grosor al iniciar",width);
+    drawing->addRow("Espacio entre imágenes",gap);
+    editor->addStretch();
+    auto marker=new QComboBox;
+    marker->addItems({"Cruz","Cuadrado","Cruz y cuadrado"});
+    marker->setCurrentIndex(qBound(0,cfg.value("loupeMarker",0).toInt(),2));
+    auto wait=spin(0,60,delay->value()," s");
+    auto grab=Dialogs::form(capture);
+    grab->addRow("Retardo",wait);
+    grab->addRow("Mira de la lupa",marker);
+    auto select=check(capture,"Seleccionar región al capturar",region->isChecked());
+    capture->addWidget(Dialogs::label("Durante la selección, pulsa X para cambiar la mira y M para mostrar u ocultar la lupa."));
+    capture->addWidget(Dialogs::label("Elige el monitor y el método de captura en la flecha junto a Capturar."));
+    capture->addStretch();
+    auto lens=check(text,"Iniciar Lens en modo Rectángulo",cfg.value("lens/rectangle",true).toBool());
+    auto join=check(text,"Unir líneas de cada zona",cfg.value("lens/join",false).toBool());
+    auto enlarge=check(text,"Ampliar la imagen antes del OCR",cfg.value("text/large",false).toBool());
+    text->addWidget(Dialogs::label("Lens recuerda el último modo utilizado. Selecciona varias etiquetas con Ctrl y arrastrar."));
+    text->addWidget(Dialogs::label("Reconocimiento local","subhead"));
+    auto engines=button(text,"Configurar motores e idiomas…",[this,&d]{TextTools::engines(&d,cfg);});
+    engines->setAutoDefault(false);
+    text->addWidget(Dialogs::label("Los cambios de motores se guardan en su propia ventana."));
+    text->addStretch();
+    Dialogs::footer(d,root,"Guardar");
+    if(!d.exec()) return;
+    cfg.setValue("loupeMarker",marker->currentIndex());
+    cfg.setValue("icons",icon->value());
+    cfg.setValue("labels",labels->isChecked());
+    cfg.setValue("gap",gap->value());
+    cfg.setValue("width",width->value());
+    cfg.setValue("grid",grid->isChecked());
+    cfg.setValue("lens/rectangle",lens->isChecked());
+    cfg.setValue("lens/join",join->isChecked());
+    cfg.setValue("text/large",enlarge->isChecked());
+    delay->setValue(wait->value());
+    region->setChecked(select->isChecked());
+    applyAppearance();
   }
   void numbers() {
     if (canvas->doc().image.isNull())
       return;
     QDialog d(this);
-    d.setWindowTitle("Numeración de pasos");
-    QFormLayout form(&d);
+    auto root=Dialogs::root(d,"Numeración de pasos",440,240);
+    auto &form=*Dialogs::form(root);
     QComboBox format;
     format.addItems({"1, 2, 3…", "A, B, C…"});
     format.setCurrentIndex(canvas->doc().letters);
@@ -319,10 +370,18 @@ class Editor : public QMainWindow {
     first.setValue(canvas->doc().first);
     form.addRow("Secuencia", &format);
     form.addRow("Posición inicial", &first);
-    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    form.addRow(&buttons);
-    connect(&buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
-    connect(&buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+    auto example=Dialogs::label({},"subhead");
+    root->addWidget(example);
+    auto showSample=[&]{
+      Page p;
+      p.first=first.value();p.letters=format.currentIndex()==1;
+      example->setText(p.label(0)+"      "+p.label(1)+"      "+p.label(2));
+    };
+    connect(&format,&QComboBox::currentIndexChanged,&d,showSample);
+    connect(&first,&QSpinBox::valueChanged,&d,showSample);
+    showSample();
+    root->addStretch();
+    Dialogs::footer(d,root,"Aplicar");
     if (d.exec())
       canvas->numbering(first.value(), format.currentIndex() == 1);
   }
@@ -333,11 +392,10 @@ class Editor : public QMainWindow {
       return;
     }
     QDialog d(this);
-    d.setWindowTitle("Color del fondo");
-    QFormLayout form(&d);
-    QLabel preview;
-    preview.setAlignment(Qt::AlignCenter);
-    form.addRow(&preview);
+    auto root=Dialogs::root(d,"Ajustes de color",640,530);
+    Dialogs::Preview preview;
+    root->addWidget(&preview,1);
+    auto &form=*Dialogs::form(root);
     Canvas mini;
     mini.load({doc.image.scaled(480, 260, Qt::KeepAspectRatio,
                                 Qt::SmoothTransformation),
@@ -350,26 +408,26 @@ class Editor : public QMainWindow {
     b.setValue(doc.brightness);
     c.setValue(doc.contrast);
     s.setValue(doc.saturation);
-    form.addRow("Brillo", &b);
-    form.addRow("Contraste", &c);
-    form.addRow("Saturación", &s);
+    form.addRow("Brillo", Dialogs::slider(b,"Brillo"));
+    form.addRow("Contraste", Dialogs::slider(c,"Contraste"));
+    form.addRow("Saturación", Dialogs::slider(s,"Saturación"));
+    QCheckBox compare("Ver original");
+    root->addWidget(&compare);
     auto updateSample = [&] {
       mini.colors(b.value(), c.value(), s.value());
-      preview.setPixmap(QPixmap::fromImage(mini.renderImage()));
+      preview.display(compare.isChecked()?mini.doc().image:mini.renderImage());
     };
     updateSample();
     for (auto spin : {&b, &c, &s})
       connect(spin, &QSpinBox::valueChanged, &d, updateSample);
-    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    form.addRow(&buttons);
+    connect(&compare,&QCheckBox::toggled,&d,updateSample);
+    auto &buttons=*Dialogs::footer(d,root,"Aplicar");
     auto reset = buttons.addButton("Restablecer", QDialogButtonBox::ResetRole);
     connect(reset, &QPushButton::clicked, &d, [&] {
       b.setValue(0);
       c.setValue(0);
       s.setValue(0);
     });
-    connect(&buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
-    connect(&buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
     if (d.exec())
       canvas->colors(b.value(), c.value(), s.value());
   }
@@ -383,8 +441,7 @@ class Editor : public QMainWindow {
   void arrangeDialog(){
     if(!layers->count()){info("Añade objetos al lienzo primero.");return;}
     QDialog d(this);
-    d.setWindowTitle("Organizar capas");
-    QVBoxLayout layout(&d);
+    auto &layout=*Dialogs::root(d,"Organizar capas",510,470);
     QLabel note("Marca las capas que quieras organizar. Para mover un grupo, arrastra uno de sus objetos con Mover.");
     note.setWordWrap(true);
     layout.addWidget(&note);
@@ -392,7 +449,7 @@ class Editor : public QMainWindow {
     for(int row=0;row<layers->count();++row){
       auto item=new QListWidgetItem(layers->item(row)->text(),&list);
       const auto &m=canvas->doc().marks.at(layers->count()-1-row);
-      item->setCheckState(row==layers->currentRow()?Qt::Checked:Qt::Unchecked);
+      item->setCheckState(!m.locked && m.type!=Cover && row==layers->currentRow()?Qt::Checked:Qt::Unchecked);
       if(m.locked || m.type==Cover) item->setFlags(Qt::NoItemFlags);
     }
     layout.addWidget(&list);
@@ -401,9 +458,19 @@ class Editor : public QMainWindow {
       "Alinear arriba","Centrar en vertical","Alinear abajo","Igualar espacios horizontales",
       "Igualar espacios verticales","Agrupar para mover","Desagrupar"});
     layout.addWidget(&action);
-    QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
-    layout.addWidget(&buttons);
-    connect(&buttons,&QDialogButtonBox::rejected,&d,&QDialog::reject);
+    auto count=Dialogs::label("");
+    layout.addWidget(count);
+    auto &buttons=*Dialogs::footer(d,&layout,"Aplicar",false);
+    auto validate=[&]{
+      int n=0;
+      for(int i=0;i<list.count();++i) if(list.item(i)->checkState()==Qt::Checked) ++n;
+      int op=action.currentIndex(),min=op==9?1:op==6||op==7?3:2;
+      count->setText(QString("Capas seleccionadas: %1. Mínimo necesario: %2.").arg(n).arg(min));
+      buttons.button(QDialogButtonBox::Ok)->setEnabled(n>=min);
+    };
+    connect(&list,&QListWidget::itemChanged,&d,validate);
+    connect(&action,&QComboBox::currentIndexChanged,&d,validate);
+    validate();
     connect(&buttons,&QDialogButtonBox::accepted,&d,[&]{
       QList<int> ids;
       for(int row=0;row<list.count();++row)
@@ -412,24 +479,46 @@ class Editor : public QMainWindow {
       if(canvas->arrange(ids,action.currentIndex())) d.accept();
       else QMessageBox::information(&d,"Organizar","Selecciona dos capas visibles sin agrupar o tres con espacio suficiente para distribuir. Para desagrupar basta un miembro de un grupo desbloqueado.");
     });
-    d.resize(410,410);
+
     d.exec();
   }
   void frameDialog(){
     if(canvas->doc().image.isNull()){info("Abre una captura primero.");return;}
     QDialog d(this);
-    d.setWindowTitle("Marco degradado");
-    QFormLayout form(&d);
+    auto root=Dialogs::root(d,"Marco degradado",580,515);
+    Dialogs::Preview preview;
+    root->addWidget(&preview,1);
+    auto &form=*Dialogs::form(root);
     QSpinBox margin;
     margin.setRange(0,300);
     margin.setSuffix(" px");
     margin.setValue(canvas->doc().margin);
     margin.setSpecialValueText("Sin marco");
-    form.addRow("Margen", &margin);
+    form.addRow("Margen",Dialogs::slider(margin,"Margen"));
     QColor a=canvas->doc().start,b=canvas->doc().end;
+    auto original=canvas->renderImage();
+    auto old=canvas->doc().margin;
+    if(old) original=original.copy(QRect(QPoint(old,old),canvas->doc().image.size()));
+    auto size=original.size();
+    if(original.width()>720 || original.height()>400)
+      original=original.scaled(720,400,Qt::KeepAspectRatio,Qt::SmoothTransformation);
+    auto updatePreview=[&]{
+      int k=qRound(margin.value()*original.width()/double(qMax(1,size.width())));
+      QImage out(original.size()+QSize(k*2,k*2),QImage::Format_ARGB32_Premultiplied);
+      QPainter painter(&out);
+      QLinearGradient g(0,0,out.width(),out.height());
+      g.setColorAt(0,a);g.setColorAt(1,b);
+      painter.fillRect(out.rect(),g);
+      painter.drawImage(k,k,original);
+      painter.end();
+      preview.display(out);
+    };
+    connect(&margin,&QSpinBox::valueChanged,&d,updatePreview);
+    updatePreview();
     auto swatch=[&](QString label,QColor &c){
       auto btn=new QPushButton(c.name());
-      auto paint=[btn,&c]{
+      auto paint=[btn,&c,&updatePreview]{
+        updatePreview();
         btn->setText(c.name());
         btn->setStyleSheet("background:"+c.name()+";color:"+(c.lightness()>130?"black":"white"));
       };
@@ -442,10 +531,7 @@ class Editor : public QMainWindow {
     };
     swatch("Arriba a la izquierda",a);
     swatch("Abajo a la derecha",b);
-    QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
-    form.addRow(&buttons);
-    connect(&buttons,&QDialogButtonBox::accepted,&d,&QDialog::accept);
-    connect(&buttons,&QDialogButtonBox::rejected,&d,&QDialog::reject);
+    Dialogs::footer(d,root,"Aplicar");
     if(d.exec()) canvas->backdrop(margin.value(),a,b);
   }
   void combine() {
@@ -455,15 +541,35 @@ class Editor : public QMainWindow {
     if (paths.isEmpty())
       return;
     QStringList modes = {"Superponer", "Añadir a la derecha", "Añadir debajo"};
-    auto m = QInputDialog::getItem(this, "Composición", "Colocación", modes, 2,
-                                   false);
-    if (m.isEmpty())
-      return;
+    QDialog d(this);
+    auto root=Dialogs::root(d,"Composición",500,340);
+    auto form=Dialogs::form(root);
+    QComboBox mode;
+    mode.addItems(modes);mode.setCurrentIndex(2);
+    QSpinBox spacing;
+    spacing.setRange(0,500);spacing.setSuffix(" px");
+    spacing.setValue(cfg.value("gap",16).toInt());
+    form->addRow("Colocación",&mode);
+    form->addRow("Separación",&spacing);
+    connect(&mode,&QComboBox::currentIndexChanged,&d,[&](int i){spacing.setEnabled(i!=0);});
+    auto files=new QListWidget;
+    files->setAccessibleName("Orden de las imágenes");
+    files->setDragDropMode(QAbstractItemView::InternalMove);
+    for(const auto &file:paths){
+      auto item=new QListWidgetItem(QFileInfo(file).fileName(),files);
+      item->setData(Qt::UserRole,file);
+      item->setToolTip(file);
+    }
+    root->addWidget(Dialogs::label("Arrastra los archivos para cambiar el orden."));
+    root->addWidget(files,1);
+    Dialogs::footer(d,root,"Añadir");
+    if(!d.exec()) return;
+    paths.clear();
+    for(int i=0;i<files->count();++i) paths<<files->item(i)->data(Qt::UserRole).toString();
     for (auto &path : paths) {
       QImageReader rd(path);
       rd.setAutoTransform(true);
-      if (!canvas->insertImage(rd.read(), modes.indexOf(m),
-                               cfg.value("gap", 16).toInt())) {
+      if (!canvas->insertImage(rd.read(),mode.currentIndex(),spacing.value())) {
         QMessageBox::warning(this, "Composición",
                              "No se pudo añadir " + path +
                                  ". Comprueba el formato y el límite de 32 "
@@ -578,7 +684,7 @@ class Editor : public QMainWindow {
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.15.0");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.16.0");
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -781,7 +887,10 @@ public:
       tabs->addTab(w,name);
       return col;
     };
-    auto box=new QVBoxLayout(options);
+    auto grabRoot=Dialogs::root(*options,"Opciones de captura",435,430);
+    auto grabScroll=new QScrollArea;
+    grabRoot->addWidget(grabScroll,1);
+    auto box=Dialogs::scroll(grabScroll);
     monitors();
     screens->setVisible(!Capture::portal());
     box->addWidget(screens);
@@ -874,7 +983,8 @@ public:
       refresh->hide();
       shortcut->hide();
     }
-    button(box,"Listo",[options]{options->accept();})->setObjectName("primary");
+    box->addStretch();
+    button(grabRoot,"Listo",[options]{options->accept();})->setObjectName("primary");
     box=tab("Propiedades");
     title->setStyleSheet("font-weight:bold;font-size:16px;padding-bottom:4px");
     box->addWidget(title);
@@ -1419,6 +1529,17 @@ int main(int argc, char **argv) {
     QPushButton#stop:enabled {color:#ffabb6;border-color:#9c4a59;background:#462831}
     QSlider::groove:horizontal {background:#35445a;height:5px;border-radius:2px}
     QSlider::handle:horizontal {background:#b3d5ff;width:13px;border-radius:6px;margin:-4px 0}
+    QLabel#subhead {font-size:15px;font-weight:bold;color:#91c4ff;padding:3px 0}
+    QScrollBar:horizontal {background:#131b27;height:13px;margin:0}
+    QScrollBar::handle:horizontal {background:#536986;min-width:28px;border-radius:4px;margin:2px}
+    QScrollBar::handle:horizontal:hover {background:#80baff}
+    QScrollBar::add-line:horizontal,QScrollBar::sub-line:horizontal {width:0}
+    QScrollBar::add-page:horizontal,QScrollBar::sub-page:horizontal {background:transparent}
+    QSplitter::handle {background:#303c4f}
+    QSplitter::handle:hover {background:#60a5fa}
+    QComboBox QAbstractItemView {selection-background-color:#254971;selection-color:white}
+    QMessageBox QLabel {padding:4px}
+    QLineEdit:focus,QPlainTextEdit:focus,QAbstractSpinBox:focus,QComboBox:focus {border-color:#60a5fa}
   )CSS");
   auto args = app.arguments();
   if(args.contains("--check-interface")){

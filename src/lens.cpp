@@ -1,3 +1,4 @@
+#include "actionbar.h"
 #include "lens.h"
 #include "texttools.h"
 #include <algorithm>
@@ -282,7 +283,7 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
   d.resize(QSize(1100, 760).boundedTo(
       owner->screen()->availableGeometry().size() * .93));
   auto root = new QVBoxLayout(&d);
-  auto tools = new QHBoxLayout;
+  auto tools = new ActionBar;
   root->addLayout(tools);
   auto add = [&](QHBoxLayout *layout, QString text, auto fn) {
     auto b = new QPushButton(text);
@@ -329,15 +330,17 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
   auto options = new QHBoxLayout;
   root->addLayout(options);
   QLabel hint;
+  hint.setMinimumWidth(90);
   hint.setWordWrap(true);
   hint.setStyleSheet("color:#a7b9d1");
-  options->addWidget(&hint, 1);
+  root->insertWidget(root->count()-1,&hint);
   QCheckBox join("Unir líneas de cada zona");
   join.setObjectName("joinLines");
   join.setChecked(cfg.value("lens/join", false).toBool());
   options->addWidget(&join);
   auto line = add(options, "Línea", [&] { view.expand(false); });
   auto paragraph = add(options, "Párrafo", [&] { view.expand(true); });
+  options->addStretch();
   auto all = [&] { view.select(0, words.size() - 1); };
   add(options, "Todo", all);
   auto clear = add(options, "Limpiar", [&] { view.select(-1, -1); });
@@ -347,7 +350,7 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
   preview.setPlaceholderText("Aquí aparecerá la selección.");
   preview.setAccessibleName("Texto seleccionado");
   root->addWidget(&preview);
-  auto actions = new QHBoxLayout;
+  auto actions = new ActionBar;
   root->addLayout(actions);
   QLabel status;
   actions->addWidget(&status);

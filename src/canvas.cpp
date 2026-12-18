@@ -1,3 +1,4 @@
+#include "dialogs.h"
 #include "canvas.h"
 #include <cmath>
 
@@ -98,6 +99,7 @@ void Mark::shift(QPointF d) {
 Canvas::Canvas() {
   setMinimumSize(250, 180);
   setFocusPolicy(Qt::StrongFocus);
+  setMouseTracking(true);
   fills[Bubble]=QColor("#ffffff");
 }
 void Canvas::load(Page p) {
@@ -119,7 +121,7 @@ void Canvas::use(int t) {
   tool = t;
   selected = -1;
   crop = {};
-  setCursor(t == Move ? Qt::ArrowCursor : Qt::CrossCursor);
+  setCursor(t == Move ? Qt::ArrowCursor : t==Text || t==Bubble ? Qt::IBeamCursor : Qt::CrossCursor);
   update();
   emit picked();
 }
@@ -406,14 +408,18 @@ void Canvas::paintEvent(QPaintEvent *) {
   QPainter p(this);
   p.fillRect(rect(), QColor("#11161e"));
   p.setPen(QColor("#303742"));
-  for (int y = 8; y < height(); y += 20)
+  if(grid) for (int y = 8; y < height(); y += 20)
     for (int i = 8; i < width(); i += 20)
       p.drawPoint(i, y);
   if (page.image.isNull()) {
-    p.setPen(QColor("#d0dce5"));
-    p.setFont(fontFor(4));
-    p.drawText(rect(), Qt::AlignCenter,
-               "Captura la pantalla o abre una imagen");
+    auto f=font();
+    f.setBold(true);f.setPixelSize(18);
+    p.setFont(f);p.setPen(QColor("#dce8f8"));
+    int mid=height()/2;
+    p.drawText(0,mid-42,width(),30,Qt::AlignCenter,"Empieza una captura");
+    f.setPixelSize(13);f.setBold(false);p.setFont(f);p.setPen(QColor("#9eb2cc"));
+    p.drawText(QRect(8,mid,width()-16,72),Qt::AlignHCenter|Qt::TextWordWrap,
+               "Ctrl+N   Capturar     ·     Ctrl+O   Abrir     ·     Ctrl+V   Pegar");
     return;
   }
   QSizeF size = page.image.size()+QSize(2*page.margin,2*page.margin);
@@ -443,6 +449,24 @@ QPointF Canvas::local(QPointF p) const {
   auto q = (p - frame.topLeft()) / ratio;
   return {qBound(0., q.x(), double(page.image.width())),
           qBound(0., q.y(), double(page.image.height()))};
+}
+static QString editAnnotation(QWidget *owner,int type,QString value={}){
+  QDialog d(owner);
+  auto root=Dialogs::root(d,type==Bubble?"Bocadillo":"Texto",510,290);
+  QPlainTextEdit text;
+  text.setPlainText(value);
+  text.setAccessibleName("Texto de la anotación");
+  text.setPlaceholderText("Escribe una o varias líneas…");
+  root->addWidget(&text,1);
+  auto buttons=Dialogs::footer(d,root,value.isEmpty()?"Insertar":"Aplicar");
+  auto ok=buttons->button(QDialogButtonBox::Ok);
+  auto validate=[&]{ok->setEnabled(!text.toPlainText().trimmed().isEmpty());};
+  QObject::connect(&text,&QPlainTextEdit::textChanged,&d,validate);
+  validate();
+  ok->setShortcut(QKeySequence(Qt::CTRL|Qt::Key_Return));
+  ok->setToolTip("Ctrl + Intro");
+  text.setFocus();
+  return d.exec()?text.toPlainText():QString();
 }
 void Canvas::mousePressEvent(QMouseEvent *e) {
   if (page.image.isNull() || !frame.contains(e->position()) ||
@@ -498,7 +522,7 @@ void Canvas::mousePressEvent(QMouseEvent *e) {
   m.outline=!noStroke[tool];
   if (tool == Text || tool == Bubble) {
     dragging = false;
-    m.text = QInputDialog::getMultiLineText(this, "Anotación", "Texto");
+    m.text = editAnnotation(this,tool);
     if (m.text.trimmed().isEmpty()) {
       before = {};
       return;
@@ -516,8 +540,26 @@ void Canvas::mousePressEvent(QMouseEvent *e) {
   update();
 }
 void Canvas::mouseMoveEvent(QMouseEvent *e) {
-  if (!dragging)
+  if(!dragging){
+    if(tool!=Move) return;
+    setCursor(Qt::ArrowCursor);
+    if(!movable(selected) || !frame.contains(e->position())) return;
+    auto &m=page.marks.at(selected);
+    auto q=m.transform().inverted().map(local(e->position()));
+    if(Mark::rotates(m.type) && QLineF(pivotHandle(m,ratio),q).length()<9/ratio){
+      setCursor(Qt::OpenHandCursor);return;
+    }
+    auto grips=handles(m);
+    for(int i=0;i<grips.size();++i)
+      if(QLineF(grips[i],q).length()<8/ratio){
+        int axis=((i%2?135:45)+m.angle+720+22)/45%4;
+        setCursor(grips.size()==2?Qt::CrossCursor:axis==0?Qt::SizeHorCursor:
+          axis==1?Qt::SizeFDiagCursor:axis==2?Qt::SizeVerCursor:Qt::SizeBDiagCursor);
+        return;
+      }
+    if(m.bounds().contains(q)) setCursor(Qt::SizeAllCursor);
     return;
+  }
   auto q = local(e->position());
   if (tool == Crop){
     if(cropRatio){
@@ -614,8 +656,7 @@ void Canvas::mouseDoubleClickEvent(QMouseEvent *) {
        page.marks[selected].type != Bubble))
     return;
   dragging = false;
-  auto s = QInputDialog::getMultiLineText(this, "Editar", "Texto",
-                                 page.marks[selected].text);
+  auto s = editAnnotation(this,page.marks[selected].type,page.marks[selected].text);
   if (!s.trimmed().isEmpty()) {
     auto old = page;
     page.marks[selected].text = s;

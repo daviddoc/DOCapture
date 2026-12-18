@@ -1,61 +1,82 @@
+#include "dialogs.h"
 #include "lens.h"
 #include "texttools.h"
 #include <QPdfDocument>
 #include <QPdfSelection>
 namespace TextTools {
+static QString automaticPath(QString name){
+  auto exe=QStandardPaths::findExecutable(name,{QCoreApplication::applicationDirPath()+"/tools"});
+  return exe.isEmpty()?QStandardPaths::findExecutable(name):exe;
+}
 static QString executable(QSettings &cfg, QString name) {
   QString custom = cfg.value("text/" + name).toString();
   if (!custom.isEmpty())
     return QFileInfo(custom).isFile() && QFileInfo(custom).isExecutable()
                ? custom
                : QString();
-  auto exe = QStandardPaths::findExecutable(
-      name, {QCoreApplication::applicationDirPath() + "/tools"});
-  return exe.isEmpty() ? QStandardPaths::findExecutable(name) : exe;
+  return automaticPath(name);
 }
 void engines(QWidget *owner, QSettings &cfg) {
   QDialog dialog(owner);
-  dialog.setWindowTitle("Herramientas locales de texto");
-  dialog.resize(720, 280);
-  auto form = new QFormLayout(&dialog);
-  auto intro =
-      new QLabel("Deja las rutas vacías para buscar en tools y en el sistema. "
-                 "Selecciona solo ejecutables de confianza. La carpeta de "
-                 "idiomas debe contener los archivos .traineddata.");
-  intro->setWordWrap(true);
-  form->addRow(intro);
-  QMap<QString, QLineEdit *> editors;
-  for (QString key : QStringList{"tesseract", "pdftotext", "pdftoppm",
-                                 "pdfimages", "tessdata"}) {
-    auto edit = new QLineEdit(cfg.value("text/" + key).toString());
-    editors[key] = edit;
-    auto row = new QHBoxLayout;
-    row->addWidget(edit);
-    auto path = key == "tessdata" ? QString() : executable(cfg, key);
-    edit->setPlaceholderText(key == "tessdata" ? "Idiomas del sistema"
-                             : path.isEmpty()  ? "Sin detectar"
-                                               : path);
-    auto choose = new QPushButton("Buscar");
-    row->addWidget(choose);
-    form->addRow(key, row);
-    QObject::connect(choose, &QPushButton::clicked, &dialog, [&, key, edit] {
-      auto s =
-          key == "tessdata"
-              ? QFileDialog::getExistingDirectory(&dialog, "Carpeta de idiomas")
-              : QFileDialog::getOpenFileName(&dialog, "Localizar " + key);
-      if (!s.isEmpty())
-        edit->setText(s);
+  auto root=Dialogs::root(dialog,"Motores e idiomas",705,505);
+  root->addWidget(Dialogs::label("Deja una ruta vacía para buscar automáticamente en tools y en el sistema. Elige solo ejecutables de confianza."));
+  auto tabs=new QTabWidget;
+  root->addWidget(tabs,1);
+  auto ocr=Dialogs::page(tabs,"Reconocimiento");
+  auto pdf=Dialogs::page(tabs,"Herramientas PDF");
+  QMap<QString,QLineEdit*> editors;
+  auto pathField=[&](QVBoxLayout *page,QString key,QString title){
+    page->addWidget(Dialogs::label(title,"subhead"));
+    auto row=new QHBoxLayout;
+    page->addLayout(row);
+    auto edit=new QLineEdit(cfg.value("text/"+key).toString());
+    editors[key]=edit;
+    edit->setAccessibleName(title);
+    edit->setClearButtonEnabled(true);
+    bool dir=key=="tessdata";
+    auto detected=dir?QString():automaticPath(key);
+    edit->setPlaceholderText(dir?"Idiomas del sistema":detected.isEmpty()?"Detección automática":detected);
+    row->addWidget(edit,1);
+    auto browse=new QPushButton("Buscar…");
+    browse->setAutoDefault(false);
+    browse->setAccessibleName("Buscar "+key);
+    row->addWidget(browse);
+    auto status=Dialogs::label("");
+    page->addWidget(status);
+    auto inspect=[=]{
+      auto chosen=edit->text().trimmed();
+      auto path=chosen.isEmpty()?detected:chosen;
+      edit->setToolTip(path);
+      if(dir && path.isEmpty()){status->setText("Se usará la carpeta de Tesseract.");return;}
+      if(path.isEmpty()){status->setText("Sin detectar. Configura la ruta si necesitas esta función.");return;}
+      if(dir){
+        int count=QDir(path).entryList({"*.traineddata"},QDir::Files|QDir::Readable).size();
+        status->setText(count?QString("Archivos de idioma disponibles: %1").arg(count):"No hay archivos .traineddata legibles en esta carpeta.");
+      }else{
+        QFileInfo file(path);
+        status->setText(file.isFile() && file.isExecutable()?
+          (chosen.isEmpty()?"Ejecutable detectado":"Ruta válida"):"No se encuentra un ejecutable válido en esa ruta.");
+      }
+    };
+    QObject::connect(edit,&QLineEdit::textChanged,status,inspect);
+    inspect();
+    QObject::connect(browse,&QPushButton::clicked,&dialog,[&dialog,edit,key,dir]{
+      auto path=dir?QFileDialog::getExistingDirectory(&dialog,"Carpeta de idiomas"):
+                    QFileDialog::getOpenFileName(&dialog,"Localizar "+key);
+      if(!path.isEmpty()) edit->setText(path);
     });
-  }
-  QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-  form->addRow(&buttons);
-  QObject::connect(&buttons, &QDialogButtonBox::accepted, &dialog,
-                   &QDialog::accept);
-  QObject::connect(&buttons, &QDialogButtonBox::rejected, &dialog,
-                   &QDialog::reject);
-  if (dialog.exec())
-    for (auto it = editors.begin(); it != editors.end(); ++it)
-      cfg.setValue("text/" + it.key(), it.value()->text().trimmed());
+  };
+  pathField(ocr,"tesseract","Tesseract · Texto en imágenes");
+  pathField(ocr,"tessdata","Carpeta de idiomas");
+  ocr->addStretch();
+  pathField(pdf,"pdftotext","pdftotext · Extraer texto");
+  pathField(pdf,"pdftoppm","pdftoppm · Convertir páginas");
+  pathField(pdf,"pdfimages","pdfimages · Extraer imágenes");
+  pdf->addStretch();
+  Dialogs::footer(dialog,root,"Guardar");
+  if(dialog.exec())
+    for(auto it=editors.begin();it!=editors.end();++it)
+      cfg.setValue("text/"+it.key(),it.value()->text().trimmed());
 }
 bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
          const QByteArray &input, QByteArray &output, QString label,
@@ -65,7 +86,7 @@ bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
     QMessageBox::information(
         parent, "Motor local",
         "No se encuentra " + name +
-            ". Selecciona su ubicación en Texto → Motores.");
+            ". Selecciona su ubicación en Texto y OCR → Motores.");
     return false;
   }
   QProgressDialog progress(label, "Cancelar", 0, 0, parent);
@@ -139,7 +160,7 @@ static QString languageFor(QWidget *owner, QSettings &cfg, bool prompt) {
   auto langs = languages(QString::fromUtf8(result));
   if (langs.isEmpty()) {
     QMessageBox::warning(owner, "OCR",
-                         "No hay idiomas disponibles. Revisa Texto → Motores.");
+                         "No hay idiomas disponibles. Revisa Texto y OCR → Motores.");
     return {};
   }
   auto current = cfg.value("text/lang", "spa").toString();
@@ -311,19 +332,20 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   if (options.isEmpty()) {
     QMessageBox::information(owner, "OCR",
                              "No se detectan modelos. Revisa la carpeta "
-                             "tessdata en Texto → Motores.");
+                             "tessdata en Texto y OCR → Motores.");
     return;
   }
   QDialog d(owner);
-  d.setWindowTitle(lens ? "DOCapture Lens" : "OCR local · Tesseract");
-  auto root = new QVBoxLayout(&d);
-  QLabel image;
-  image.setFixedSize(550, 250);
-  image.setAlignment(Qt::AlignCenter);
-  image.setStyleSheet("background:#10141b");
-  root->addWidget(&image);
-  auto form = new QFormLayout;
-  root->addLayout(form);
+  auto root=Dialogs::root(d,lens?"DOCapture Lens":"Reconocer texto",950,525);
+  auto row=new QHBoxLayout;
+  root->addLayout(row,1);
+  Dialogs::Preview image;
+  row->addWidget(&image,1);
+  auto area=new QScrollArea;
+  area->setFixedWidth(qBound(310,d.fontMetrics().horizontalAdvance("Ampliar 2× antes de reconocer")+70,420));
+  row->addWidget(area);
+  auto optionsCol=Dialogs::scroll(area);
+  auto form=Dialogs::form(optionsCol);
   QComboBox lang, mode, filter, rotation;
   lang.addItems(options);
   lang.setCurrentText(cfg.value("text/lang", "spa").toString());
@@ -338,14 +360,14 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   form->addRow("Preparación", &filter);
   rotation.addItems({"Sin giro", "90°", "180°", "270°"});
   form->addRow("Giro horario", &rotation);
-  QCheckBox automatic("Detectar orientación con Tesseract (OSD)");
+  QCheckBox automatic("Detectar orientación");
   automatic.setEnabled(QString::fromUtf8(ids)
                            .split('\n')
                            .filter(QRegularExpression("^osd\\s*$"))
                            .size() > 0);
   const bool hasOsd = automatic.isEnabled();
   if (!hasOsd)
-    automatic.setText("Detección automática no disponible · falta osd");
+    automatic.setToolTip("Se necesita el modelo osd de Tesseract.");
   QObject::connect(&automatic, &QCheckBox::toggled, &d, [&](bool on) {
     if (on) {
       rotation.setCurrentIndex(0);
@@ -360,7 +382,7 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   enlarge.setChecked(enlarge.isEnabled() &&
                      cfg.value("text/large", false).toBool());
   form->addRow(&enlarge);
-  QCheckBox interactive("Lens · Seleccionar texto sobre la imagen");
+  QCheckBox interactive("Seleccionar con Lens");
   interactive.setChecked(lens);
   form->addRow(&interactive);
   QObject::connect(&interactive, &QCheckBox::toggled, &automatic, [&](bool on) {
@@ -370,28 +392,29 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   });
   if (lens)
     automatic.setEnabled(false);
+  auto help=Dialogs::label("");
+  optionsCol->addWidget(help);
+  optionsCol->addStretch();
+  auto explain=[&]{
+    help->setText(interactive.isChecked()?"Marca una o varias zonas sobre la imagen después de reconocer el texto.":"Revisa las correcciones y edita el texto antes de copiarlo.");
+  };
+  QObject::connect(&interactive,&QCheckBox::toggled,&d,explain);
+  explain();
   auto preview = [&] {
     auto thumb =
-        input.scaled(550, 550, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    image.setPixmap(QPixmap::fromImage(
-        prepare(thumb, filter.currentIndex(), rotation.currentIndex(), false)
-            .scaled(image.size(), Qt::KeepAspectRatio,
-                    Qt::SmoothTransformation)));
+        input.scaled(1100,850,Qt::KeepAspectRatio,Qt::SmoothTransformation);
+    image.display(prepare(thumb,filter.currentIndex(),rotation.currentIndex(),false));
   };
   QObject::connect(&filter, &QComboBox::currentIndexChanged, &d, preview);
   QObject::connect(&rotation, &QComboBox::currentIndexChanged, &d, preview);
   preview();
-  QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-  buttons.button(QDialogButtonBox::Ok)->setText("Reconocer");
-  root->addWidget(&buttons);
-  QObject::connect(&buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
-  QObject::connect(&buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+  Dialogs::footer(d,root,"Reconocer");
   if (!d.exec())
     return;
   cfg.setValue("text/lang", lang.currentText());
   cfg.setValue("text/mode", mode.currentIndex());
   cfg.setValue("text/filter", filter.currentIndex());
-  cfg.setValue("text/large", enlarge.isChecked());
+  if(enlarge.isEnabled()) cfg.setValue("text/large", enlarge.isChecked());
   auto im = prepare(input, filter.currentIndex(), rotation.currentIndex(),
                     enlarge.isChecked());
   QByteArray data, output;
