@@ -342,7 +342,7 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   Dialogs::Preview image;
   row->addWidget(&image,1);
   auto area=new QScrollArea;
-  area->setFixedWidth(qBound(310,d.fontMetrics().horizontalAdvance("Ampliar 2× antes de reconocer")+70,420));
+  area->setFixedWidth(qBound(332,d.fontMetrics().horizontalAdvance("Ampliar 2× para OCR")+70,420));
   row->addWidget(area);
   auto optionsCol=Dialogs::scroll(area);
   auto form=Dialogs::form(optionsCol);
@@ -353,11 +353,15 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   mode.addItems(
       {"Automático", "Bloque uniforme", "Una línea", "Texto disperso"});
   mode.setCurrentIndex(qBound(0, cfg.value("text/mode", 0).toInt(), 3));
-  form->addRow("Distribución", &mode);
+  form->addRow(new QLabel("Distribución"));
+  mode.setAccessibleName("Distribución");
+  form->addRow(&mode);
   filter.addItems(
       {"Original", "Grises", "Invertir en grises", "Blanco y negro · Otsu"});
   filter.setCurrentIndex(qBound(0, cfg.value("text/filter", 0).toInt(), 3));
-  form->addRow("Preparación", &filter);
+  form->addRow(new QLabel("Preparación"));
+  filter.setAccessibleName("Preparación");
+  form->addRow(&filter);
   rotation.addItems({"Sin giro", "90°", "180°", "270°"});
   form->addRow("Giro horario", &rotation);
   QCheckBox automatic("Detectar orientación");
@@ -377,7 +381,7 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
     mode.setDisabled(on);
   });
   form->addRow(&automatic);
-  QCheckBox enlarge("Ampliar 2× antes de reconocer");
+  QCheckBox enlarge("Ampliar 2× para OCR");
   enlarge.setEnabled(qint64(input.width()) * input.height() <= 8000000);
   enlarge.setChecked(enlarge.isEnabled() &&
                      cfg.value("text/large", false).toBool());

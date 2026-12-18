@@ -264,7 +264,7 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
   auto rail=new QVBoxLayout;
   row->addLayout(rail);
   auto tabs=new QTabWidget;
-  tabs->setFixedWidth(qBound(265,d.fontMetrics().horizontalAdvance("Extraer imágenes internas")+68,420));
+  tabs->setFixedWidth(qBound(288,QFontMetrics(qApp->font()).horizontalAdvance("Extraer imágenes internas")+96,420));
   rail->addWidget(tabs,1);
   auto side=Dialogs::page(tabs,"Selección");
   QCheckBox digital("Seleccionar texto digital");
@@ -344,10 +344,11 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
   button(side, "Solo página actual",
          [&] { range.setText(QString::number(number.value())); });
   QComboBox mode;
-  mode.addItems({"Automático · texto u OCR", "Texto digital",
-                 "OCR de todas las páginas", "Conservar columnas"});
+  mode.addItems({"Automático", "Texto digital",
+                 "Forzar OCR", "Mantener columnas"});
   side->addWidget(Dialogs::label("Lectura de texto","subhead"));
   side->addWidget(&mode);
+  mode.setToolTip("Automático usa el texto digital y recurre al OCR en las páginas sin texto.");
   auto interval = [&] {
     auto ids = pages(range.text(), pdf.pageCount());
     if (ids.isEmpty())
