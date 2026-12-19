@@ -1,0 +1,9 @@
+<RCC>
+  <qresource prefix="/">
+    <file>ui/up.xpm</file>
+    <file>ui/down.xpm</file>
+    <file>ui/check.xpm</file>
+    <file>ui/upLight.xpm</file>
+    <file>ui/downLight.xpm</file>
+  </qresource>
+</RCC>
