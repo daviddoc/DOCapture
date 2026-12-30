@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(DOCapture VERSION 0.21.1 LANGUAGES CXX)
+project(DOCapture VERSION 0.22.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -10,7 +10,7 @@ endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Network Pdf Multimedia)
 # Share the editor implementation and embedded resources across the app and its probes.
 add_library(docapture-core OBJECT
-  src/ui.qrc src/formats.cpp src/texttools.cpp src/review.cpp src/engines.cpp
+  src/ui.qrc src/formats.cpp src/texttools.cpp src/review.cpp src/engines.cpp src/models.cpp
   src/studio.cpp src/mixer.cpp src/lens.cpp src/pdfview.cpp src/canvas.cpp
   src/effects.cpp src/region.cpp src/capture.cpp)
 target_include_directories(docapture-core PUBLIC src)
@@ -66,4 +66,10 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_desktop_probe(check-resident tray resident 90)
   add_desktop_probe(check-close close close-image 30)
   add_desktop_probe(check-workflow workflow editor-workflow 30)
+endif()
+if(BUILD_TESTING)
+  add_executable(check-models tests/models.cpp)
+  target_link_libraries(check-models PRIVATE docapture-core)
+  add_test(NAME models COMMAND check-models -platform offscreen)
+  set_tests_properties(models PROPERTIES TIMEOUT 30)
 endif()

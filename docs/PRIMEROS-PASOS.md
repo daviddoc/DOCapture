@@ -1,4 +1,18 @@
-# DOCapture 0.21.1 · Primeros pasos
+# DOCapture 0.22.0 · Primeros pasos
+
+## Modelos de Lens 0.22.0
+
+Abre **Texto y OCR → Modelos e idiomas** o entra en **Lens → Modelos e idiomas**. El gestor consulta Tesseract y el catálogo integrado, sin descargar nada al arrancar. En Linux necesitas el ejecutable de Tesseract. El ZIP portable local de Windows incluye el motor y los idiomas español e inglés.
+
+1. Busca por nombre o código, por ejemplo español, spa o fra. Una fila Local corresponde al motor configurado, al sistema o al paquete portable. La variante Rápido se ofrece para español e inglés. Best incluye 123 idiomas y variantes. Best puede tardar más y su precisión depende del original.
+2. Selecciona la fila y pulsa Descargar. Se comprueban tamaño y SHA-256 antes de instalar y activar el archivo. El modelo anterior permanece si se cancela la transferencia o falla la validación. Para volver a un modelo instalado, selecciona su fila y pulsa Usar idioma.
+3. Si la red falla, abre Web oficial desde la misma fila. Guarda el archivo .traineddata y utiliza Importar. El nombre por sí solo no basta. La variante y la versión deben coincidir con la huella del catálogo. No es necesario un ZIP.
+4. En Lens elige un idioma o pulsa Combinar para seleccionar entre dos y cuatro. Elige antes el principal. Reconocer recuerda la selección para las lecturas siguientes. En Copiar texto se utiliza la última selección disponible.
+5. Solo instalados permite repasar las variantes disponibles. Activo identifica la variante preferida de cada idioma. Eliminar solo afecta a archivos gestionados por DOCapture. Si utilizabas una combinación, revísala tras eliminar un modelo.
+
+La carpeta ocr está junto a capture.ini, en config para Windows portable. Al actualizar, conserva la carpeta config entera. El tamaño indicado suma los modelos descargados de DOCapture. La lista Local se obtiene al ejecutar Tesseract con --list-langs. En una instalación personalizada apunta la carpeta de idiomas a tessdata en Texto y OCR → Motores si el motor no indica su ubicación.
+
+La descarga contacta con raw.githubusercontent.com solo al solicitar un archivo. La opción Web oficial abre ese archivo en el navegador. El texto y las imágenes se procesan en el equipo. Los modelos proceden de [tessdata_best](https://github.com/tesseract-ocr/tessdata_best/tree/e12c65a915945e4c28e237a9b52bc4a8f39a0cec) y [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0), bajo Apache 2.0.
 
 ## Escritorio 0.21.1
 
@@ -38,8 +52,8 @@ Binario ELF dinámico compilado en Debian 13 con Qt 6.8.2. Requiere bibliotecas 
 
 ```bash
 sudo apt install libqt6pdf6 libqt6multimedia6 qt6-qpa-plugins qt6-wayland qt6-image-formats-plugins libheif1 tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils pulseaudio-utils
-chmod +x DOCapture-0.21.1-linux-x86_64
-./DOCapture-0.21.1-linux-x86_64
+chmod +x DOCapture-0.22.0-linux-x86_64
+./DOCapture-0.22.0-linux-x86_64
 ```
 
 Para registrar opcionalmente el lanzador en Plasma, sitúa primero el ejecutable en su ubicación definitiva y ejecútalo con `--install-desktop`. Escribe o reemplaza la entrada `applications/docapture.desktop` y el icono `icons/hicolor/scalable/apps/docapture.svg` en la carpeta de datos del usuario, normalmente `~/.local/share`. Repite la orden si cambias la ruta. El lanzador declara la interfaz de captura de KWin. La autorización depende del escritorio.
@@ -54,7 +68,7 @@ El botón **Studio** está en la esquina superior derecha del editor. En Studio,
 
 En Linux instala Tesseract y los modelos de español e inglés. Elige **Español**, **Inglés** o **Español + inglés** en Lens. Se recuerda la última selección al reconocer texto.
 
-Si solo ves inglés, pulsa **Revisar idiomas…**. Deja vacía la carpeta de idiomas para usar la configuración predeterminada de Tesseract, o elige una que contenga spa.traineddata y eng.traineddata. Pulsa **Guardar** para actualizar la lista. Si has definido la variable TESSDATA_PREFIX fuera de DOCapture, comprueba también esa ruta.
+Si solo ves inglés, pulsa **Modelos e idiomas…**, busca Español y pulsa **Descargar**. Para utilizar una carpeta externa, entra en **Motores…**. Deja vacía la carpeta de idiomas para usar la configuración predeterminada de Tesseract, o elige una que contenga spa.traineddata y eng.traineddata. Pulsa **Guardar** para actualizar la lista. Si has definido la variable TESSDATA_PREFIX fuera de DOCapture, comprueba también esa ruta.
 
 ## Ventanas y bandeja del sistema en 0.20.1
 

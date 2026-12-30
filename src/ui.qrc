@@ -1,5 +1,6 @@
 <RCC>
   <qresource prefix="/">
+    <file>models.txt</file>
     <file alias="docapture.desktop">../packaging/docapture.desktop</file>
     <file alias="docapture.svg">../packaging/docapture.svg</file>
     <file>ui/up.xpm</file>

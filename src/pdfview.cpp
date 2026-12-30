@@ -1,4 +1,5 @@
 #include "dialogs.h"
+#include "models.h"
 #include "actionbar.h"
 #include "pdfview.h"
 #include "texttools.h"
@@ -422,7 +423,7 @@ QImage open(QWidget *owner, QSettings &cfg, const QString &path) {
               if (!TextTools::run(&task, cfg, "tesseract", {"--list-langs"}, {},
                                   bytes, "Buscando idiomas…"))
                 return;
-              auto langs = TextTools::languages(QString::fromUtf8(bytes));
+              auto langs = Models::options(cfg,bytes);
               if (langs.isEmpty()) {
                 QMessageBox::warning(&task, "OCR",
                                      "Faltan idiomas de Tesseract.");

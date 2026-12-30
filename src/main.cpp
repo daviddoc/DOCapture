@@ -1664,6 +1664,7 @@ public:
       if(!im.isNull())TextTools::searchable(this,cfg,{},1,[&](int){return im;});
       else info("Abre una imagen para exportarla");
     });
+    textMenu->addAction("Modelos e idiomas…",this,[this]{TextTools::models(this,cfg);});
     textMenu->addAction("Motores…",this,[this]{TextTools::engines(this,cfg);});
     right->ensurePolished();
     QComboBox styleMeasure(right);

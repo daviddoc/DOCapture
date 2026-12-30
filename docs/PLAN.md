@@ -1,6 +1,6 @@
 # DOCapture · Plan de producto y desarrollo
 
-**Escritorio 0.21.1 · 30 de diciembre de 2026.** La [guía](PRIMEROS-PASOS.md) recoge las funciones disponibles. Los próximos hitos previstos son los modelos de Lens bajo demanda, las series con desplazamiento, los símbolos para tutoriales, el análisis de columnas y tablas y la preparación de documentos. El [intercambio de proyectos](DOCAP.md) condiciona todas las fases. Se conservan a continuación los objetivos iniciales de producto como referencia.
+**Escritorio 0.22.0 · 30 de diciembre de 2026.** La [guía](PRIMEROS-PASOS.md) recoge las funciones disponibles. Lens incorpora modelos bajo demanda. Los próximos hitos previstos son las series con desplazamiento, los símbolos para tutoriales, el análisis de columnas y tablas y la preparación de documentos. El [intercambio de proyectos](DOCAP.md) condiciona todas las fases. Se conservan a continuación los objetivos iniciales de producto como referencia.
 
 ## Objetivo
 
