@@ -41,6 +41,8 @@ RSS de una ejecución en MiB, en orden de inicio, editor vacío, imagen 4K, vuel
 
 Windows portable incluye OCR español e inglés. Verificados 146 archivos PE x64 y 21 396 referencias internas, sin símbolos ausentes entre módulos incluidos. Falta ejecutar en Windows real y probar en Plasma Wayland con varias escalas, permisos de captura y bandeja reales.
 
-## Pendientes antes de integrar
+## Validación de la integración en la PR #8
 
-Consultar el resultado real de Actions en la rama y en la solicitud acumulada. La ejecución histórica 52772374209 falló sin pasos registrados. No se conoce la causa. Revisar las licencias y versiones de los paquetes, arrancar en Windows limpio y comprobar Plasma Wayland en varios monitores. Mantener los borradores anteriores hasta verificar la integración. Después revisar interfaz, accesibilidad, estabilidad y memoria.
+El segundo intento de la ejecución 45 pasó Linux, datos de OCR y Windows, incluido el arranque del ZIP extraído con PATH reducido. En la comprobación adicional con Qt 6.10.2, el ELF generado en esa ejecución se cerró al arrancar. Se observaron 49 reubicaciones de copia, incluida QCoreApplication::self. La compilación local con -fPIC no presentaba esas reubicaciones y superó las pruebas. Se aplica -fPIC a los destinos C++ de Linux con GCC o Clang y se comprueba el ELF antes de distribuirlo. No usar el ELF de la ejecución 45.
+
+Para cerrar cada entrega, verificar los artefactos del último commit, las licencias y versiones de las bibliotecas y el comportamiento en Plasma Wayland y Windows físicos. Mantener Android en pausa. La auditoría de interfaz ha identificado riesgos en borradores, correcciones de tablas, exportación PNG y cancelación de recortes en Android.

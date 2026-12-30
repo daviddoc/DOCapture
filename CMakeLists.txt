@@ -25,6 +25,11 @@ if(WIN32)
   target_include_directories(DOCapture PRIVATE packaging/windows)
   target_link_libraries(docapture-core PUBLIC user32 gdi32 ole32 windowscodecs)
 else()
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    # Keep Qt globals in their shared libraries, including QCoreApplication::self.
+    # PUBLIC covers main.cpp and the test executables as well as the object library.
+    target_compile_options(docapture-core PUBLIC -fPIC)
+  endif()
   find_path(HEIF_HEADERS libheif/heif.h REQUIRED)
   target_include_directories(docapture-core PUBLIC ${HEIF_HEADERS})
   find_package(Qt6 REQUIRED COMPONENTS DBus)
