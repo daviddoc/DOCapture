@@ -1,13 +1,15 @@
 #pragma once
 #include "canvas.h"
+#include <optional>
 
 // Serialize a shared, immutable page off the UI thread. A replacement,
 // explicit save or discard invalidates even an in-flight write.
 class Recovery final: public QObject {
   QThreadPool pool;
-  QMutex lock;
+  mutable QMutex lock;
   quint64 generation=0,last=0;
   bool pending=false;
+  std::optional<Page> latest;
   int slot=0;
   QString dir,session=QUuid::createUuid().toString(QUuid::Id128);
   QStringList current;
@@ -16,6 +18,7 @@ public:
   ~Recovery() override {pool.waitForDone();}
   std::function<void(QString)> warning;
   QStringList available() const {
+    QMutexLocker guard(&lock);
     QStringList paths;
     static const QRegularExpression generated("^recovery-[a-f0-9]{32}-[012][.]docap$");
     for(auto file:QDir(dir).entryInfoList({"recovery-*.docap"},QDir::Files|QDir::NoSymLinks,QDir::Time))
@@ -24,7 +27,7 @@ public:
   }
   bool clear(){
     QMutexLocker guard(&lock);
-    ++generation;last=0;slot=0;pending=false;
+    ++generation;last=0;slot=0;pending=false;latest.reset();
     bool ok=true;
     for(const auto &file:current)
       if(QFile::exists(file) && !QFile::remove(file))ok=false;
@@ -32,31 +35,45 @@ public:
     return ok;
   }
   void snapshot(const Page &page){
-    if(page.image.isNull() || pending || last==page.revision)return;
-    const auto epoch=generation;
-    const auto path=QDir(dir).absoluteFilePath(QString("recovery-%1-%2.docap").arg(session).arg(slot));
+    if(page.image.isNull())return;
+    QMutexLocker guard(&lock);
+    // Keep at most one waiting page, including undo to a previous revision.
+    if(pending){latest=page;return;}
+    if(last==page.revision)return;
     pending=true;
-    if(!current.contains(path))current<<path;
-    pool.start([this,epoch,path,copy=page]{
-      { QMutexLocker guard(&lock);if(epoch!=generation)return; }
-      auto bytes=Canvas::encode(copy);
-      QSaveFile out(path);
-      bool ok=!bytes.isEmpty() && QDir().mkpath(dir) && out.open(QIODevice::WriteOnly);
+    pool.start([this,epoch=generation,copy=page]() mutable {
+      for(;;){
+        QString path;
+        {
+          QMutexLocker guard(&lock);
+          if(epoch!=generation)return;
+          path=QDir(dir).absoluteFilePath(QString("recovery-%1-%2.docap").arg(session).arg(slot));
+          if(!current.contains(path))current<<path;
+        }
+        auto bytes=Canvas::encode(copy);
+        QSaveFile out(path);
+        bool ok=!bytes.isEmpty() && QDir().mkpath(dir) && out.open(QIODevice::WriteOnly);
 #ifndef Q_OS_WIN
-      if(ok)ok=out.setPermissions(QFile::ReadOwner|QFile::WriteOwner);
+        if(ok)ok=out.setPermissions(QFile::ReadOwner|QFile::WriteOwner);
 #endif
-      if(ok)ok=out.write(bytes)==bytes.size();
-      {
-        QMutexLocker guard(&lock);
-        if(epoch!=generation)return;
-        if(ok)ok=out.commit();
+        if(ok)ok=out.write(bytes)==bytes.size();
+        {
+          QMutexLocker guard(&lock);
+          if(epoch!=generation)return;
+          if(ok)ok=out.commit();
+          if(ok){slot=(slot+1)%3;last=copy.revision;}
+          else QMetaObject::invokeMethod(this,[this,epoch]{
+            if(epoch==generation && warning)
+              warning("No se pudo crear la copia de recuperación. Comprueba el espacio, los permisos y el tamaño.");
+          },Qt::QueuedConnection);
+          // Drain before leaving the worker, even during shutdown without an event loop.
+          if(!latest || (ok && last==latest->revision)){
+            latest.reset();pending=false;return;
+          }
+          copy=std::move(*latest);
+          latest.reset();
+        }
       }
-      QMetaObject::invokeMethod(this,[this,epoch,ok,rev=copy.revision]{
-        if(epoch!=generation)return;
-        pending=false;
-        if(ok){slot=(slot+1)%3;last=rev;}
-        else if(warning)warning("No se pudo crear la copia de recuperación. Comprueba el espacio, los permisos y el tamaño.");
-      },Qt::QueuedConnection);
     });
   }
 };

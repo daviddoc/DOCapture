@@ -3,7 +3,18 @@
 
 namespace OcrLens {
 inline void editTable(QWidget *owner,const QList<Word> &words,const Rows &rows){
-  QDialog d(owner);
+  struct TableDialog final : QDialog {
+    using QDialog::QDialog;
+    bool changed=false;
+    void done(int result) override {
+      // Commit an active cell editor before checking for unsaved changes.
+      if(auto widget=focusWidget())widget->clearFocus();
+      if(changed && QMessageBox::question(this,"Cerrar tabla",
+          "Hay correcciones sin guardar. ¿Descartarlas y cerrar la tabla?",
+          QMessageBox::Discard|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Discard)return;
+      QDialog::done(result);
+    }
+  } d(owner);
   d.setWindowTitle("Lens · Tabla");
   d.setWindowFlag(Qt::WindowMaximizeButtonHint);
   d.resize(QSize(900,600).boundedTo(owner->screen()->availableGeometry().size()*.92));
@@ -32,7 +43,7 @@ inline void editTable(QWidget *owner,const QList<Word> &words,const Rows &rows){
   copy.setObjectName("primary");
   for(auto b:{&copy,&save,&close})b->setAutoDefault(false);
   footer->addWidget(&copy);footer->addWidget(&save);footer->addStretch();footer->addWidget(&close);
-  bool changed=false;
+  bool &changed=d.changed;
   int current=1;
   auto rebuild=[&](int index){
     if(changed && QMessageBox::question(&d,"Volver a detectar","Se perderán las correcciones manuales. ¿Continuar?",
@@ -93,6 +104,7 @@ inline void editTable(QWidget *owner,const QList<Word> &words,const Rows &rows){
       if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit()){
         QMessageBox::warning(&d,"Guardar tabla",file.errorString());return;
       }
+      changed=false;
       hint.setText("Tabla guardada en "+QFileInfo(path).fileName());
     });
   }

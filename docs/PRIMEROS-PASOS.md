@@ -1,4 +1,4 @@
-# DOCapture 0.26.0 · Primeros pasos
+# DOCapture 0.26.1 · Primeros pasos
 
 ## Preparar una fotografía de un documento
 
@@ -18,7 +18,7 @@ La detección funciona mejor con una hoja clara sobre una superficie más oscura
 2. En un escaneo ligeramente inclinado, marca **Enderezar texto**. Si se detecta un ángulo fiable en el intervalo de ±8°, la vista previa muestra la corrección. La imagen del editor no cambia. Para páginas de lado, usa primero el giro de 90°.
 3. Pulsa **Reconocer**. En **Rectángulo**, elige Palabra, Línea, Párrafo, Bloque o Columna y haz clic en una palabra. Arrastrar siempre delimita una zona. Mantén Ctrl para añadir otras zonas en el orden que prefieras.
 4. Usa **Todo** con **Por columnas** para leer cada columna de arriba abajo, de izquierda a derecha. **Por filas** recorre la página horizontalmente y **Orden del OCR** conserva la secuencia del motor. El modo **Texto** permite arrastrar entre palabras como en las versiones anteriores.
-5. Para una tabla, delimita solo las filas de datos y su cabecera. Pulsa **Tabla…**. Si no hay selección se usa la imagen completa. Una separación estrecha detecta huecos pequeños. Una más amplia evita dividir una frase. Cambiarla vuelve a detectar la tabla y solicita confirmación si se editaron celdas.
+5. Para una tabla, delimita solo las filas de datos y su cabecera. Pulsa **Tabla…**. Si no hay selección se usa la imagen completa. Una separación estrecha detecta huecos pequeños. Una más amplia evita dividir una frase. Cambiarla vuelve a detectar la tabla y solicita confirmación si se editaron celdas. Al cerrar con correcciones pendientes, pulsa Cancelar para volver a la tabla y guardarla. Copiar al portapapeles no equivale a guardar.
 6. Revisa las filas, los acentos y las cifras. Corrige con doble clic o vacía celdas con Supr. **Copiar para Excel** copia la cuadrícula completa con tabuladores para pegar en Excel o Calc. **Guardar…** ofrece CSV UTF-8 con comas y Markdown con cabecera opcional. En CSV y portapapeles se antepone un apóstrofo a posibles fórmulas, salvo números con signo. Las correcciones de la cuadrícula se aplican a estas salidas y no se guardan en el proyecto.
 
 La detección usa las posiciones de las palabras y los espacios entre ellas. Puede necesitar ajustes con columnas muy juntas, encabezados que cruzan varias columnas, celdas combinadas, filas con varias líneas o fondos gráficos. No puede recuperar una columna entera sin texto reconocido.
@@ -40,7 +40,7 @@ Usa **Mover** para seleccionar de nuevo un objeto. En Propiedades puedes cambiar
 2. Pulsa **Seleccionar región**. Encuadra el contenido, evitando barras de desplazamiento, anuncios animados y paneles laterales. Elige **Iniciar desplazamiento** o pulsa Intro.
 3. Desplázate hacia abajo con la rueda. Avanza aproximadamente un tercio de pantalla cada dos segundos. Mantén el zoom y la ventana en la misma posición. DOCapture toma una muestra cada 1,6 segundos, sin solicitar el cursor.
 4. Detente unos cinco segundos. Tres muestras idénticas abren la vista previa. Si tienes registrado el atajo global de DOCapture, también puedes usarlo para detener la serie.
-5. Revisa las uniones al **100 %**. **Continuar** reanuda la captura, **Editar** abre la imagen unida y **Cancelar** conserva el documento anterior. Si falta un tramo, vuelve al final de la última captura válida y avanza menos.
+5. Revisa las uniones al **100 %**. **Continuar** reanuda la captura, **Editar** abre la imagen unida y **Cancelar** conserva el documento anterior. Si falta un tramo, vuelve al final de la última captura válida y avanza menos. Si cancelas el guardado del proyecto anterior, volverás a la vista previa con la captura intacta.
 
 En KDE Wayland prueba el motor de KWin. En otros escritorios con permisos repetidos, selecciona **Sesión rápida** en Opciones de captura y comparte la fuente. Con el modo Selector del sistema se usa el portal de escritorio para mantener las coordenadas de la región. El sistema puede controlar la visibilidad del cursor.
 
@@ -98,8 +98,8 @@ Binario ELF dinámico compilado en Debian 13 con Qt 6.8.2. Requiere bibliotecas 
 
 ```bash
 sudo apt install libqt6pdf6 libqt6multimedia6 qt6-qpa-plugins qt6-wayland qt6-image-formats-plugins libheif1 tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils pulseaudio-utils
-chmod +x DOCapture-0.26.0-linux-x86_64
-./DOCapture-0.26.0-linux-x86_64
+chmod +x DOCapture-0.26.1-linux-x86_64
+./DOCapture-0.26.1-linux-x86_64
 ```
 
 Para registrar opcionalmente el lanzador en Plasma, sitúa primero el ejecutable en su ubicación definitiva y ejecútalo con `--install-desktop`. Escribe o reemplaza la entrada `applications/docapture.desktop` y el icono `icons/hicolor/scalable/apps/docapture.svg` en la carpeta de datos del usuario, normalmente `~/.local/share`. Repite la orden si cambias la ruta. El lanzador declara la interfaz de captura de KWin. La autorización depende del escritorio.

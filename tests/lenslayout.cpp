@@ -89,6 +89,10 @@ int main(int argc,char **argv){
       if(!gridView || gridView->rowCount()!=4 || gridView->columnCount()!=3)return;
       if(preview)t->grab().save("lens-table.png");
       gridView->item(2,1)->setText("10");
+      QTimer::singleShot(0,t,[&app]{
+        if(auto warning=qobject_cast<QMessageBox*>(app.activeModalWidget()))
+          if(auto discard=warning->button(QMessageBox::Discard))discard->click();
+      });
       for(auto b:t->findChildren<QPushButton*>())if(b->text()=="Copiar para Excel")b->click();
       tableOK=app.clipboard()->text().contains("Lectura\t10\tB");
     });

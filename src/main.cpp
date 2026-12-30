@@ -2066,16 +2066,25 @@ public:
   }
   void reviewSeries(QString reason,bool resume){
     nextFrame.stop();
-    auto choice=ScrollShot::review(*series,reason,resume);
-    if(choice==ScrollShot::Continue && resume){
-      stopSeries=false;idleFrames=0;
-      nextFrame.start(1800);
+    for(;;){
+      auto choice=ScrollShot::review(*series,reason,resume);
+      if(choice==ScrollShot::Continue && resume){
+        stopSeries=false;idleFrames=0;
+        nextFrame.start(1800);
+        return;
+      }
+      if(choice==ScrollShot::Edit && !confirm()){
+        reason="El proyecto sigue abierto. Puedes volver a intentar la edición sin perder la captura.";
+        continue;
+      }
+      auto image=series->image();
+      series.reset();
+      busy=false;
+      reveal();
+      if(choice==ScrollShot::Edit)loadCapture(image,"Captura con desplazamiento");
+      else info("Captura cancelada");
       return;
     }
-    auto image=series->image();
-    series.reset();
-    if(choice==ScrollShot::Edit)deliver(Region::Edit,image,"Captura con desplazamiento");
-    else{busy=false;reveal();info("Captura cancelada");}
   }
   void appendFrame(const QImage &frame){
     auto result=series->append(frame);
@@ -2139,11 +2148,11 @@ public:
       return;
     }
     if(action==Region::Save){exportImage(img);return;}
-    if (confirm()) {
-      canvas->load({img, {}});
-      if (!msg.isEmpty())
-        info(msg);
-    }
+    if (confirm()) loadCapture(img,msg);
+  }
+  void loadCapture(const QImage &img,const QString &msg){
+    canvas->load({img, {}});
+    if(!msg.isEmpty())info(msg);
   }
   bool afterCrop = false, quickRegion = false;
   void showStudio(bool quick=false){
