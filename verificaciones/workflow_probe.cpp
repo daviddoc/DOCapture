@@ -1,0 +1,53 @@
+#define main docapture_entry
+#include "main.cpp"
+#undef main
+#include <QtTest>
+#define CHECK(x) if(!(x)){qWarning()<<"FAIL"<<#x;return 1;}
+int main(int argc,char **argv){
+  QApplication app(argc,argv);
+  if(app.platformName()!="offscreen")return 2;
+  app.setQuitOnLastWindowClosed(false);
+  QTemporaryDir tmp;
+  qputenv("XDG_CONFIG_HOME",tmp.path().toUtf8());
+  prepareEditor();
+  Editor editor(true);editor.resize(1280,740);editor.show();QTest::qWait(100);
+  auto home=editor.findChild<QWidget*>("home");
+  auto capture=[&](QString tag,QWidget *w){
+    QTest::qWait(100);
+    auto img=w->grab();
+    if(qEnvironmentVariableIsSet("DOCAPTURE_UI_PREVIEW"))img.save(tag+".png");
+    return img.toImage();
+  };
+  CHECK(home && home->isVisible());
+  capture("inicio",&editor);
+  QTest::keyClick(&editor,Qt::Key_F10);QTest::qWait(60);
+  auto menu=qobject_cast<QMenu*>(app.activePopupWidget());
+  CHECK(menu && menu->actions().size()>=6);menu->hide();
+  editor.activateWindow();QTest::qWait(30);
+  bool found=false;
+  QTimer::singleShot(100,[&]{
+    auto d=qobject_cast<QDialog*>(app.activeModalWidget());
+    if(d){found=d->windowTitle()=="Buscar comando";d->reject();}
+  });
+  QTest::keyClick(&editor,Qt::Key_K,Qt::ControlModifier);CHECK(found);
+  editor.activateWindow();QTest::qWait(30);
+  QTest::keyClick(&editor,Qt::Key_R,Qt::ControlModifier|Qt::ShiftModifier);
+  QTest::qWait(100);
+  QDialog *studio=nullptr;
+  for(auto w:app.topLevelWidgets())if(w->objectName()=="studio" && w->isVisible())studio=qobject_cast<QDialog*>(w);
+  CHECK(studio && studio->isMaximized());
+  auto shot=capture("studio",studio);
+  studio->reject();QTest::qWait(50);CHECK(editor.isVisible());
+  auto path=tmp.filePath("studio.png");CHECK(shot.save(path));
+  QMimeData mime;mime.setUrls({QUrl::fromLocalFile(path)});
+  QDragEnterEvent drag({50,70},Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+  QApplication::sendEvent(&editor,&drag);CHECK(drag.isAccepted());
+  QDropEvent drop(QPointF(50,70),Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+  QApplication::sendEvent(&editor,&drop);
+  auto c=editor.findChild<Canvas*>();
+  CHECK(drop.isAccepted() && c && c->doc().image.size()==shot.size() && !home->isVisible());
+  auto w=shot.width();
+  c->load({shot,{{Arrow,{w*.43,175},{w*.68,44},QColor("#ffc857"),7}}});c->select(0);
+  capture("editor",&editor);
+  qInfo()<<"OK menu, command finder, Studio maximized, return, local drag and drop, editing";
+}

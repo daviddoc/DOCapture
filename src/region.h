@@ -5,6 +5,7 @@ class Region : public QDialog {
 public:
   enum Action { Edit = 20, Copy, Save, Pin, Ocr, Lens, QuickText };
   explicit Region(QImage image, QRect last = {}, bool quick = false);
+  void detectElements() { elements=true; loupe=false; }
   int pick(bool workspace);
   static QRectF viewport(QRect screen, QRect desktop, QSize image);
   enum Marker { Cross, Square, Both };
@@ -24,6 +25,11 @@ protected:
   void resizeEvent(QResizeEvent *) override;
 
 private:
+  void wheelEvent(QWheelEvent *) override;
+  bool elements=false;
+  QRect proposal;
+  QList<QRect> choices;
+  int level=0;
   QList<Region*> peers;
   QRectF desktopFrame;
   bool active=true, fast=false;

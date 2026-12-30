@@ -2,7 +2,7 @@ name: DOCapture Desktop
 on:
   workflow_dispatch:
   push:
-    paths: ['src/**', 'tests/**', 'CMakeLists.txt', 'packaging/**', '.github/workflows/desktop.yml']
+    paths: ['src/**', 'tests/**', 'verificaciones/*_probe.cpp', 'CMakeLists.txt', 'packaging/**', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 jobs:
@@ -33,13 +33,17 @@ jobs:
           xvfb-run -a ./build/DOCapture --check-screen
           grep -Fx '[current]' "$XDG_CONFIG_HOME/DOCapture/capture.ini"
           bash packaging/linux.sh
+          linux="build/DOCapture-$(cat build/version.txt)-linux-x86_64"
+          test -x "$linux"
+          "$linux" -platform offscreen --self-test
+          (cd build && sha256sum DOCapture-*-linux-x86_64 > SHA256SUMS-linux.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: DOCapture-Linux
           path: |
-            build/*.deb
-            build/*.tar.gz
+            build/DOCapture-*-linux-x86_64
             build/DOCapture-Lupa-*.png
+            build/SHA256SUMS-linux.txt
           if-no-files-found: error
   windows:
     runs-on: windows-2022
@@ -103,9 +107,16 @@ jobs:
           }
       - name: Comprimir ZIP portable
         run: |
-          Compress-Archive portable\* DOCapture-0.19.1-Windows-Portable-x64.zip
+          $version = (Get-Content build/version.txt -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Versión incorrecta' }
+          $zip = "DOCapture-$version-Windows-Portable-x64.zip"
+          Compress-Archive portable\* $zip
+          $digest = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$digest  $zip" | Set-Content SHA256SUMS-windows.txt -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: DOCapture-Windows-portable
-          path: DOCapture-*-Windows-Portable-x64.zip
+          path: |
+            DOCapture-*-Windows-Portable-x64.zip
+            SHA256SUMS-windows.txt
           if-no-files-found: error

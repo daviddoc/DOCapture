@@ -1,4 +1,83 @@
-# DOCapture 0.7.0 · Prueba de escritorio
+# DOCapture 0.21.1 · Primeros pasos
+
+## Escritorio 0.21.1
+
+Esta revisión consolida la interfaz de 0.21.0, el arranque en bandeja y las pruebas de escritorio. CMake genera la versión de la ventana y de los paquetes. Linux entrega un ejecutable dinámico x86-64 y Windows un ZIP portable x64. Los archivos SHA256SUMS permiten comprobar cada descarga.
+
+Los proyectos avanzados de Android (104 y 105) todavía requieren Android. Consulta [el alcance del intercambio](DOCAP.md) antes de compartir un archivo editable.
+
+## Interfaz de la versión 0.21.1
+
+Al abrir el editor, elige **Región**, **Ventana** o **Escritorio**. También puedes arrastrar una imagen, un PDF o un proyecto local sobre la ventana. Si ya hay un documento con cambios, se ofrece guardarlo antes de reemplazarlo.
+
+El botón de tres líneas de la izquierda o **F10** abre el menú principal. Las rutas de esta guía parten de ese menú. **Ctrl + K** abre el buscador de comandos. La flecha junto a **Capturar** muestra los modos y las opciones de captura. **Studio** permanece a la derecha y abre la ventana de grabación maximizada. **Ctrl + Mayús + R** tiene el mismo efecto.
+
+Al cargar un documento se muestran las herramientas, las propiedades, las capas y los controles de zoom. En ventanas estrechas, los botones secundarios muestran solo el icono. Coloca el puntero encima para ver su nombre y su atajo. Arrastra los tiradores sobre los paneles para moverlos o haz doble clic para separarlos. **Ctrl + W** vuelve al inicio.
+
+## Cerrar una imagen y elegir una acción de captura
+
+**Archivo → Cerrar imagen** o **Ctrl + W** deja el editor vacío. Si hay cambios pendientes, puedes guardar el proyecto editable, descartarlos o cancelar. Al cerrar se libera el historial de ese documento. La X de la ventana conserva el documento en la bandeja. **Ctrl + Q** sale del programa.
+
+La barra de selección muestra iconos, nombres y pistas con atajos. **Intro** edita la región o copia el texto si entraste mediante `--ocr`. **Ctrl + C** copia la imagen, **Ctrl + S** la guarda, **F** la fija, **O** abre OCR, **L** abre Lens, **T** copia el texto y **Esc** cancela.
+
+## Inicio ligero en Linux y Windows
+
+Al ejecutar DOCapture por primera vez se muestra únicamente el icono en la bandeja del sistema. Para abrir el editor, pulsa el icono, elige **Mostrar editor** o vuelve a ejecutar el programa. Si tienes asignado un atajo de captura, puedes usarlo desde la bandeja.
+
+- `--editor` abre el editor directamente.
+- `--tray` inicia en la bandeja y evita abrir el editor si ya hay una instancia. Es útil para el inicio de sesión.
+- `--region`, `--studio` y los demás modos explícitos siguen funcionando.
+
+Si no hay bandeja después de cinco segundos, el editor se minimiza para que puedas acceder desde la barra de tareas. Si otra aplicación ocupa el atajo, el icono sigue disponible. El programa no cambia la configuración de inicio de sesión del sistema.
+
+Al pulsar la X, se descarga la interfaz. Las imágenes de 32 bits compatibles del lienzo, las capas y el historial de entre 512 KiB y 128 MiB se comprimen en memoria si se ahorra al menos un 25 %. Los duplicados que comparten los mismos datos se procesan una sola vez. La compresión no altera los píxeles. La sesión rápida mantiene sus recursos hasta detenerla. Usa **Salir** para terminar.
+
+### Linux x86-64
+
+Binario ELF dinámico compilado en Debian 13 con Qt 6.8.2. Requiere bibliotecas compatibles del sistema. En Kubuntu reciente instala los componentes que te falten. Para OCR, PDF, WebP y audio se incluyen las dependencias opcionales en la siguiente orden.
+
+```bash
+sudo apt install libqt6pdf6 libqt6multimedia6 qt6-qpa-plugins qt6-wayland qt6-image-formats-plugins libheif1 tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils pulseaudio-utils
+chmod +x DOCapture-0.21.1-linux-x86_64
+./DOCapture-0.21.1-linux-x86_64
+```
+
+Para registrar opcionalmente el lanzador en Plasma, sitúa primero el ejecutable en su ubicación definitiva y ejecútalo con `--install-desktop`. Escribe o reemplaza la entrada `applications/docapture.desktop` y el icono `icons/hicolor/scalable/apps/docapture.svg` en la carpeta de datos del usuario, normalmente `~/.local/share`. Repite la orden si cambias la ruta. El lanzador declara la interfaz de captura de KWin. La autorización depende del escritorio.
+
+### Windows x64
+
+Extrae todo el ZIP a una carpeta con permisos de escritura. Abre `DOCapture.exe` para iniciar en la bandeja. Si prefieres ver el editor al iniciar, añade ` --editor` al destino del acceso directo, fuera de las comillas. Al actualizar, cierra la copia anterior desde **Salir** y conserva la carpeta `config`.
+
+## Idiomas de Lens y acceso a Studio en 0.20.2
+
+El botón **Studio** está en la esquina superior derecha del editor. En Studio, pulsa **Volver al editor** en el extremo derecho de la fila superior.
+
+En Linux instala Tesseract y los modelos de español e inglés. Elige **Español**, **Inglés** o **Español + inglés** en Lens. Se recuerda la última selección al reconocer texto.
+
+Si solo ves inglés, pulsa **Revisar idiomas…**. Deja vacía la carpeta de idiomas para usar la configuración predeterminada de Tesseract, o elige una que contenga spa.traineddata y eng.traineddata. Pulsa **Guardar** para actualizar la lista. Si has definido la variable TESSDATA_PREFIX fuera de DOCapture, comprueba también esa ruta.
+
+## Ventanas y bandeja del sistema en 0.20.1
+
+**Capturar** toma una imagen con la configuración actual. Su flecha abre los modos de captura y las opciones. El mismo menú está en **Archivo → Modos de captura**. Para grabar, pulsa **Studio**. En Studio, **Volver al editor** recupera tu proyecto.
+
+La X del editor deja DOCapture en la bandeja del sistema con el proyecto abierto. Puedes recuperarlo pulsando el icono blanco o eligiendo **Mostrar editor** en su menú. Si el entorno no tiene bandeja, la ventana se minimiza. La sesión rápida, si está activa, se puede detener desde la bandeja.
+
+En Studio, la X cuando está inactivo envía el programa a la bandeja. Si estás grabando, primero finaliza la grabación. Para cerrar por completo, usa **Archivo → Salir**, **Ctrl + Q** desde el editor o **Salir** en la bandeja. Si hay cambios pendientes, puedes guardarlos, descartarlos o cancelar la salida.
+
+## Captura avanzada en 0.20.0
+
+Abre **Archivo → Modos de captura** o pulsa la flecha junto a **Capturar**. El botón principal conserva el comportamiento habitual. También puedes buscar las acciones mediante Ctrl + K.
+
+- **Repetir última región** toma una imagen nueva y la abre en el editor. Primero selecciona una región y confirma con Editar, Copiar u otra acción. Pulsa **Ctrl + Mayús + E** con el editor activo. El recuerdo de la región dura hasta que cierres la aplicación o se invalide la selección. Los orígenes interactivos sin identidad estable quedan excluidos.
+- **Ventana activa** captura la que tenga el foco después de ocultarse DOCapture y cumplirse el retardo. **Elegir ventana** usa el selector de KWin en KDE Wayland. En otros escritorios Wayland se ofrece el selector del sistema, con las opciones que permita el portal. En Windows y X11 la elección usa una vista previa de Qt Multimedia. El resultado depende del motor disponible. En estas dos plataformas la captura activa puede incluir ventanas superpuestas y el cursor no se controla en modo ventana.
+- **Menú emergente** espera como mínimo tres segundos. Abre el menú en ese intervalo y recorta la imagen congelada. Puedes aumentar el retardo en Opciones de captura. Si el portal pide autorización, podría cerrar el menú antes de la captura.
+- **Elemento de interfaz** busca bordes rectangulares contrastados. Mueve el puntero sobre un botón, gira la rueda para recorrer los rectángulos disponibles y haz clic para fijar uno. Ajusta los bordes antes de confirmar. Si no se distingue el elemento, arrastra para dibujar el recorte manualmente. El análisis se hace localmente sobre los píxeles.
+
+### Atajos globales
+
+En KDE, crea un atajo de comando en Preferencias del sistema → Teclado → Atajos y escribe `DOCapture --repeat` para repetir sin traer el editor al frente. Mantén DOCapture abierto o en la bandeja. Si el binario no está en el PATH, sustituye DOCapture por la ruta completa del ejecutable. En Windows y X11, elige la acción del atajo global en Opciones de captura.
+
+También puedes asignar `DOCapture --window`, `DOCapture --active-window`, `DOCapture --menu` o `DOCapture --element`. En Wayland sin integración de KWin las órdenes de ventana abren el selector del sistema. Para usar la integración de KWin en Kubuntu, usa `--install-desktop`.
 
 ## Paneles, temas y recuperación en 0.19.1
 
@@ -46,7 +125,7 @@ En **Vista previa** se abren las fuentes elegidas. Comprueba que cada medidor re
 - **Silenciar voz** y **Silenciar equipo** actúan de forma independiente. **Silenciar** desactiva ambos canales y respeta los silencios individuales al reactivar. El silencio afecta también a los WAV individuales. No desconecta físicamente los dispositivos.
 - **Guardar pistas WAV separadas** crea junto al archivo principal un WAV por fuente activa con los sufijos `-voz.wav` y `-equipo.wav`. Cada pista incorpora su ajuste de volumen y sus silencios. Importa las dos desde el mismo instante en Audacity para ajustar la mezcla. El vídeo conserva una única pista de audio mezclada.
 - Los WAV son PCM estéreo de 16 bits a 48 kHz. Ocupan unos 11,5 MB por minuto y archivo. El tamaño máximo por archivo es de 4 GiB, unas seis horas. Para sesiones largas divide la grabación. Usa un nombre nuevo si ya hay pistas anteriores.
-- Windows utiliza WASAPI en la salida de reproducción predeterminada. En Linux se necesitan `pactl` y `parec` del paquete `pulseaudio-utils` y un servidor PulseAudio o PipeWire con compatibilidad PulseAudio. Esto se aplica también a la AppImage. Si cambias de salida, detén la toma y vuelve a iniciar la vista previa.
+- Windows utiliza WASAPI en la salida de reproducción predeterminada. En Linux se necesitan `pactl` y `parec` del paquete `pulseaudio-utils` y un servidor PulseAudio o PipeWire con compatibilidad PulseAudio. Si cambias de salida, detén la toma y vuelve a iniciar la vista previa.
 - Si no ves actividad o se interrumpe una fuente, comprueba los permisos, la salida predeterminada y el dispositivo elegido. Haz una toma corta y escúchala antes de iniciar una sesión larga. No se ha certificado la sincronización en grabaciones prolongadas.
 
 ## Proyectos y DOCapture Lens
@@ -63,7 +142,7 @@ El subrayado naranja indica una confianza de Tesseract inferior a 65 sobre 100. 
 ## OCR directo al portapapeles
 
 - Pulsa **T** en el selector de región, o **Ctrl + Mayús + Y** en el editor para reconocer toda la composición.
-- Para un atajo global en Plasma, asigna la orden `DOCapture --ocr` a una combinación libre. Si usas AppImage sustituye DOCapture por la ruta del ejecutable. En Windows puedes crear un acceso directo al EXE con el argumento `--ocr`. Selecciona la región y pulsa **Intro** para copiar. Usa **Esc** para cancelar.
+- Para un atajo global en Plasma, asigna la orden `DOCapture --ocr` a una combinación libre. Si hace falta, sustituye DOCapture por la ruta del ejecutable. En Windows puedes crear un acceso directo al EXE con el argumento `--ocr`. Selecciona la región y pulsa **Intro** para copiar. Usa **Esc** para cancelar.
 - Se reutilizan el idioma, filtro, ampliación y distribución del último OCR. Si el idioma no está disponible se preguntará cuál usar. El OCR rápido no aplica giro. Si falla o no detecta texto se conserva el portapapeles. Ten en cuenta que el historial de tu gestor del portapapeles puede conservar lo copiado.
 
 ## Seleccionar texto de un PDF
@@ -92,7 +171,7 @@ El original no se modifica. La revisión se exporta como TXT o Markdown. Los arc
 
 ### Actualizar desde DOCA-Capture
 
-Linux intenta recuperar las preferencias anteriores cuando aún no hay configuración de DOCapture. El paquete DEB sustituye al anterior y mantiene la orden `DOCA-Capture` como alias. Si usas AppImage, actualiza la ruta del atajo en KDE. En Windows copia las carpetas `config` y `tools` a la nueva carpeta portable si ya las utilizabas. Abre proyectos anteriores con extensión `.docacap` desde el botón **Abrir**.
+Linux intenta recuperar las preferencias anteriores cuando aún no hay configuración de DOCapture. Si cambias el ejecutable, actualiza la ruta del atajo en KDE. En Windows copia las carpetas `config` y `tools` a la nueva carpeta portable si ya las utilizabas. Abre proyectos anteriores con extensión `.docacap` desde el botón **Abrir**.
 
 ## Texto y OCR en 0.7.0
 
@@ -197,15 +276,15 @@ En el editor, selecciona **Mover**, pulsa el objeto y arrastra los puntos turque
 
 ## Primer inicio
 
-- **Kubuntu**. Para la AppImage x86-64, habilita la ejecución en las propiedades del archivo de Dolphin. Si falta FUSE, ejecuta el archivo con la opción `--appimage-extract-and-run`. La AppImage de prueba se preparó con Qt 6.8.2 sobre Debian 13. El paquete DEB usa las bibliotecas Qt del sistema. Elige un formato.
+- **Kubuntu**. Usa el binario x86-64 con permiso de ejecución y Qt del sistema.
 - **Windows x64**. Descomprime todo el ZIP portable en una carpeta con permiso de escritura. Mantén juntos el ejecutable, las DLL y los subdirectorios. Las preferencias se guardan en `config/capture.ini`. No se requiere instalador de DOCapture.
-- **GitHub Actions**. La compilación de Linux genera DEB y TAR.GZ con dependencias de sistema. En Windows descarga el artefacto y extrae también el ZIP interior. La AppImage de prueba se distribuye aparte.
+- **GitHub Actions**. Linux genera un ejecutable ELF y Windows un ZIP portable.
 
 ## Capturar desde otra aplicación
 
-En Windows y X11, deja DOCapture abierto o pulsa **A bandeja**. El atajo global de prueba es **Ctrl + Mayús + 7**. Si está ocupado, la casilla se desactiva y aparece un aviso. Cerrar la ventana termina la aplicación.
+En Windows y X11, deja DOCapture abierto o pulsa **Ver → Ocultar en la bandeja**. El atajo global de prueba es **Ctrl + Mayús + 7**. Si está ocupado, la casilla se desactiva y aparece un aviso.
 
-En KDE Wayland abre las preferencias de atajos de Plasma, añade una orden y asigna la combinación que prefieras. Con el DEB instalado usa `DOCapture --region`. Con AppImage utiliza la ruta absoluta del archivo seguida de `--region`. Si vas a usar Impr Pant, revisa antes su asignación en Spectacle. El portal puede solicitar interacción y decide qué opciones ofrece para el puntero.
+En KDE Wayland abre las preferencias de atajos de Plasma, añade una orden y asigna la combinación que prefieras. Utiliza la ruta absoluta del archivo seguida de `--region`. Si vas a usar Impr Pant, revisa antes su asignación en Spectacle. El portal puede solicitar interacción y decide qué opciones ofrece para el puntero.
 
 - `--region` solicita la captura y abre el selector de región. Esc vuelve al editor sin sustituir el proyecto.
 - `--capture` solicita la imagen completa que entregue el motor.

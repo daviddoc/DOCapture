@@ -106,6 +106,7 @@ Canvas::Canvas() {
   fills[Bubble]=QColor("#ffffff");
 }
 void Canvas::load(Page p) {
+  cache={};key=0;
   emit replaced();
   dragging=false;
   before={};

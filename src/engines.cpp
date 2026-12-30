@@ -5,7 +5,12 @@
 #include <QPdfSelection>
 namespace TextTools {
 static QString automaticPath(QString name){
-  auto exe=QStandardPaths::findExecutable(name,{QCoreApplication::applicationDirPath()+"/tools"});
+  auto base=QCoreApplication::applicationDirPath();
+  QStringList folders{base+"/tools"};
+#ifdef Q_OS_WIN
+  folders<<base;
+#endif
+  auto exe=QStandardPaths::findExecutable(name,folders);
   return exe.isEmpty()?QStandardPaths::findExecutable(name):exe;
 }
 static QString executable(QSettings &cfg, QString name) {
@@ -102,6 +107,10 @@ bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
   bool cancelled = false, timeout = false;
   if (name == "tesseract") {
     auto dir = cfg.value("text/tessdata").toString();
+    const auto base=QCoreApplication::applicationDirPath();
+    if(dir.isEmpty() && QFileInfo(path).absolutePath()==base &&
+       QFileInfo(base+"/tessdata/spa.traineddata").isReadable())
+      dir=base+"/tessdata";
     if (!dir.isEmpty()) {
       auto env = QProcessEnvironment::systemEnvironment();
       env.insert("TESSDATA_PREFIX", dir);
@@ -152,6 +161,12 @@ bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
   output = process.readAllStandardOutput();
   return true;
 }
+static QString languageLabel(const QString &id){
+  if(id=="spa") return "Español";
+  if(id=="eng") return "Inglés";
+  if(id=="spa+eng") return "Español + inglés";
+  return id;
+}
 static QString languageFor(QWidget *owner, QSettings &cfg, bool prompt) {
   QByteArray result;
   if (!run(owner, cfg, "tesseract", {"--list-langs"}, {}, result,
@@ -166,9 +181,11 @@ static QString languageFor(QWidget *owner, QSettings &cfg, bool prompt) {
   auto current = cfg.value("text/lang", "spa").toString();
   if (!prompt && langs.contains(current))
     return current;
-  auto chosen =
-      QInputDialog::getItem(owner, "OCR local", "Idioma del texto", langs,
-                            qMax(0, int(langs.indexOf(current))), false);
+  QStringList labels;
+  for(const auto &code:langs) labels<<languageLabel(code);
+  auto label=QInputDialog::getItem(owner,"OCR local","Idioma del texto",labels,
+                                   qMax(0,int(langs.indexOf(current))),false);
+  auto chosen=langs.value(labels.indexOf(label));
   if (!chosen.isEmpty())
     cfg.setValue("text/lang", chosen);
   return chosen;
@@ -347,9 +364,15 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   auto optionsCol=Dialogs::scroll(area);
   auto form=Dialogs::form(optionsCol);
   QComboBox lang, mode, filter, rotation;
-  lang.addItems(options);
-  lang.setCurrentText(cfg.value("text/lang", "spa").toString());
-  form->addRow("Idioma del texto", &lang);
+  lang.setAccessibleName("Idioma del texto");
+  lang.setObjectName("ocrLanguage");
+  form->addRow(new QLabel("Idioma del texto"));
+  form->addRow(&lang);
+  auto missing=Dialogs::label("");
+  auto configure=new QPushButton("Revisar idiomas…");
+  configure->setAutoDefault(false);
+  form->addRow(missing);
+  form->addRow(configure);
   mode.addItems(
       {"Automático", "Bloque uniforme", "Una línea", "Texto disperso"});
   mode.setCurrentIndex(qBound(0, cfg.value("text/mode", 0).toInt(), 3));
@@ -365,13 +388,7 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   rotation.addItems({"Sin giro", "90°", "180°", "270°"});
   form->addRow("Giro horario", &rotation);
   QCheckBox automatic("Detectar orientación");
-  automatic.setEnabled(QString::fromUtf8(ids)
-                           .split('\n')
-                           .filter(QRegularExpression("^osd\\s*$"))
-                           .size() > 0);
-  const bool hasOsd = automatic.isEnabled();
-  if (!hasOsd)
-    automatic.setToolTip("Se necesita el modelo osd de Tesseract.");
+  bool hasOsd=false;
   QObject::connect(&automatic, &QCheckBox::toggled, &d, [&](bool on) {
     if (on) {
       rotation.setCurrentIndex(0);
@@ -394,8 +411,38 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
       automatic.setChecked(false);
     automatic.setEnabled(!on && hasOsd);
   });
-  if (lens)
-    automatic.setEnabled(false);
+  auto refreshLanguages=[&]{
+    QString preferred=cfg.value("text/lang","spa").toString();
+    lang.clear();
+    for(const auto &id:options) lang.addItem(languageLabel(id),id);
+    lang.setCurrentIndex(qMax(0,lang.findData(preferred)));
+    hasOsd=QString::fromUtf8(ids).split('\n').filter(QRegularExpression("^osd\\s*$")).size()>0;
+    if(!hasOsd) automatic.setChecked(false);
+    automatic.setEnabled(hasOsd && !interactive.isChecked());
+    automatic.setToolTip(hasOsd?"":"Se necesita el modelo osd de Tesseract.");
+    bool noSpanish=!options.contains("spa");
+    missing->setVisible(noSpanish);
+    configure->setVisible(noSpanish);
+    if(!cfg.value("text/tessdata").toString().isEmpty())
+      missing->setText("La carpeta elegida no incluye español. Borra la ruta de idiomas para usar los modelos del sistema o elige una carpeta con spa.traineddata.");
+    else {
+#ifdef Q_OS_LINUX
+      missing->setText("Falta el modelo español. En Kubuntu instala tesseract-ocr-spa o elige una carpeta con spa.traineddata.");
+#else
+      missing->setText("Falta el modelo español. Elige una carpeta que contenga spa.traineddata.");
+#endif
+    }
+  };
+  refreshLanguages();
+  QObject::connect(configure,&QPushButton::clicked,&d,[&]{
+    engines(&d,cfg);
+    ids.clear();
+    if(!run(&d,cfg,"tesseract",{"--list-langs"},{},ids,"Buscando idiomas…")) ids.clear();
+    options=languages(QString::fromUtf8(ids));
+    refreshLanguages();
+    if(auto buttons=d.findChild<QDialogButtonBox*>())
+      buttons->button(QDialogButtonBox::Ok)->setEnabled(!options.isEmpty());
+  });
   auto help=Dialogs::label("");
   optionsCol->addWidget(help);
   optionsCol->addStretch();
@@ -415,7 +462,9 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   Dialogs::footer(d,root,"Reconocer");
   if (!d.exec())
     return;
-  cfg.setValue("text/lang", lang.currentText());
+  const auto code=lang.currentData().toString();
+  if(code.isEmpty()) return;
+  cfg.setValue("text/lang",code);
   cfg.setValue("text/mode", mode.currentIndex());
   cfg.setValue("text/filter", filter.currentIndex());
   if(enlarge.isEnabled()) cfg.setValue("text/large", enlarge.isChecked());
@@ -433,7 +482,7 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
       "stdin",
       "stdout",
       "-l",
-      lang.currentText(),
+      code,
       "--psm",
       QString::number(automatic.isChecked() ? 1 : psm[mode.currentIndex()])};
   if (interactive.isChecked())

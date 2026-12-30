@@ -1,3 +1,4 @@
+#include "detect.h"
 #include "region.h"
 #include <algorithm>
 namespace {
@@ -7,6 +8,45 @@ QRect bounded(QRect r, QSize s) {
   r.moveLeft(std::clamp(r.left(), 0, s.width() - r.width()));
   r.moveTop(std::clamp(r.top(), 0, s.height() - r.height()));
   return r;
+}
+QIcon selectionIcon(int action,bool primary){
+  QIcon icon;
+  for(int scale:{1,2,3}){
+    QPixmap pm(22*scale,18*scale);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.scale(.75*scale,.75*scale);
+    p.setPen(QPen(QColor(primary?"#081c35":"#cfe5ff"),2,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+    auto line=[&](int a,int b,int c,int d){p.drawLine(a,b,c,d);};
+    auto box=[&](int x,int y,int w,int h){p.drawRoundedRect(QRectF(x,y,w,h),2,2);};
+    switch(action){
+    case Region::Edit:
+      p.drawPolygon(QPolygon{{3,21},{4,16},{17,3},{21,7},{8,20}});
+      line(14,6,18,10);break;
+    case Region::Copy:
+      box(8,8,13,13);p.drawPolyline(QPolygon{{5,16},{3,16},{3,3},{16,3},{16,5}});break;
+    case Region::Save:
+      p.drawPolygon(QPolygon{{3,3},{16,3},{21,8},{21,21},{3,21}});
+      line(8,3,8,9);line(8,9,15,9);line(15,9,15,3);box(7,14,10,7);break;
+    case Region::Pin:
+      p.drawPolygon(QPolygon{{7,3},{17,3},{16,10},{20,15},{4,15},{8,10}});
+      line(12,15,12,22);break;
+    case Region::Ocr:
+      for(int x:{3,21})for(int y:{3,21}){
+        line(x,y,x+(x==3?4:-4),y);line(x,y,x,y+(y==3?4:-4));
+      }
+      line(8,8,16,8);line(12,8,12,16);break;
+    case Region::Lens:
+      p.drawEllipse(QPoint(10,10),7,7);line(15,15,21,21);
+      p.drawEllipse(QPoint(10,10),2,2);break;
+    case Region::QuickText:
+      box(4,5,16,16);box(9,2,6,5);line(8,12,16,12);line(8,16,13,16);break;
+    default:line(5,5,19,19);line(5,19,19,5);
+    }
+    p.end();pm.setDevicePixelRatio(scale);icon.addPixmap(pm);
+  }
+  return icon;
 }
 } // namespace
 Region::Region(QImage img, QRect last, bool quick)
@@ -24,10 +64,14 @@ Region::Region(QImage img, QRect last, bool quick)
   bar->setCursor(Qt::ArrowCursor);
   bar->setStyleSheet(
       "#quick{background:#18212b;border:1px solid #546477;border-radius:10px;} "
-      "QPushButton{padding:7px 10px;}");
-  auto row = new QHBoxLayout(bar);
-  row->setContentsMargins(6, 6, 6, 6);
-  row->setSpacing(4);
+      "QPushButton{padding:7px 9px;color:#edf4ff;background:#293544;border:1px solid #405065;border-radius:6px;}"
+      "QPushButton:hover{background:#374a60;border-color:#7392b8;}"
+      "QPushButton#primary{background:#60a5fa;color:#081c35;border-color:#74b2fd;}"
+      "QPushButton#primary:hover{background:#91c5ff;}"
+      "QPushButton:pressed{border-color:white;}");
+  const QStringList hints={"Editar en DOCapture · Intro","Copiar imagen · Ctrl+C",
+    "Guardar imagen · Ctrl+S","Fijar sobre el escritorio · F","Reconocer texto · O",
+    "Seleccionar texto con Lens · L","Copiar texto reconocido · T"};
   for (auto pair :
        {qMakePair("Editar", int(Edit)), qMakePair("Copiar", int(Copy)),
         qMakePair("Guardar", int(Save)), qMakePair("Fijar", int(Pin)),
@@ -43,11 +87,18 @@ Region::Region(QImage img, QRect last, bool quick)
     b->setAutoDefault(false);
     if (pair.second == Edit)
       b->setObjectName("primary");
-    row->addWidget(b);
+    b->setParent(bar);
+    const int action=quick && pair.second==Edit?int(QuickText):pair.second;
+    b->setIcon(selectionIcon(action,pair.second==Edit));
+    b->setIconSize({22,18});
+    b->setAccessibleName(b->text());
+    b->setToolTip(!action?"Cancelar · Esc":quick && pair.second==Edit?
+      "Copiar texto reconocido · Intro":hints.at(action-Edit));
+    b->ensurePolished();
     connect(b, &QPushButton::clicked, this,
             [this, pair] { finish(pair.second); });
   }
-  bar->adjustSize();
+
   bar->hide();
 }
 QRectF Region::viewport(QRect screen,QRect desktop,QSize image) {
@@ -75,6 +126,7 @@ int Region::pick(bool workspace) {
   for(int i=0;i<screens.size();++i){
     auto s=screens[i];
     auto view=views[i];
+    if(elements) view->detectElements();
     view->peers=views;
     view->active=i==0;
     view->marker=marker;
@@ -94,6 +146,7 @@ void Region::share(){
   for(auto v:peers) if(v!=this){
     v->marker=marker;
     v->loupe=loupe;
+    v->proposal=proposal;
     v->area=area;
     v->active=false;
     v->bar->hide();
@@ -148,7 +201,40 @@ void Region::layoutBar() {
     }
     if(owner!=this){owner->layoutBar();return;}
   }
-  bar->setVisible(!drag && !area.isEmpty());
+  if(drag || area.isEmpty()){bar->hide();return;}
+  const auto buttons=bar->findChildren<QPushButton*>(Qt::FindDirectChildrenOnly);
+  // Keep the labels and center each row inside the current monitor.
+  QList<QList<QPushButton*>> rows;
+  QList<int> widths;
+  int rowHeight=0;
+  // Prefer 4+4 or 3+3+2 over leaving Cancel alone on a new line.
+  for(int count=1;count<=buttons.size();++count){
+    rows.clear(); widths.clear();
+    int start=0;
+    for(int row=0;row<count;++row){
+      int length=buttons.size()/count+(row<buttons.size()%count);
+      rows.append(buttons.mid(start,length));
+      int w=4*(length-1);
+      for(auto b:rows.last()){
+        auto size=b->sizeHint();
+        rowHeight=qMax(rowHeight,size.height());
+        w+=size.width();
+      }
+      widths.append(w);
+      start+=length;
+    }
+    if(*std::max_element(widths.cbegin(),widths.cend())<=width()-24)break;
+  }
+  const int widest=*std::max_element(widths.cbegin(),widths.cend());
+  bar->resize(widest+12,8+int(rows.size())*(rowHeight+4));
+  for(int i=0;i<rows.size();++i){
+    int x=6+(widest-widths[i])/2;
+    for(auto b:rows[i]){
+      b->setGeometry(x,6+i*(rowHeight+4),b->sizeHint().width(),rowHeight);
+      x+=b->width()+4;
+    }
+  }
+  bar->show();
   auto r = displayArea();
   int y = int(r.bottom()) + 14;
   if (y + bar->height() > height())
@@ -157,7 +243,7 @@ void Region::layoutBar() {
     y = height() - bar->height() - 10;
   bar->move(qBound(0, int(r.center().x()) - bar->width() / 2,
                    qMax(0, width() - bar->width())),
-            y);
+            qMax(0,y));
   update();
 }
 void Region::resizeEvent(QResizeEvent *) { layoutBar(); }
@@ -168,9 +254,14 @@ void Region::paintEvent(QPaintEvent *) {
   auto r = displayArea();
   QPainterPath shade;
   shade.addRect(rect());
-  if (!area.isEmpty())
-    shade.addRect(r);
+  bool preview=elements && !drag && area.isEmpty() && !proposal.isEmpty();
+  if(preview) {
+    double scale=frame().width()/source.width();
+    r=QRectF(frame().topLeft()+proposal.topLeft()*scale,QSizeF(proposal.size())*scale);
+  }
+  if (!area.isEmpty() || preview) shade.addRect(r);
   p.fillPath(shade, QColor(3, 10, 19, 139));
+  if(preview){p.setPen(QPen(QColor("#60a5fa"),2));p.drawRect(r);}
   if (!area.isEmpty()) {
     p.setPen(QPen(QColor("#60a5fa"), 2));
     p.drawRect(r);
@@ -188,9 +279,10 @@ void Region::paintEvent(QPaintEvent *) {
   };
   if (area.isEmpty()) {
     QString text="Arrastra · M Lupa · X Mira · Ctrl+A Todo · Esc Salir";
+    if(elements) text="Clic para seleccionar · Rueda para cambiar de nivel · Arrastra para recortar · Esc";
     if(!previous.isEmpty()) text+=" · R Repetir";
     int w=qMin(width()-10,p.fontMetrics().horizontalAdvance(text)+28);
-    badge(QRect((width()-w)/2,18,w,38),p.fontMetrics().elidedText(text,Qt::ElideRight,w-12));
+    badge(QRect((width()-w)/2,elements && hover.y()<70?height()-56:18,w,38),p.fontMetrics().elidedText(text,Qt::ElideRight,w-12));
   }
   else
     badge(QRect(qBound(0, int(r.left()), qMax(0, width() - 180)),
@@ -237,6 +329,8 @@ void Region::mousePressEvent(QMouseEvent *e) {
     return;
   drag = hit(e->position());
   anchor = pixel(e->position());
+  if(elements && drag==NewArea && !proposal.contains(anchor))
+    proposal=controlsAt(source,anchor).value(0);
   original = area;
   if (drag == NewArea)
     area = {};
@@ -250,6 +344,12 @@ void Region::track(QPointF p) {
   auto q = pixel(p);
   auto d = q - anchor;
   if (!drag) {
+    if(elements && area.isEmpty()){
+      auto found=controlsAt(source,q);
+      if(found!=choices) level=0;
+      choices=found;
+      proposal=choices.value(level);
+    }
     int h = hit(p);
     setCursor(h == MoveArea             ? Qt::SizeAllCursor
               : h == NewArea            ? Qt::CrossCursor
@@ -282,9 +382,20 @@ void Region::mouseMoveEvent(QMouseEvent *e) { track(e->position()); }
 void Region::mouseReleaseEvent(QMouseEvent *e) {
   if (drag) {
     track(e->position());
+    if(elements && drag==NewArea && (pixel(e->position())-anchor).manhattanLength()<4){
+      area=proposal;
+      share();
+    }
     drag = 0;
     layoutBar();
   }
+}
+void Region::wheelEvent(QWheelEvent *e){
+  if(!elements || drag || !area.isEmpty() || choices.size()<2 || !e->angleDelta().y()) return;
+  level=(level+choices.size()+(e->angleDelta().y()<0?1:-1))%choices.size();
+  proposal=choices.at(level);
+  share();
+  update();
 }
 void Region::finish(int code) {
   if (!code)

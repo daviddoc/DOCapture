@@ -88,7 +88,8 @@ inline void apply(int mode){
     QStatusBar::item {border:0}
     QPushButton#space,QPushButton#source {background:transparent;color:#bfd0e4;border:1px solid transparent;padding:7px 10px}
     QPushButton#source {text-align:left;padding:9px}
-    QPushButton#space:hover,QPushButton#source:hover {background:#263548}
+    QPushButton#source:hover {background:#263548}
+    QPushButton#space:hover {background:#203c5a}
     QPushButton#space:checked,QPushButton#source:checked {background:#203c5a;color:#a8d1ff;border-color:#365878}
     QPushButton#space:focus,QPushButton#source:focus {border:1px solid #60a5fa}
     QLabel#heading {font-weight:bold;font-size:17px;padding-bottom:5px}
@@ -158,6 +159,22 @@ inline void apply(int mode){
       QPushButton:focus,QPushButton#flat:focus,QPushButton#tool:focus,QToolButton#family:focus,QPushButton#space:focus,QComboBox:focus,QAbstractSpinBox:focus,QLineEdit:focus,QListWidget:focus,QPlainTextEdit:focus {border:1px solid #145ec7}
     )CSS");
   }
+  css+=QStringLiteral(R"CSS(
+    QWidget#home,QWidget#home QLabel {background:#101620}
+    QLabel#welcome {font-size:25px;font-weight:600;color:#e5edfc}
+    QPushButton#finder {background:#111924;border:1px solid #354258;border-radius:8px;padding:0}
+    QPushButton#finder:hover,QPushButton#finder:focus {border-color:#65aaff}
+    QPushButton#captureOptions {background:#60a5fa;border:1px solid #74b2fd;padding:2px 3px}
+    QPushButton#captureOptions:hover {background:#8ac2ff}
+    QPushButton#captureOptions:focus {border-color:white}
+  )CSS");
+  if(light)css+=QStringLiteral(R"CSS(
+    QWidget#home,QWidget#home QLabel {background:#e8eef6}
+    QLabel#welcome {color:#192f4d}
+    QPushButton#finder {background:#ffffff;border-color:#b0bfd0}
+    QPushButton#captureOptions {background:#1661ca;border-color:#1256b7}
+    QPushButton#captureOptions:hover {background:#0b4eb4}
+  )CSS");
   app.setStyleSheet(css);
 }
 }

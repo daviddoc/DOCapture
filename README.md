@@ -1,11 +1,90 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.19.1 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.21.1 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
 - [Diseño de DOCapture Studio](docs/STUDIO.md)
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
+
+## Escritorio 0.21.1
+
+Esta revisión consolida la interfaz de 0.21.0, el arranque en bandeja y las pruebas de escritorio. CMake genera la versión de la ventana y de los paquetes. Linux entrega un ejecutable dinámico x86-64 y Windows un ZIP portable x64. Los archivos SHA256SUMS permiten comprobar cada descarga.
+
+Los proyectos avanzados de Android (104 y 105) todavía requieren Android. Consulta [el alcance del intercambio](docs/DOCAP.md) antes de compartir un archivo editable.
+
+## Interfaz de la versión 0.21.1
+
+Al abrir el editor, elige **Región**, **Ventana** o **Escritorio**. También puedes arrastrar una imagen, un PDF o un proyecto local sobre la ventana. Si ya hay un documento con cambios, se ofrece guardarlo antes de reemplazarlo.
+
+El botón de tres líneas de la izquierda o **F10** abre el menú principal. Las rutas de esta guía parten de ese menú. **Ctrl + K** abre el buscador de comandos. La flecha junto a **Capturar** muestra los modos y las opciones de captura. **Studio** permanece a la derecha y abre la ventana de grabación maximizada. **Ctrl + Mayús + R** tiene el mismo efecto.
+
+Al cargar un documento se muestran las herramientas, las propiedades, las capas y los controles de zoom. En ventanas estrechas, los botones secundarios muestran solo el icono. Coloca el puntero encima para ver su nombre y su atajo. Arrastra los tiradores sobre los paneles para moverlos o haz doble clic para separarlos. **Ctrl + W** vuelve al inicio.
+
+## Cerrar una imagen y elegir una acción de captura
+
+**Archivo → Cerrar imagen** o **Ctrl + W** deja el editor vacío. Si hay cambios pendientes, puedes guardar el proyecto editable, descartarlos o cancelar. Al cerrar se libera el historial de ese documento. La X de la ventana conserva el documento en la bandeja. **Ctrl + Q** sale del programa.
+
+La barra de selección muestra iconos, nombres y pistas con atajos. **Intro** edita la región o copia el texto si entraste mediante `--ocr`. **Ctrl + C** copia la imagen, **Ctrl + S** la guarda, **F** la fija, **O** abre OCR, **L** abre Lens, **T** copia el texto y **Esc** cancela.
+
+## Inicio ligero en Linux y Windows
+
+Al ejecutar DOCapture por primera vez se muestra únicamente el icono en la bandeja del sistema. Para abrir el editor, pulsa el icono, elige **Mostrar editor** o vuelve a ejecutar el programa. Si tienes asignado un atajo de captura, puedes usarlo desde la bandeja.
+
+- `--editor` abre el editor directamente.
+- `--tray` inicia en la bandeja y evita abrir el editor si ya hay una instancia. Es útil para el inicio de sesión.
+- `--region`, `--studio` y los demás modos explícitos siguen funcionando.
+
+Si no hay bandeja después de cinco segundos, el editor se minimiza para que puedas acceder desde la barra de tareas. Si otra aplicación ocupa el atajo, el icono sigue disponible. El programa no cambia la configuración de inicio de sesión del sistema.
+
+Al pulsar la X, se descarga la interfaz. Las imágenes de 32 bits compatibles del lienzo, las capas y el historial de entre 512 KiB y 128 MiB se comprimen en memoria si se ahorra al menos un 25 %. Los duplicados que comparten los mismos datos se procesan una sola vez. La compresión no altera los píxeles. La sesión rápida mantiene sus recursos hasta detenerla. Usa **Salir** para terminar.
+
+### Linux x86-64
+
+Binario ELF dinámico compilado en Debian 13 con Qt 6.8.2. Requiere bibliotecas compatibles del sistema. En Kubuntu reciente instala los componentes que te falten. Para OCR, PDF, WebP y audio se incluyen las dependencias opcionales en la siguiente orden.
+
+```bash
+sudo apt install libqt6pdf6 libqt6multimedia6 qt6-qpa-plugins qt6-wayland qt6-image-formats-plugins libheif1 tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils pulseaudio-utils
+chmod +x DOCapture-0.21.1-linux-x86_64
+./DOCapture-0.21.1-linux-x86_64
+```
+
+Para registrar opcionalmente el lanzador en Plasma, sitúa primero el ejecutable en su ubicación definitiva y ejecútalo con `--install-desktop`. Escribe o reemplaza la entrada `applications/docapture.desktop` y el icono `icons/hicolor/scalable/apps/docapture.svg` en la carpeta de datos del usuario, normalmente `~/.local/share`. Repite la orden si cambias la ruta. El lanzador declara la interfaz de captura de KWin. La autorización depende del escritorio.
+
+### Windows x64
+
+Extrae todo el ZIP a una carpeta con permisos de escritura. Abre `DOCapture.exe` para iniciar en la bandeja. Si prefieres ver el editor al iniciar, añade ` --editor` al destino del acceso directo, fuera de las comillas. Al actualizar, cierra la copia anterior desde **Salir** y conserva la carpeta `config`.
+
+## Idiomas de Lens y acceso a Studio en 0.20.2
+
+El botón **Studio** está en la esquina superior derecha del editor. En Studio, pulsa **Volver al editor** en el extremo derecho de la fila superior.
+
+En Linux instala Tesseract y los modelos de español e inglés. Elige **Español**, **Inglés** o **Español + inglés** en Lens. Se recuerda la última selección al reconocer texto.
+
+Si solo ves inglés, pulsa **Revisar idiomas…**. Deja vacía la carpeta de idiomas para usar la configuración predeterminada de Tesseract, o elige una que contenga spa.traineddata y eng.traineddata. Pulsa **Guardar** para actualizar la lista. Si has definido la variable TESSDATA_PREFIX fuera de DOCapture, comprueba también esa ruta.
+
+## Ventanas y bandeja del sistema en 0.20.1
+
+**Capturar** toma una imagen con la configuración actual. Su flecha abre los modos de captura y las opciones. El mismo menú está en **Archivo → Modos de captura**. Para grabar, pulsa **Studio**. En Studio, **Volver al editor** recupera tu proyecto.
+
+La X del editor deja DOCapture en la bandeja del sistema con el proyecto abierto. Puedes recuperarlo pulsando el icono blanco o eligiendo **Mostrar editor** en su menú. Si el entorno no tiene bandeja, la ventana se minimiza. La sesión rápida, si está activa, se puede detener desde la bandeja.
+
+En Studio, la X cuando está inactivo envía el programa a la bandeja. Si estás grabando, primero finaliza la grabación. Para cerrar por completo, usa **Archivo → Salir**, **Ctrl + Q** desde el editor o **Salir** en la bandeja. Si hay cambios pendientes, puedes guardarlos, descartarlos o cancelar la salida.
+
+## Captura avanzada en 0.20.0
+
+Abre **Archivo → Modos de captura** o pulsa la flecha junto a **Capturar**. El botón principal conserva el comportamiento habitual. También puedes buscar las acciones mediante Ctrl + K.
+
+- **Repetir última región** toma una imagen nueva y la abre en el editor. Primero selecciona una región y confirma con Editar, Copiar u otra acción. Pulsa **Ctrl + Mayús + E** con el editor activo. El recuerdo de la región dura hasta que cierres la aplicación o se invalide la selección. Los orígenes interactivos sin identidad estable quedan excluidos.
+- **Ventana activa** captura la que tenga el foco después de ocultarse DOCapture y cumplirse el retardo. **Elegir ventana** usa el selector de KWin en KDE Wayland. En otros escritorios Wayland se ofrece el selector del sistema, con las opciones que permita el portal. En Windows y X11 la elección usa una vista previa de Qt Multimedia. El resultado depende del motor disponible. En estas dos plataformas la captura activa puede incluir ventanas superpuestas y el cursor no se controla en modo ventana.
+- **Menú emergente** espera como mínimo tres segundos. Abre el menú en ese intervalo y recorta la imagen congelada. Puedes aumentar el retardo en Opciones de captura. Si el portal pide autorización, podría cerrar el menú antes de la captura.
+- **Elemento de interfaz** busca bordes rectangulares contrastados. Mueve el puntero sobre un botón, gira la rueda para recorrer los rectángulos disponibles y haz clic para fijar uno. Ajusta los bordes antes de confirmar. Si no se distingue el elemento, arrastra para dibujar el recorte manualmente. El análisis se hace localmente sobre los píxeles.
+
+### Atajos globales
+
+En KDE, crea un atajo de comando en Preferencias del sistema → Teclado → Atajos y escribe `DOCapture --repeat` para repetir sin traer el editor al frente. Mantén DOCapture abierto o en la bandeja. Si el binario no está en el PATH, sustituye DOCapture por la ruta completa del ejecutable. En Windows y X11, elige la acción del atajo global en Opciones de captura.
+
+También puedes asignar `DOCapture --window`, `DOCapture --active-window`, `DOCapture --menu` o `DOCapture --element`. En Wayland sin integración de KWin las órdenes de ventana abren el selector del sistema. Para usar la integración de KWin en Kubuntu, usa `--install-desktop`.
 
 ## Paneles, temas y recuperación en 0.19.1
 
@@ -66,13 +145,13 @@ Prueba el marco degradado antes de aplicarlo, compara los ajustes de color con e
 
 ## Studio 0.15
 
-Cambia de Captura a Studio en la cabecera o pulsa Ctrl + Mayús + R. El editor conserva el proyecto abierto. El cambio cierra la sesión rápida de capturas. También puedes abrir Studio desde la bandeja, el lanzador de Linux o con `--studio`. «Iniciar grabación» y `--record` solicitan la vista previa y el destino antes de iniciar la cuenta atrás. El micrófono, la cámara y el audio del equipo están desactivados al abrir Studio.
+Abre Studio desde el extremo derecho de la barra de menús o pulsa Ctrl + Mayús + R. El editor conserva el proyecto abierto. El cambio cierra la sesión rápida de capturas. También puedes abrir Studio desde la bandeja, el lanzador de Linux o con `--studio`. «Iniciar grabación» y `--record` solicitan la vista previa y el destino antes de iniciar la cuenta atrás. El micrófono, la cámara y el audio del equipo están desactivados al abrir Studio.
 
 1. Elige Pantalla, Cámara y Audio antes de iniciar la vista previa. En Wayland, el sistema muestra las fuentes disponibles. Para cambiar el dispositivo, cierra la vista previa.
 2. En Pantalla puedes recortar y aplicar el encuadre. En Cámara, arrastra la imagen del locutor o cambia el tamaño con el tirador inferior derecho. La posición libre se guarda en el perfil.
 3. En Salida elige formato, tamaño máximo, FPS y cuenta atrás. Durante la grabación puedes pausar, detener, silenciar la voz, silenciar toda la mezcla y apagar la cámara si estaba seleccionada.
 4. Si no activaste Anotar, al iniciar la cuenta atrás Studio se reduce a una barra que puedes minimizar. El escritorio decide si permanece encima. Ampliar recupera el panel. Anotar abre la previsualización con el lápiz activo. Los trazos se hacen en la vista previa. Coloca la barra y el panel fuera del área capturada para evitar incluirlos en el vídeo.
-5. Cuando termine la grabación, abre el archivo o vuelve a Captura. Los dispositivos deben elegirse al entrar de nuevo.
+5. Cuando termine la grabación, abre el archivo o pulsa Volver al editor. Los dispositivos deben elegirse al entrar de nuevo.
 
 ## Lens 0.14
 
@@ -108,7 +187,7 @@ En el editor, F6 oculta los laterales. En Archivo > Preferencias puedes mostrar 
 
 ## Capturas en Linux
 
-Ya no hace falta Spectacle. En X11 se captura directamente con Qt y XFixes. En Wayland, el modo automático utiliza la interfaz de KWin si está disponible y autorizada. En otros escritorios utiliza Screenshot del portal XDG. La petición estándar de escritorio puede incluir todos los monitores y solicitar permiso. Selecciona «Selector del sistema» para pedir el diálogo interactivo. En Plasma el modo de monitor específico evita sustituir un monitor por todo el escritorio si KWin rechaza la petición. El paquete DEB instala la entrada de escritorio que declara la interfaz de KWin. La AppImage puede depender del portal.
+Ya no hace falta Spectacle. En X11 se captura directamente con Qt y XFixes. En Wayland, el modo automático utiliza la interfaz de KWin si está disponible y autorizada. En otros escritorios utiliza Screenshot del portal XDG. La petición estándar de escritorio puede incluir todos los monitores y solicitar permiso. Selecciona «Selector del sistema» para pedir el diálogo interactivo. En Plasma el modo de monitor específico evita sustituir un monitor por todo el escritorio si KWin rechaza la petición. Registra la entrada de escritorio con `--install-desktop` para declarar la interfaz de KWin.
 
 Con «Sesión rápida», al capturar por primera vez elige una fuente en el selector de pantalla del sistema. Se mantiene la transmisión mediante Qt Multimedia y PipeWire para las siguientes capturas. No se guarda vídeo. Usa «Detener sesión rápida» en el editor o en la bandeja. La sesión termina al cambiar de modo, cerrar la aplicación o pasar 15 minutos sin capturar. La fuente y el permiso no se guardan en la configuración de DOCapture. Los permisos, el cursor y las fuentes disponibles dependen del escritorio. Studio conserva su propia sesión.
 
