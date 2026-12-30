@@ -1,3 +1,4 @@
+#include "lenstable.h"
 #include "actionbar.h"
 #include "lens.h"
 #include "texttools.h"
@@ -115,8 +116,31 @@ class View : public QGraphicsView {
       int i = hit(press);
       block.box = {};
       block.rows.clear();
-      if (i >= 0 && !used.contains(i))
-        block.rows.append(QList<int>{i});
+      if(i>=0 && !used.contains(i)){
+        if(unit==0)block.rows.append(QList<int>{i});
+        else{
+          const auto &word=words[i];
+          // A paragraph ID is page/block/paragraph. Restrict expansion
+          // to the clicked visual column if the engine merged two columns.
+          for(const auto &column:layout){
+            bool contains=false;
+            for(const auto &row:column)if(row.contains(i)){contains=true;break;}
+            if(!contains)continue;
+            for(const auto &row:column){
+              QList<int> ids;
+              for(int id:row){
+                if(used.contains(id))continue;
+                if((unit==1 && row.contains(i)) ||
+                   (unit==2 && words[id].paragraph==word.paragraph) ||
+                   (unit==3 && words[id].paragraph.section('/',0,1)==word.paragraph.section('/',0,1)) ||
+                   unit==4)ids<<id;
+              }
+              if(!ids.isEmpty())block.rows<<ids;
+            }
+            break;
+          }
+        }
+      }
     } else {
       block.box = QRectF(origin, mapToScene(pt)).normalized().intersected(sceneRect());
       block.rows = visualRows(words, block.box, used);
@@ -215,9 +239,32 @@ public:
   const QList<Word> &words;
   int first = -1, last = -1;
   bool marks = true, rectangular = true;
+  int unit=0,order=0;
+  Rows visual;
+  QList<Rows> layout;
+  Rows tableRows() const {
+    if(selected.isEmpty() || selected.size()==words.size())return visual;
+    Rows rows;
+    for(const auto &row:visual){
+      QList<int> cells;
+      for(int id:row)if(selected.contains(id))cells<<id;
+      if(!cells.isEmpty())rows<<cells;
+    }
+    return rows;
+  }
+  void all(){
+    if(!rectangular){select(0,words.size()-1);return;}
+    first=last=anchor=-1;
+    blocks.clear();used.clear();selected.clear();
+    blocks.append(Block{{},visual});
+    for(int i=0;i<words.size();++i)selected.insert(i);
+    notify();
+  }
   std::function<void()> changed;
   View(QGraphicsScene *scene, const QList<Word> &items)
       : QGraphicsView(scene), words(items) {
+    visual=visualRows(words,scene->sceneRect(),{});
+    layout=reading(words,visual);
     setMouseTracking(true);
     setRenderHint(QPainter::SmoothPixmapTransform);
     setAlignment(Qt::AlignCenter);
@@ -229,15 +276,28 @@ public:
       return selection(words, first, last);
     QStringList result;
     for (const auto &block : blocks) {
-      QStringList lines;
-      for (const auto &row : block.rows) {
-        QStringList parts;
-        for (int i : row)
-          parts << words[i].text;
-        lines << parts.join(' ');
+      if(order==2){
+        QList<int> ids;
+        for(const auto &row:block.rows)ids+=row;
+        std::sort(ids.begin(),ids.end());
+        QList<Word> original;
+        for(int id:ids)original<<words.at(id);
+        auto part=selection(original,0,original.size()-1);
+        if(!part.isEmpty())result<<part;
+        continue;
       }
-      if (!lines.empty())
-        result << lines.join(join ? " " : "\n");
+      auto groups=order==0?reading(words,block.rows):QList<Rows>{block.rows};
+      for(const auto &group:groups){
+        QStringList lines;
+        for (const auto &row : group) {
+          QStringList parts;
+          for (int i : row)
+            parts << words[i].text;
+          lines << parts.join(' ');
+        }
+        if (!lines.empty())
+          result << lines.join(join ? " " : "\n");
+      }
     }
     return result.join(join ? "\n" : "\n\n");
   }
@@ -307,6 +367,16 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
   }
   box->setObjectName("boxMode");
   linear->setObjectName("textMode");
+  QComboBox unit;
+  unit.setObjectName("lensUnit");
+  unit.setAccessibleName("Seleccionar al hacer clic");
+  unit.addItems({"Palabra","Línea","Párrafo","Bloque","Columna"});
+  unit.setCurrentIndex(qBound(0,cfg.value("lens/unit",0).toInt(),4));
+  view.unit=unit.currentIndex();
+  QObject::connect(&unit,&QComboBox::currentIndexChanged,&d,[&](int i){
+    view.unit=i;cfg.setValue("lens/unit",i);
+  });
+  tools->addWidget(&unit);
   tools->addStretch();
   add(tools, "−", [&] {
     if (view.transform().m11() > .02)
@@ -334,14 +404,25 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
   hint.setWordWrap(true);
   hint.setObjectName("hint");
   root->insertWidget(root->count()-1,&hint);
-  QCheckBox join("Unir líneas de cada zona");
+  QCheckBox join("Unir líneas");
   join.setObjectName("joinLines");
   join.setChecked(cfg.value("lens/join", false).toBool());
+  QComboBox order;
+  order.setObjectName("lensOrder");
+  order.setAccessibleName("Orden de lectura");
+  order.addItems({"Por columnas","Por filas","Orden del OCR"});
+  order.setCurrentIndex(qBound(0,cfg.value("lens/order",0).toInt(),2));
+  view.order=order.currentIndex();
+  options->addWidget(&order);
+
   options->addWidget(&join);
   auto line = add(options, "Línea", [&] { view.expand(false); });
   auto paragraph = add(options, "Párrafo", [&] { view.expand(true); });
   options->addStretch();
-  auto all = [&] { view.select(0, words.size() - 1); };
+  auto all = [&] { view.all(); };
+  auto table=add(options,"Tabla…",[&]{editTable(&d,words,view.tableRows());});
+  table->setObjectName("lensTable");
+  table->setToolTip("Revisar la selección como tabla. Sin selección se usará la imagen completa.");
   add(options, "Todo", all);
   auto clear = add(options, "Limpiar", [&] { view.select(-1, -1); });
   QPlainTextEdit preview;
@@ -371,7 +452,9 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
     for (auto b : {send, review, clear})
       b->setEnabled(view.count() > 0);
     bool area = view.first < 0 && (view.rectangular || view.count());
-    join.setVisible(area);
+    unit.setVisible(view.rectangular);
+    order.setVisible(area);
+    join.setVisible(area && view.order!=2);
     line->setVisible(!area);
     paragraph->setVisible(!area);
     line->setEnabled(view.first >= 0);
@@ -379,11 +462,16 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
     preview.setPlainText(view.text(join.isChecked()));
     status.setText(QString("%1 de %2 palabras").arg(view.count()).arg(words.size()));
   };
+  QObject::connect(&order,&QComboBox::currentIndexChanged,&d,[&](int i){
+    view.order=i;cfg.setValue("lens/order",i);view.changed();
+  });
   auto setMode = [&] {
+    bool switched=view.rectangular!=box->isChecked();
     view.rectangular = box->isChecked();
+    if(switched && view.count()==words.size())view.all();
     view.viewport()->setCursor(view.rectangular ? Qt::CrossCursor : Qt::IBeamCursor);
     hint.setText(view.rectangular
-        ? "Arrastra alrededor del texto. Ctrl + arrastrar añade otra zona."
+        ? "Haz clic para seleccionar la unidad elegida o arrastra un rectángulo. Ctrl añade otra zona."
         : "Arrastra entre palabras. Doble clic selecciona la línea. Mayús + arrastrar delimita una zona.");
     view.changed();
   };

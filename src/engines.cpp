@@ -1,3 +1,4 @@
+#include "deskew.h"
 #include "dialogs.h"
 #include "models.h"
 #include "lens.h"
@@ -422,6 +423,10 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
     mode.setDisabled(on);
   });
   form->addRow(&automatic);
+  QCheckBox deskew("Enderezar texto");
+  deskew.setToolTip("Corrige inclinaciones de hasta 8° en la copia para OCR.");
+  deskew.setChecked(cfg.value("lens/deskew",false).toBool());
+  form->addRow(&deskew);
   QCheckBox enlarge("Ampliar 2× para OCR");
   enlarge.setEnabled(qint64(input.width()) * input.height() <= 8000000);
   enlarge.setChecked(enlarge.isEnabled() &&
@@ -506,11 +511,16 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   };
   QObject::connect(&interactive,&QCheckBox::toggled,&d,explain);
   explain();
+  double angle=0;
   auto preview = [&] {
     auto thumb =
         input.scaled(1100,850,Qt::KeepAspectRatio,Qt::SmoothTransformation);
-    image.display(prepare(thumb,filter.currentIndex(),rotation.currentIndex(),false));
+    auto prepared=prepare(thumb,filter.currentIndex(),rotation.currentIndex(),false);
+    angle=deskew.isChecked()?OcrLens::correction(prepared):0;
+    deskew.setText(angle?QString("Enderezar texto · %1°").arg(angle,0,'f',1):QString("Enderezar texto"));
+    image.display(OcrLens::straighten(prepared,angle));
   };
+  QObject::connect(&deskew,&QCheckBox::toggled,&d,preview);
   QObject::connect(&filter, &QComboBox::currentIndexChanged, &d, preview);
   QObject::connect(&rotation, &QComboBox::currentIndexChanged, &d, preview);
   preview();
@@ -525,6 +535,14 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   if(enlarge.isEnabled()) cfg.setValue("text/large", enlarge.isChecked());
   auto im = prepare(input, filter.currentIndex(), rotation.currentIndex(),
                     enlarge.isChecked());
+  cfg.setValue("lens/deskew",deskew.isChecked());
+  if(angle){
+    im=OcrLens::straighten(im,angle);
+    if(im.isNull()){
+      QMessageBox::warning(owner,"OCR","Imagen demasiado grande para enderezarla. Reduce el tamaño o desactiva la corrección.");
+      return;
+    }
+  }
   QByteArray data, output;
   QBuffer buf(&data);
   buf.open(QIODevice::WriteOnly);

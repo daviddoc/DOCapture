@@ -1,4 +1,16 @@
-# DOCapture 0.24.0 · Primeros pasos
+# DOCapture 0.25.0 · Primeros pasos
+
+## Lens avanzado
+
+1. Abre una imagen y entra en **Texto y OCR → Lens**. Elige el idioma del documento. Para una captura de tabla, prueba **Bloque uniforme**. Para etiquetas separadas, prueba **Texto disperso**.
+2. En un escaneo ligeramente inclinado, marca **Enderezar texto**. Si se detecta un ángulo fiable en el intervalo de ±8°, la vista previa muestra la corrección. La imagen del editor no cambia. Para páginas de lado, usa primero el giro de 90°.
+3. Pulsa **Reconocer**. En **Rectángulo**, elige Palabra, Línea, Párrafo, Bloque o Columna y haz clic en una palabra. Arrastrar siempre delimita una zona. Mantén Ctrl para añadir otras zonas en el orden que prefieras.
+4. Usa **Todo** con **Por columnas** para leer cada columna de arriba abajo, de izquierda a derecha. **Por filas** recorre la página horizontalmente y **Orden del OCR** conserva la secuencia del motor. El modo **Texto** permite arrastrar entre palabras como en las versiones anteriores.
+5. Para una tabla, delimita solo las filas de datos y su cabecera. Pulsa **Tabla…**. Si no hay selección se usa la imagen completa. Una separación estrecha detecta huecos pequeños. Una más amplia evita dividir una frase. Cambiarla vuelve a detectar la tabla y solicita confirmación si se editaron celdas.
+6. Revisa las filas, los acentos y las cifras. Corrige con doble clic o vacía celdas con Supr. **Copiar para Excel** copia la cuadrícula completa con tabuladores para pegar en Excel o Calc. **Guardar…** ofrece CSV UTF-8 con comas y Markdown con cabecera opcional. En CSV y portapapeles se antepone un apóstrofo a posibles fórmulas, salvo números con signo. Las correcciones de la cuadrícula se aplican a estas salidas y no se guardan en el proyecto.
+
+La detección usa las posiciones de las palabras y los espacios entre ellas. Puede necesitar ajustes con columnas muy juntas, encabezados que cruzan varias columnas, celdas combinadas, filas con varias líneas o fondos gráficos. No puede recuperar una columna entera sin texto reconocido.
+
 
 ## Anotaciones para tutoriales
 
@@ -74,8 +86,8 @@ Binario ELF dinámico compilado en Debian 13 con Qt 6.8.2. Requiere bibliotecas 
 
 ```bash
 sudo apt install libqt6pdf6 libqt6multimedia6 qt6-qpa-plugins qt6-wayland qt6-image-formats-plugins libheif1 tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils pulseaudio-utils
-chmod +x DOCapture-0.24.0-linux-x86_64
-./DOCapture-0.24.0-linux-x86_64
+chmod +x DOCapture-0.25.0-linux-x86_64
+./DOCapture-0.25.0-linux-x86_64
 ```
 
 Para registrar opcionalmente el lanzador en Plasma, sitúa primero el ejecutable en su ubicación definitiva y ejecútalo con `--install-desktop`. Escribe o reemplaza la entrada `applications/docapture.desktop` y el icono `icons/hicolor/scalable/apps/docapture.svg` en la carpeta de datos del usuario, normalmente `~/.local/share`. Repite la orden si cambias la ruta. El lanzador declara la interfaz de captura de KWin. La autorización depende del escritorio.
