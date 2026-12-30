@@ -1,4 +1,16 @@
-# DOCapture 0.22.0 · Primeros pasos
+# DOCapture 0.23.0 · Primeros pasos
+
+## Captura con desplazamiento
+
+1. Abre una página larga y coloca el documento al principio. En el editor, abre la flecha de **Capturar → Con desplazamiento…**.
+2. Pulsa **Seleccionar región**. Encuadra el contenido, evitando barras de desplazamiento, anuncios animados y paneles laterales. Elige **Iniciar desplazamiento** o pulsa Intro.
+3. Desplázate hacia abajo con la rueda. Avanza aproximadamente un tercio de pantalla cada dos segundos. Mantén el zoom y la ventana en la misma posición. DOCapture toma una muestra cada 1,6 segundos, sin solicitar el cursor.
+4. Detente unos cinco segundos. Tres muestras idénticas abren la vista previa. Si tienes registrado el atajo global de DOCapture, también puedes usarlo para detener la serie.
+5. Revisa las uniones al **100 %**. **Continuar** reanuda la captura, **Editar** abre la imagen unida y **Cancelar** conserva el documento anterior. Si falta un tramo, vuelve al final de la última captura válida y avanza menos.
+
+En KDE Wayland prueba el motor de KWin. En otros escritorios con permisos repetidos, selecciona **Sesión rápida** en Opciones de captura y comparte la fuente. Con el modo Selector del sistema se usa el portal de escritorio para mantener las coordenadas de la región. El sistema puede controlar la visibilidad del cursor.
+
+La unión es vertical y en píxeles originales. Conserva la cabecera inicial y el último pie si encuentra una zona común fiable. Las páginas con patrones idénticos, animaciones, grandes huecos o texto que cambia de posición pueden interrumpir la serie. Revisa la imagen antes de compartirla. Cada serie admite hasta 40 tomas aceptadas, 80 muestras en total, 32 megapíxeles y 30 000 píxeles por lado. La región mínima mide 80 × 96 píxeles.
 
 ## Modelos de Lens 0.22.0
 
@@ -52,8 +64,8 @@ Binario ELF dinámico compilado en Debian 13 con Qt 6.8.2. Requiere bibliotecas 
 
 ```bash
 sudo apt install libqt6pdf6 libqt6multimedia6 qt6-qpa-plugins qt6-wayland qt6-image-formats-plugins libheif1 tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils pulseaudio-utils
-chmod +x DOCapture-0.22.0-linux-x86_64
-./DOCapture-0.22.0-linux-x86_64
+chmod +x DOCapture-0.23.0-linux-x86_64
+./DOCapture-0.23.0-linux-x86_64
 ```
 
 Para registrar opcionalmente el lanzador en Plasma, sitúa primero el ejecutable en su ubicación definitiva y ejecútalo con `--install-desktop`. Escribe o reemplaza la entrada `applications/docapture.desktop` y el icono `icons/hicolor/scalable/apps/docapture.svg` en la carpeta de datos del usuario, normalmente `~/.local/share`. Repite la orden si cambias la ruta. El lanzador declara la interfaz de captura de KWin. La autorización depende del escritorio.

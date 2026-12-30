@@ -1,4 +1,6 @@
+#include <optional>
 #include "repeat.h"
+#include "scrollshot.h"
 #include "standby.h"
 #include "panels.h"
 #include "theme.h"
@@ -1237,7 +1239,7 @@ private:
   }
 
 public:
-  enum Request { Normal, Repeat, ActiveWindow, ChooseWindow, Popup, Element };
+  enum Request { Normal, Repeat, ActiveWindow, ChooseWindow, Popup, Element, Scrolling };
   Request request=Normal;
   static QIcon brandIcon(QString name){
     QIcon result;
@@ -1281,6 +1283,18 @@ public:
     capture->setObjectName("primary");Header::decorate(capture,Header::Scan);
     captures->addAction("Seleccionar región…",this,[this]{take(true);});
     captures->addAction("Repetir última región",QKeySequence("Ctrl+Shift+E"),this,[this]{take(true,false,false,Repeat);});
+    captures->addAction("Con desplazamiento…",this,[this]{
+      if(busy)return;
+      QMessageBox start(QMessageBox::Information,"Captura con desplazamiento",
+        "Selecciona la zona del documento y pulsa Iniciar desplazamiento.\n\n"
+        "Baja poco a poco con la rueda. Deja visible al menos la mitad de la imagen anterior y espera unos 2 segundos entre movimientos.\n\n"
+        "Detente unos 5 segundos para revisar el resultado. Puedes continuar desde la vista previa.",
+        QMessageBox::Cancel,this);
+      auto go=start.addButton("Seleccionar región",QMessageBox::AcceptRole);
+      start.setDefaultButton(go);
+      start.exec();
+      if(start.clickedButton()==go)take(true,false,false,Scrolling);
+    });
     captures->addAction("Todas las pantallas",this,[this]{take(false,false,true);});
     captures->addSeparator();
     if(!Capture::portal() || Capture::kdeDirect())
@@ -1762,7 +1776,20 @@ public:
     connect(canvas, &Canvas::picked, this, [this] { sync(); });
     connect(new QShortcut(Qt::Key_Escape, this), &QShortcut::activated, this,
             [this] { canvas->use(Move); });
+    nextFrame.setSingleShot(true);
+    connect(&nextFrame,&QTimer::timeout,this,[this]{sampleFrame();});
     connect(&cap, &Capture::ready, this, [this](QImage img, QString msg) {
+      if(series){
+        sampling=false;
+        if(stopSeries){reviewSeries("Captura detenida.",true);return;}
+        if(img.isNull()){reviewSeries(msg.isEmpty()?"La fuente dejó de responder.":msg,false);return;}
+        img.setDevicePixelRatio(1);
+        if(!repeatable(captureSource(),lastSource,img.size(),lastSize,lastRect)){
+          reviewSeries("Ha cambiado la fuente o su resolución.",false);return;
+        }
+        appendFrame(img.copy(lastRect));
+        return;
+      }
       if (img.isNull()) {
         pending = 0;
         busy = false;
@@ -1788,8 +1815,11 @@ public:
         deliver(Region::Edit, img, msg);
         return;
       }
+      if(request==Scrolling && source.isEmpty()){
+        busy=false;reveal();info("Selecciona un monitor fijo o una sesión rápida para capturar con desplazamiento.");return;
+      }
       Region picker(img, same ? lastRect : QRect(),
-                    quickRegion);
+                    quickRegion,request==Scrolling);
       if(request==Element) picker.detectElements();
       picker.setMarker(cfg.value("loupeMarker",0).toInt());
       if(!cap.capturedOutput.isEmpty()){
@@ -1818,7 +1848,16 @@ public:
       lastTarget=target;
       lastMode=activeMode;
       lastOutput=cap.capturedOutput;
-      lastCursor=cursor->isChecked();
+      lastCursor=request!=Scrolling && cursor->isChecked();
+      if(request==Scrolling){
+        auto first=picker.resultImage();
+        QTimer::singleShot(0,this,[this,first]{
+          series.emplace();
+          samples=0;stopSeries=false;
+          appendFrame(first);
+        });
+        return;
+      }
       if (request==Normal && !Capture::portal() && refresh->isChecked()) {
         pending = action;
         QTimer::singleShot(250, this,
@@ -1854,6 +1893,13 @@ public:
     view->addAction("Ocultar en la bandeja",this,[this]{background();});
   }
   void hotkeyAction(){
+    if(series){
+      if(!qApp->activeModalWidget()){
+        stopSeries=true;
+        if(!sampling)reviewSeries("Captura detenida.",true);
+      }
+      return;
+    }
     auto kind=Request(qBound(0,cfg.value("captureAction",0).toInt(),int(Element)));
     take(kind==Normal?region->isChecked():kind==Popup || kind==Element,false,kind==Popup || kind==Element,kind);
   }
@@ -1935,6 +1981,52 @@ public:
     click(stroke,false);
     click(opacity,true);
     return canvas->doc().marks.at(0).width==6 && canvas->doc().marks.at(0).opacity==100;
+  }
+  std::optional<ScrollShot::Series> series;
+  QTimer nextFrame;
+  int idleFrames=0,samples=0;
+  bool sampling=false,stopSeries=false;
+  void sampleFrame(){
+    if(!series || sampling)return;
+    target=lastTarget;
+    int backend=lastMode;
+    if(lastMode==Capture::Automatic && !lastOutput.isEmpty()){
+      target=nullptr;
+      for(auto screen:qApp->screens())if(screen->name()==lastOutput)target=screen;
+      backend=Capture::Monitor;
+    }
+    if(!target){reviewSeries("La pantalla ya no está disponible.",false);return;}
+    sampling=true;
+    cap.grab(target,false,backend);
+  }
+  void reviewSeries(QString reason,bool resume){
+    nextFrame.stop();
+    auto choice=ScrollShot::review(*series,reason,resume);
+    if(choice==ScrollShot::Continue && resume){
+      stopSeries=false;idleFrames=0;
+      nextFrame.start(1800);
+      return;
+    }
+    auto image=series->image();
+    series.reset();
+    if(choice==ScrollShot::Edit)deliver(Region::Edit,image,"Captura con desplazamiento");
+    else{busy=false;reveal();info("Captura cancelada");}
+  }
+  void appendFrame(const QImage &frame){
+    auto result=series->append(frame);
+    if(!series->count()){
+      series.reset();busy=false;reveal();
+      info("Selecciona una región de al menos 80 × 96 px y hasta 32 megapíxeles.");return;
+    }
+    if(++samples>=80 || series->count()>=40 || result==ScrollShot::Limit){
+      reviewSeries("Se alcanzó el límite de la serie. Se conservan las capturas válidas.",false);return;
+    }
+    if(result==ScrollShot::Uncertain || result==ScrollShot::Invalid){
+      reviewSeries("No hay una coincidencia fiable. La última toma se ha descartado. Para continuar, vuelve a la zona final de la vista previa y baja menos.",true);return;
+    }
+    if(result==ScrollShot::Added)idleFrames=0;
+    else if(++idleFrames>=3){reviewSeries("Desplazamiento en pausa. Revisa la unión antes de editar.",true);return;}
+    nextFrame.start(1600);
   }
   QCheckBox *refresh = nullptr;
   int pending = 0;
@@ -2087,7 +2179,8 @@ public:
           i < 0 ? qApp->screenAt(QCursor::pos()) : qApp->screens().value(i);
       target = s ? s : qApp->primaryScreen();
       activeMode=desktop?Capture::Desktop:mode();
-      cap.grab(target,cursor->isChecked(),activeMode);
+      if(kind==Scrolling && activeMode==Capture::Interactive)activeMode=Capture::Standard;
+      cap.grab(target,kind!=Scrolling && cursor->isChecked(),activeMode);
     });
   }
   bool studioToTray=false;

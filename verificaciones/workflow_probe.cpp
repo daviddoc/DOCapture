@@ -46,6 +46,26 @@ int main(int argc,char **argv){
   QApplication::sendEvent(&editor,&drop);
   auto c=editor.findChild<Canvas*>();
   CHECK(drop.isAccepted() && c && c->doc().image.size()==shot.size() && !home->isVisible());
+  // Three unchanged samples pause the series. Resume, then cancel from the shortcut.
+  editor.series.emplace();
+  editor.appendFrame(shot);
+  CHECK(editor.series && editor.nextFrame.isActive());
+  editor.appendFrame(shot);
+  editor.appendFrame(shot);
+  QTimer::singleShot(60,[]{
+    if(auto dlg=qobject_cast<QDialog*>(QApplication::activeModalWidget())){
+      for(auto b:dlg->findChildren<QPushButton*>())if(b->text()=="Continuar"){b->click();return;}
+      dlg->reject();
+    }
+  });
+  editor.appendFrame(shot);
+  CHECK(editor.series && editor.nextFrame.isActive() && editor.idleFrames==0);
+  QTimer::singleShot(60,[]{
+    if(auto dlg=qobject_cast<QDialog*>(QApplication::activeModalWidget()))dlg->reject();
+  });
+  auto original=c->doc().image;
+  editor.hotkeyAction();
+  CHECK(!editor.series && !editor.nextFrame.isActive() && original==c->doc().image);
   auto w=shot.width();
   c->load({shot,{{Arrow,{w*.43,175},{w*.68,44},QColor("#ffc857"),7}}});c->select(0);
   capture("editor",&editor);

@@ -49,10 +49,10 @@ QIcon selectionIcon(int action,bool primary){
   return icon;
 }
 } // namespace
-Region::Region(QImage img, QRect last, bool quick)
+Region::Region(QImage img, QRect last, bool quick, bool scrolling)
     : QDialog(nullptr, Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint),
       source(std::move(img)), previous(last) {
-  fast=quick;
+  fast=quick;series=scrolling;
   source.setDevicePixelRatio(1);
   if (!source.rect().contains(previous))
     previous = {};
@@ -77,6 +77,7 @@ Region::Region(QImage img, QRect last, bool quick)
         qMakePair("Guardar", int(Save)), qMakePair("Fijar", int(Pin)),
         qMakePair("OCR", int(Ocr)), qMakePair("Lens", int(Lens)),
         qMakePair("Copiar texto", int(QuickText)), qMakePair("Cancelar", 0)}) {
+    if(series && pair.second!=Edit && pair.second!=0)continue;
     auto b = new QPushButton(quick && pair.second == Edit ? "Copiar texto"
                                                           : pair.first);
     if (quick && pair.second == QuickText) {
@@ -94,6 +95,11 @@ Region::Region(QImage img, QRect last, bool quick)
     b->setAccessibleName(b->text());
     b->setToolTip(!action?"Cancelar · Esc":quick && pair.second==Edit?
       "Copiar texto reconocido · Intro":hints.at(action-Edit));
+    if(series && action==Edit){
+      b->setText("Iniciar desplazamiento");
+      b->setAccessibleName(b->text());
+      b->setToolTip("Desplázate hacia abajo y detente unos 5 s para revisar · Intro");
+    }
     b->ensurePolished();
     connect(b, &QPushButton::clicked, this,
             [this, pair] { finish(pair.second); });
@@ -117,7 +123,7 @@ int Region::pick(bool workspace) {
     return exec();
   }
   QList<Region*> views{this};
-  for(int i=1;i<screens.size();++i) views<<new Region(source,previous,fast);
+  for(int i=1;i<screens.size();++i) views<<new Region(source,previous,fast,series);
   QEventLoop loop;
   int action=Rejected;
   bool complete=false;
@@ -398,6 +404,7 @@ void Region::wheelEvent(QWheelEvent *e){
   update();
 }
 void Region::finish(int code) {
+  if(series && code && code!=Edit)return;
   if (!code)
     reject();
   else if (!area.isEmpty() && !drag)

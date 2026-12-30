@@ -4,7 +4,7 @@
 class Region : public QDialog {
 public:
   enum Action { Edit = 20, Copy, Save, Pin, Ocr, Lens, QuickText };
-  explicit Region(QImage image, QRect last = {}, bool quick = false);
+  explicit Region(QImage image, QRect last = {}, bool quick = false, bool scrolling = false);
   void detectElements() { elements=true; loupe=false; }
   int pick(bool workspace);
   static QRectF viewport(QRect screen, QRect desktop, QSize image);
@@ -32,7 +32,7 @@ private:
   int level=0;
   QList<Region*> peers;
   QRectF desktopFrame;
-  bool active=true, fast=false;
+  bool series=false, active=true, fast=false;
   void share();
   QImage source;
   QRect area, previous, original;
