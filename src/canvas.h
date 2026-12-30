@@ -18,6 +18,8 @@ enum Tool {
   Blur,
   Focus,
   Lens,
+  TutorialMark,
+  StrokeMark,
   Picture
 };
 struct Shadow {
@@ -56,7 +58,7 @@ struct Mark {
   QPointF secondPoint() const;
   QPainterPath curve() const;
   bool hit(QPointF pos,double pad) const;
-  static bool canShadow(int t){return t==Arrow || t==Box || t==Oval || t==Text || t==Step || t==Bubble || t==Pen || t==Picture;}
+  static bool canShadow(int t){return t==Arrow || t==Box || t==Oval || t==Text || t==Step || t==Bubble || t==Pen || t==Picture || t==TutorialMark || t==StrokeMark;}
   QRectF bounds() const;
   QTransform transform() const;
   QRectF extent() const;
@@ -158,6 +160,8 @@ public:
   double viewScale() const;
   void updateViewSize();
   void erase();
+  QString keyLabel="Ctrl + C";
+  void changeKeys(QString keys);
   void variant(int t, int value);
   void numbering(int first, bool letters);
   void colors(int b, int c, int s);

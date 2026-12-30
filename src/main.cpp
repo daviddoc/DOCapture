@@ -1,3 +1,4 @@
+#include "teaching.h"
 #include <optional>
 #include "repeat.h"
 #include "scrollshot.h"
@@ -97,6 +98,12 @@ static QIcon toolIcon(int tool) {
       p.drawRoundedRect(2, 3, 20, 18, 3, 3);
       p.drawEllipse(7, 7, 10, 10);
       break;
+    case TutorialMark:
+      p.drawRoundedRect(5,2,14,20,7,7);
+      p.drawLine(5,10,19,10);p.drawLine(12,2,12,10);
+      p.drawLine(9,6,9,7);break;
+    case StrokeMark:
+      p.drawEllipse(2,16,5,5);p.drawEllipse(17,3,5,5);p.drawLine(6,17,18,7);break;
     case Lens:
       p.drawEllipse(3, 3, 13, 13);
       p.drawLine(15, 15, 21, 21);
@@ -167,8 +174,10 @@ class Editor : public QMainWindow {
   QStringList names = {"Mover",      "Recortar", "Flecha",    "Rectángulo",
                        "Elipse",     "Paso",     "Texto",     "Lápiz",
                        "Cubrir",     "Resaltar", "Bocadillo", "Pixelar",
-                       "Desenfocar", "Foco",     "Lupa",      "Imagen"};
+                       "Desenfocar", "Foco",     "Lupa", "Tutorial", "Trazos", "Imagen"};
   QComboBox *styles = new QComboBox;
+  QPushButton *keysButton=new QPushButton;
+  QComboBox *firstEnd=new QComboBox,*lastEnd=new QComboBox;
   QLabel *propertyHint = new QLabel;
   QScrollArea *toolArea = new QScrollArea;
   QTabWidget *tabs=new QTabWidget;
@@ -194,7 +203,7 @@ class Editor : public QMainWindow {
   QPushButton *favorite=new QPushButton("Estilos");
   QPushButton *organizeSet=new QPushButton("Alinear y distribuir");
   QList<QShortcut*> toolKeys;
-  const QString defaultKeys="VCFRENTPOHBDXAL";
+  const QString defaultKeys="VCFRENTPOHBDXALJU";
   QString keyFor(int i) const {
     return cfg.value(QString("keys/%1").arg(i),defaultKeys.mid(i,1)).toString();
   }
@@ -216,9 +225,9 @@ class Editor : public QMainWindow {
   void stylesMenu(QMenu *menu){
     menu->clear();
     int t=activeType();
-    auto key=QString("library/%1").arg(t);
+    auto key=QString("library/%1").arg(t==Picture?15:t==TutorialMark?16:t==StrokeMark?17:t);
     auto entries=QJsonDocument::fromJson(cfg.value(key).toByteArray()).object();
-    if(cfg.contains(QString("favorite/%1/color").arg(t)))
+    if(cfg.contains(QString("favorite/%1/color").arg(t==Picture?15:t==TutorialMark?16:t==StrokeMark?17:t)))
       menu->addAction("Favorito anterior",this,[this]{oldFavorite();});
     for(auto name:entries.keys()){
       Mark m{};m.type=t;m.readStyle(entries[name].toObject());
@@ -313,7 +322,7 @@ class Editor : public QMainWindow {
   }
   void oldFavorite(){
     int t=activeType();
-    auto k=QString("favorite/%1/").arg(t);
+    auto k=QString("favorite/%1/").arg(t==Picture?15:t==TutorialMark?16:t==StrokeMark?17:t);
     Mark m{};m.type=t;
     m.color=cfg.value(k+"color").value<QColor>();
     m.width=cfg.value(k+"width").toInt();
@@ -330,6 +339,12 @@ class Editor : public QMainWindow {
     int t = i >= 0 ? canvas->doc().marks.at(i).type : canvas->tool;
     QString help;
     switch (t) {
+    case TutorialMark:
+      styles->addItems(Teaching::symbols);
+      help="Haz clic para colocar el símbolo o arrastra para ajustar su tamaño.";break;
+    case StrokeMark:
+      styles->addItems(Teaching::strokes);
+      help="Arrastra entre dos puntos. Para llaves y tachados, delimita el área del texto.";break;
     case Move: help="Ctrl + clic añade o quita objetos. Alt al arrastrar desactiva las guías.";break;
     case Crop: help="Arrastra para recortar. Deshaz con Ctrl+Z."; break;
     case Pen: help="Dibuja a mano alzada. Usa Mover para ajustar el tamaño.";break;
@@ -404,9 +419,19 @@ class Editor : public QMainWindow {
     QSignalBlocker hold(rotation);
     rotation->setValue(mark?mark->angle:0);
     styles->setVisible(styles->count() > 0);
-    if (styles->count())
-      styles->setCurrentIndex(i >= 0 ? canvas->doc().marks.at(i).variant
-                                     : canvas->defaults[t]);
+    int variant=mark?mark->variant:canvas->defaults[t];
+    if(styles->count())styles->setCurrentIndex(t==StrokeMark?variant%16:variant);
+    bool lineEnds=t==StrokeMark && variant%16<3 && !canvas->multiple();
+    firstEnd->setVisible(lineEnds);lastEnd->setVisible(lineEnds);
+    firstEnd->setEnabled(edit);lastEnd->setEnabled(edit);
+    firstEnd->setCurrentIndex(variant/16%5);lastEnd->setCurrentIndex(variant/80);
+    keysButton->setVisible(t==TutorialMark && variant==9 && !canvas->multiple());
+    keysButton->setEnabled(edit);
+    keysButton->setText("Editar teclas…");
+    if(t==TutorialMark){
+      if(variant!=9)stroke->hide();
+      else help="Combinación   "+propertyHint->fontMetrics().elidedText(mark?mark->text:canvas->keyLabel,Qt::ElideRight,190);
+    }
     bool many=canvas->multiple();
     if(mark && Mark::rotates(t) && edit && help.isEmpty()) help="Arrastra el tirador circular para girar. Mayús ajusta el giro a 15°.";
     if(mark && mark->hasPoint())help=t==Arrow?"Arrastra los controles amarillos para curvar la flecha.":"Arrastra el punto amarillo para mover la punta. Doble clic para editar.";
@@ -562,7 +587,7 @@ private:
     int current=-1;
   };
   QList<Family> families={{"Formas",{Box,Oval}},{"Textos",{Text,Bubble}},
-    {"Dibujo",{Pen,Highlight}},{"Privacidad",{Cover,Mosaic,Blur}},{"Atención",{Focus,Lens}}};
+    {"Dibujo",{Pen,Highlight}},{"Tutoriales",{TutorialMark,StrokeMark}},{"Privacidad",{Cover,Mosaic,Blur}},{"Atención",{Focus,Lens}}};
   QList<QFrame*> rules;
   void choose(Family &f,int i){
     f.current=i;
@@ -1393,9 +1418,12 @@ public:
     toolArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 
     canvas->widthPx = qBound(1, cfg.value("width", 6).toInt(), 36);
+    canvas->defaults[TutorialMark]=qBound(0,cfg.value("tutorial/symbol",0).toInt(),9);
+    auto lineStyle=qBound(0,cfg.value("tutorial/line",0).toInt(),386);
+    canvas->defaults[StrokeMark]=(lineStyle<13 || lineStyle%16<3)?lineStyle:0;
     for (int t : {Arrow, Step, Box, Lens, Picture,Text,Bubble,Focus,Mosaic,Blur})
       canvas->defaults[t] =
-          qBound(0, cfg.value(QString("style/%1").arg(t), 0).toInt(),
+          qBound(0, cfg.value(QString("style/%1").arg(t==Picture?15:t), 0).toInt(),
                  (t==Step || t==Text) ? 2 : t==Bubble ? 4 : t==Arrow ? 7 : (t==Focus || t==Mosaic || t==Blur)?1:3);
     for (int i = 0; i < Picture; i++) {
       if(i==Arrow || i==Cover || i==Mosaic){
@@ -1598,6 +1626,25 @@ public:
     });
     styles->setAccessibleName("Estilo de anotación");
     box->addWidget(styles);
+    for(auto end:{firstEnd,lastEnd}){
+      QString title=end==firstEnd?"Inicio":"Final";
+      end->setAccessibleName(title+" de línea");
+      for(auto name:Teaching::ends)end->addItem(title+" · "+name);
+      box->addWidget(end);
+      connect(end,&QComboBox::activated,this,[this]{
+        int style=styles->currentIndex()+16*firstEnd->currentIndex()+80*lastEnd->currentIndex();
+        cfg.setValue("tutorial/line",style);
+        canvas->variant(StrokeMark,style);
+      });
+    }
+    box->addWidget(keysButton);
+    connect(keysButton,&QPushButton::clicked,this,[this]{
+      int i=canvas->selected;
+      bool ok=false;
+      auto keys=QInputDialog::getText(this,"Teclas","Combinación que aparecerá en la imagen",QLineEdit::Normal,
+        i<0?canvas->keyLabel:canvas->doc().marks.at(i).text,&ok);
+      if(ok){canvas->changeKeys(keys);refreshStyle();}
+    });
     stepOptions=button(box,"Numeración…",[this]{numbers();});
     rotation->setRange(-360,360);
     rotation->setPrefix("Rotación   ");rotation->setSuffix("°");
@@ -1625,14 +1672,17 @@ public:
         if(!canvas->arrange(canvas->selection(),j)) info("Para distribuir, selecciona tres objetos con espacio suficiente.");
       });
     }
+    propertyHint->setTextFormat(Qt::PlainText);
     propertyHint->setWordWrap(true);
     box->addWidget(propertyHint);
     propertyHint->setObjectName("hint");
     connect(styles, &QComboBox::activated, this, [this](int value) {
       int i = canvas->selected,
           t = i >= 0 ? canvas->doc().marks.at(i).type : canvas->tool;
-      cfg.setValue(QString("style/%1").arg(t), value);
-      canvas->variant(t, value);
+      if(t==StrokeMark && value<3)value+=16*firstEnd->currentIndex()+80*lastEnd->currentIndex();
+      cfg.setValue(t==TutorialMark?"tutorial/symbol":t==StrokeMark?"tutorial/line":
+        QString("style/%1").arg(t==Picture?15:t),value);
+      canvas->variant(t, value);refreshStyle();
     });
     box->addStretch();
     box=tab("Capas");

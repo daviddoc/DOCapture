@@ -24,6 +24,15 @@ inline QJsonObject snapshot(QSettings &cfg,const QString &letters){
   obj["keys"]=keys;
   return obj;
 }
+inline void extendKeys(QJsonObject &obj,const QString &letters){
+  auto keys=obj.value("keys").toArray();
+  if(letters.size()!=17 || keys.size()!=15)return;
+  for(int i=15;i<17;++i){
+    auto key=letters.mid(i,1);
+    keys.append(keys.contains(key)?QString(""):key);
+  }
+  obj["keys"]=keys;
+}
 inline bool valid(const QJsonObject &obj,int count){
   if(obj.value("format").toString()!="DOCapture.profile.1")return false;
   auto keys=obj.value("keys").toArray();
@@ -76,6 +85,7 @@ inline bool manage(QWidget *owner,QSettings &cfg,const QString &letters){
     QFile file(path);
     QJsonObject obj;
     if(file.open(QIODevice::ReadOnly) && file.size()<=65536)obj=QJsonDocument::fromJson(file.readAll()).object();
+    extendKeys(obj,letters);
     if(!valid(obj,letters.size())){QMessageBox::warning(&d,"Perfil","Formato, valores o atajos incompatibles.");return;}
     auto filtered=snapshot(cfg,letters);
     for(auto key:filtered.keys())filtered[key]=obj.value(key);
@@ -109,6 +119,7 @@ inline bool manage(QWidget *owner,QSettings &cfg,const QString &letters){
   QObject::connect(buttons,&QDialogButtonBox::accepted,&d,&QDialog::accept);
   if(!d.exec() || !list.currentItem())return false;
   auto profile=bank.value(list.currentItem()->text()).toObject();
+  extendKeys(profile,letters);
   if(!valid(profile,letters.size())){QMessageBox::warning(owner,"Perfil","El perfil ya no es compatible.");return false;}
   for(auto key:defaults().keys())cfg.setValue(key,profile.value(key).toVariant());
   auto keys=profile.value("keys").toArray();

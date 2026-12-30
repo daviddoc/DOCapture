@@ -1,4 +1,14 @@
-# DOCapture 0.23.0 · Primeros pasos
+# DOCapture 0.24.0 · Primeros pasos
+
+## Anotaciones para tutoriales
+
+Abre una captura en el editor. En el menú desplegable **Tutoriales** de la barra izquierda elige **Tutorial** (J) o **Trazos** (U). También puedes buscarlos con Ctrl + K. Si has desactivado la agrupación, aparecen por separado.
+
+- **Tutorial**. Elige el símbolo en Propiedades. Haz clic para usar su tamaño inicial o arrastra para indicar el área. Puedes mostrar clic izquierdo, derecho, doble clic, arrastre, rueda, pulsación mantenida, toque, deslizamiento o pellizco.
+- **Teclas**. Elige esta variante en Tutorial y pulsa **Editar teclas**. Escribe una combinación de hasta 64 caracteres. Se representa como una etiqueta. La aplicación no registra pulsaciones globales para crearla.
+- **Trazos**. Arrastra entre los dos extremos. Para las líneas continuas, discontinuas o de puntos, elige por separado Inicio y Final. Para marcar texto, dibuja un rectángulo imaginario alrededor del fragmento. El subrayado sigue el borde inferior y el tachado pasa por el centro. Las llaves y los corchetes se adaptan al área dibujada.
+
+Usa **Mover** para seleccionar de nuevo un objeto. En Propiedades puedes cambiar su variante, color, giro o sombra. Guarda en .docap para conservar las capas. Para compartir estas anotaciones con Android o con versiones anteriores, exporta la imagen en PNG.
 
 ## Captura con desplazamiento
 
@@ -64,8 +74,8 @@ Binario ELF dinámico compilado en Debian 13 con Qt 6.8.2. Requiere bibliotecas 
 
 ```bash
 sudo apt install libqt6pdf6 libqt6multimedia6 qt6-qpa-plugins qt6-wayland qt6-image-formats-plugins libheif1 tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils pulseaudio-utils
-chmod +x DOCapture-0.23.0-linux-x86_64
-./DOCapture-0.23.0-linux-x86_64
+chmod +x DOCapture-0.24.0-linux-x86_64
+./DOCapture-0.24.0-linux-x86_64
 ```
 
 Para registrar opcionalmente el lanzador en Plasma, sitúa primero el ejecutable en su ubicación definitiva y ejecútalo con `--install-desktop`. Escribe o reemplaza la entrada `applications/docapture.desktop` y el icono `icons/hicolor/scalable/apps/docapture.svg` en la carpeta de datos del usuario, normalmente `~/.local/share`. Repite la orden si cambias la ruta. El lanzador declara la interfaz de captura de KWin. La autorización depende del escritorio.

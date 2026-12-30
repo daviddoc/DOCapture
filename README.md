@@ -1,11 +1,15 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.23.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.24.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
 - [Diseño de DOCapture Studio](docs/STUDIO.md)
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
+
+## Tutoriales 0.24.0
+
+Usa **J** para colocar símbolos de interacción o combinaciones de teclas y **U** para dibujar líneas, subrayados, tachados, llaves y corchetes. El inspector muestra las opciones de la variante seleccionada. Los archivos con estas anotaciones requieren DOCapture de escritorio 0.24.0 o posterior.
 
 ## Captura con desplazamiento 0.23.0
 
@@ -63,8 +67,8 @@ Binario ELF dinámico compilado en Debian 13 con Qt 6.8.2. Requiere bibliotecas 
 
 ```bash
 sudo apt install libqt6pdf6 libqt6multimedia6 qt6-qpa-plugins qt6-wayland qt6-image-formats-plugins libheif1 tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils pulseaudio-utils
-chmod +x DOCapture-0.23.0-linux-x86_64
-./DOCapture-0.23.0-linux-x86_64
+chmod +x DOCapture-0.24.0-linux-x86_64
+./DOCapture-0.24.0-linux-x86_64
 ```
 
 Para registrar opcionalmente el lanzador en Plasma, sitúa primero el ejecutable en su ubicación definitiva y ejecútalo con `--install-desktop`. Escribe o reemplaza la entrada `applications/docapture.desktop` y el icono `icons/hicolor/scalable/apps/docapture.svg` en la carpeta de datos del usuario, normalmente `~/.local/share`. Repite la orden si cambias la ruta. El lanzador declara la interfaz de captura de KWin. La autorización depende del escritorio.
@@ -245,6 +249,6 @@ ctest --test-dir build --output-on-failure
 ./build/DOCapture
 ```
 
-En Windows se distribuye un ZIP portable. El flujo de GitHub Actions usa MSVC y comprueba el arranque con las bibliotecas de la carpeta portable. La variante local de 0.23.0 se ha compilado con MinGW y las bibliotecas de la distribución MSYS2 de 0.21.0. Incluye Tesseract con español e inglés. Esta variante solo se ha validado estáticamente.
+En Windows se distribuye un ZIP portable. El flujo de GitHub Actions usa MSVC y comprueba el arranque con las bibliotecas de la carpeta portable. La variante local de 0.24.0 se ha compilado con MinGW y las bibliotecas de la distribución MSYS2 de 0.21.0. Incluye Tesseract con español e inglés. Esta variante solo se ha validado estáticamente.
 
 En Linux, instala `pulseaudio-utils` para capturar la salida de sonido. La edición multipista dentro de Studio queda pendiente. Android se mantiene como proyecto independiente.

@@ -1,3 +1,4 @@
+#include "teaching.h"
 #include <algorithm>
 #include "lettering.h"
 #include "dialogs.h"
@@ -218,11 +219,11 @@ static QLineF pivotHandle(const Mark &m,double ratio,QRectF image){
   return {x,r.top(),x,r.top()+length};
 }
 static QList<QPointF> handles(const Mark &m) {
-  if (m.type == Arrow || m.type == Lens)
+  if (m.type == Arrow || m.type == StrokeMark || m.type == Lens)
     return {m.a, m.b};
   if (m.type==Text || m.type==Bubble || m.type==Pen || m.type==Step || m.type == Box || m.type == Oval || m.type == Cover || m.type == Mosaic ||
       m.type == Blur || m.type == Focus || m.type == Picture ||
-      m.type == Highlight) {
+      m.type == TutorialMark || m.type == Highlight) {
     auto r = m.bounds();
     return {r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft()};
   }
@@ -310,6 +311,11 @@ static ArrowPath arrowPath(const Mark &m){
 }
 bool Mark::hit(QPointF pos,double pad) const{
   auto q=transform().inverted().map(pos);
+  if(type==StrokeMark && variant%16<3){
+    QPainterPath path(a);path.lineTo(b);
+    QPainterPathStroker pen;pen.setWidth(2*pad+width);
+    return pen.createStroke(path).contains(q);
+  }
   if(type==Lens)return QLineF(b,q).length()<12*width || QLineF(a,q).length()<6*width;
   if(type==Arrow){
     auto path=arrowPath(*this);
@@ -348,6 +354,8 @@ void Canvas::paintAnnotation(QPainter &p,const Mark &m,int n,const QImage &bg) c
       if(!m.outline) p.setPen(Qt::NoPen);
     }
     switch (m.type) {
+    case TutorialMark: Teaching::symbol(p,m);break;
+    case StrokeMark: Teaching::line(p,m);break;
     case Arrow: {
       if (m.variant == 2) {
         auto pen = p.pen();
@@ -464,7 +472,7 @@ void Canvas::paintAnnotation(QPainter &p,const Mark &m,int n,const QImage &bg) c
       auto area=m.extent();
       if(m.hasPoint())area|=QRectF(m.transform().map(m.point()),QSizeF(1,1));
       if(m.cubic())area|=QRectF(m.transform().map(m.secondPoint()),QSizeF(1,1));
-      double pad=m.type==Arrow?6*m.width:m.width+4;
+      double pad=(m.type==Arrow || m.type==StrokeMark)?6*m.width:m.width+4;
       m.shadow.paint(p,area.adjusted(-pad,-pad,pad,pad),page.image.size(),draw);
     }
     draw(p);
@@ -651,6 +659,7 @@ void Canvas::mousePressEvent(QMouseEvent *e) {
   if (tool == Move || tool == Crop)
     return;
   Mark m{tool, down, down, ink, widthPx, {}, {}, defaults[tool]};
+  if(tool==TutorialMark)m.text=keyLabel;
   if(tool==Bubble) m.fontPixels=bubblePixels;
   m.shadow=shadows[tool];
   m.fill=fills[tool];
@@ -747,7 +756,7 @@ void Canvas::mouseMoveEvent(QMouseEvent *e) {
       auto pos=tr.inverted().map(q);
       auto points=handles(m);
       auto anchor=points[(handle+points.size()/2)%points.size()];
-      if(m.type==Arrow || m.type==Lens){
+      if(m.type==Arrow || m.type==StrokeMark || m.type==Lens){
         if(handle==0) m.a=pos; else m.b=pos;
       } else {
         m.resizeTo(QRectF(anchor,pos).normalized());
@@ -788,6 +797,20 @@ void Canvas::mouseReleaseEvent(QMouseEvent *e) {
     marquee={};update();emit picked();return;
   }
   bool valid = tool == Step || QLineF(down, local(e->position())).length() >= 1;
+  if(tool==TutorialMark){
+    auto &m=page.marks[selected];
+    if(!valid || m.bounds().width()<6 || m.bounds().height()<6){
+      QSizeF size=m.variant==9?QSizeF(160,40):QSizeF(72,72);
+      m.a=down-QPointF(size.width()/2,size.height()/2);
+      m.b=m.a+QPointF(size.width(),size.height());
+    }
+    valid=true;
+  }
+  if(tool==StrokeMark && !valid){
+    auto &m=page.marks[selected];
+    m.b=down+(m.variant%16>=9?QPointF(24,104):m.variant%16==8?QPointF(100,32):QPointF(120,0));
+    valid=true;
+  }
   if (tool == Lens && !valid) {
     page.marks[selected].b = down + QPointF(90, -70);
     valid = true;
@@ -808,7 +831,7 @@ void Canvas::mouseReleaseEvent(QMouseEvent *e) {
   if (tool == Move && handle>=0 && handle!=4) {
     auto m = page.marks[selected];
     valid = valid &&
-            (m.type == Arrow || m.type == Lens ? QLineF(m.a, m.b).length() >= 1
+            (m.type == Arrow || m.type == StrokeMark || m.type == Lens ? QLineF(m.a, m.b).length() >= 1
                                                : !m.bounds().isEmpty());
   }
   if(multiple()) widthPx=page.marks.at(selected).width;
@@ -840,7 +863,7 @@ QByteArray Canvas::encode(const Page &page) {
     return {};
   QJsonArray rows;
   QHash<qint64,int> pictures;
-  bool references=false;
+  bool references=false,teaching=false;
   qint64 encodedBytes=4*((data.size()+2)/3);
   if(encodedBytes>maxProjectBytes)return {};
   for (auto &m : page.marks) {
@@ -864,7 +887,10 @@ QByteArray Canvas::encode(const Page &page) {
         asset=QString::fromLatin1(png.toBase64());
       }
     }
-    rows.append(QJsonArray{m.type, m.a.x(), m.a.y(), m.b.x(), m.b.y(),
+    // Keep the original picture ID on disk, including in mixed projects.
+    teaching|=m.type==TutorialMark || m.type==StrokeMark;
+    int id=m.type==Picture?15:m.type==TutorialMark?16:m.type==StrokeMark?17:m.type;
+    rows.append(QJsonArray{id, m.a.x(), m.a.y(), m.b.x(), m.b.y(),
                            m.color.name(), m.width, m.text, pts, m.variant,
                            asset,m.visible,m.locked,
                            m.opacity,m.group,m.name,
@@ -873,7 +899,7 @@ QByteArray Canvas::encode(const Page &page) {
                            m.styleData(),m.customPoint,m.control.x(),m.control.y()});
   }
   auto bytes=QJsonDocument(
-             QJsonObject{{"version", references?6:5},{"orderedLayers",true},{"margin",page.margin},{"start",page.start.name()},{"end",page.end.name()},
+             QJsonObject{{"version", teaching?7:references?6:5},{"orderedLayers",true},{"margin",page.margin},{"start",page.start.name()},{"end",page.end.name()},
                          {"first", page.first},
                          {"letters", page.letters},
                          {"brightness", page.brightness},
@@ -889,7 +915,7 @@ bool Canvas::restore(const QByteArray &data) {
   auto root = QJsonDocument::fromJson(data).object();
   QHash<QByteArray,QImage> decoded;
   int version = root["version"].toInt();
-  if ((version < 1 || version > 6) || !root["marks"].isArray())
+  if ((version < 1 || version > 7) || !root["marks"].isArray())
     return false;
   Page p;
   if(version>=3){
@@ -912,7 +938,9 @@ bool Canvas::restore(const QByteArray &data) {
     auto r = row.toArray();
     if (r.size() != (version == 1 ? 9 : version==2 ? 11 : version==3?16:version==4?22:26) || !r[8].isArray())
       return false;
-    Mark m{r[0].toInt(),
+    int id=r[0].toInt();
+    if(id>(version>=7?17:15))return false;
+    Mark m{id==15?Picture:id==16?TutorialMark:id==17?StrokeMark:id,
            {r[1].toDouble(), r[2].toDouble()},
            {r[3].toDouble(), r[4].toDouble()},
            QColor(r[5].toString()),
@@ -920,7 +948,7 @@ bool Canvas::restore(const QByteArray &data) {
            r[7].toString(),
            {}};
     if (version >= 2) {
-      m.variant = qBound(0, r[9].toInt(), m.type==Arrow?7:m.type==Bubble?4:3);
+      m.variant = qBound(0, r[9].toInt(), m.type==TutorialMark?9:m.type==StrokeMark?396:m.type==Arrow?7:m.type==Bubble?4:3);
       if(version>=3){
         m.visible=m.type==Cover || r[11].toBool(true);
         m.locked=r[12].toBool();
@@ -947,6 +975,8 @@ bool Canvas::restore(const QByteArray &data) {
     if (m.type < Arrow || m.type > (version == 1 ? Cover : Picture) ||
         m.width < 1 || m.width > 36 || !m.color.isValid())
       return false;
+    if(m.type==StrokeMark && (m.variant%16>12 || (m.variant>=16 && m.variant%16>2)))return false;
+    if(m.type==TutorialMark)m.text=m.text.left(64);
     if(version>=4){
       if(Mark::shape(m.type)){
         m.fill=QColor(r[16].toString());

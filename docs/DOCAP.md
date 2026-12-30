@@ -2,7 +2,7 @@
 
 ## Compatibilidad actual
 
-Escritorio 0.21.1 lee versiones internas 1–6 y escribe 5 o 6. Android 0.12.0 lee un subconjunto de 4–6 y sus propias variantes 104 y 105. Android escribe 4 para anotaciones básicas. Las capas de imagen, símbolos y trazos con presión pueden requerir 105. La extensión no identifica la variante.
+Escritorio 0.24.0 lee versiones internas 1–7. Escribe 5 o 6 para las herramientas anteriores. Si hay anotaciones de Tutorial o Trazos, escribe 7. El identificador de imagen en disco sigue siendo 15. Tutorial usa 16 y Trazos usa 17. El campo de variante de línea codifica estilo + 16 × inicio + 80 × final. Android 0.12.0 lee un subconjunto de 4–6 y sus propias variantes 104 y 105. Android escribe 4 para anotaciones básicas. Las capas de imagen, símbolos y trazos con presión pueden requerir 105. La extensión no identifica la variante.
 
 Conserva el original y guarda una copia con otro nombre al pasar de plataforma. Si solo necesitas mostrar el resultado, exporta y revisa un PNG. El proyecto editable conserva la imagen original bajo las zonas cubiertas.
 
