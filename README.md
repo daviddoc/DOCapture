@@ -227,6 +227,6 @@ ctest --test-dir build --output-on-failure
 ./build/DOCapture
 ```
 
-En Windows se distribuye únicamente el ZIP portable de GitHub Actions. El flujo de compilación incluye una prueba de arranque con las bibliotecas de la carpeta portable.
+En Windows se distribuye un ZIP portable. El flujo de GitHub Actions usa MSVC y comprueba el arranque con las bibliotecas de la carpeta portable. La variante local de 0.21.1 se ha compilado con MinGW y las bibliotecas de la distribución MSYS2 de 0.21.0. Incluye Tesseract con español e inglés. Esta variante solo se ha validado estáticamente.
 
-En Linux, instala `pulseaudio-utils` para capturar la salida de sonido. Están pendientes la edición multipista dentro de Studio y la versión de Android.
+En Linux, instala `pulseaudio-utils` para capturar la salida de sonido. La edición multipista dentro de Studio queda pendiente. Android se mantiene como proyecto independiente.
