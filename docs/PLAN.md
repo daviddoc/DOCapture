@@ -1,6 +1,6 @@
 # DOCapture · Plan de producto y desarrollo
 
-**Estado** · 17 de diciembre de 2026. La [guía de escritorio](PRIMEROS-PASOS.md) recoge las funciones disponibles en 0.7.0. Los hitos siguientes son propuestas. Ya se puede seleccionar texto digital y generar una copia buscable mediante OCR. Queda pendiente preservar la estructura vectorial en documentos mixtos.
+**Escritorio 0.27.0 · 30 de diciembre de 2026.** La [guía](PRIMEROS-PASOS.md) recoge las funciones disponibles. Lens incorpora modelos bajo demanda. La captura vertical combina desplazamiento manual, unión automática y revisión. Tutorial y Trazos incorporan símbolos, teclas y marcas vectoriales. Lens añade lectura por columnas, corrección de inclinación y revisión de tablas. Preparar documento incorpora corrección de perspectiva, reducción de sombras y recorte opcional de márgenes en una sola imagen. El [intercambio de proyectos](DOCAP.md) condiciona todas las fases. Se conservan a continuación los objetivos iniciales de producto como referencia.
 
 ## Objetivo
 
@@ -38,7 +38,7 @@ Un docente prepara una explicación de cuatro pasos sobre cómo exportar un docu
 - Núcleo C++20 con datos de documento independientes de la interfaz. Qt 6 Widgets en escritorio. Evaluar Kotlin y Compose con enlace al núcleo mediante JNI en Android.
 - Separar la adquisición de pantalla de la selección, el editor y la exportación. Cada proveedor declara las capacidades disponibles al abrir la sesión. Si el cursor viene incrustado, impedir promesas de edición independiente.
 - Windows exclusivamente portable en ZIP x64. Configuración y recursos con rutas relativas. Si la carpeta es de solo lectura, preguntar por otra ubicación antes de guardar. Ninguna integración persistente por defecto.
-- Linux con prioridad para KDE Plasma sobre Wayland. Portales y PipeWire, con proveedor X11 aparte. Alternativa de invocación por línea de comandos desde atajos del escritorio. AppImage como primer formato.
+- Linux con prioridad para KDE Plasma sobre Wayland. Portales y PipeWire, con proveedor X11 aparte. Alternativa de invocación por línea de comandos desde atajos del escritorio. Ejecutable ELF dinámico con Qt del sistema.
 - Android por etapas. Primero recibir imágenes y PDF mediante Compartir. Después implementar MediaProjection, ajustes rápidos, captura autorizada y controles táctiles. Verificar micrófono, cámara frontal y reproducción interna por dispositivo. Respetar contenido protegido y revocación del permiso.
 - Proyecto gráfico .docap con manifiesto versionado, recursos relativos, objetos, estilos y pasos. Mantener el vídeo editable en una carpeta de sesión para evitar reescribir archivos grandes al cambiar una flecha.
 - Studio, OCR y modelos locales cargados bajo demanda. Sin telemetría ni envío automático de capturas. Historial e indexación opcionales. Los originales pueden contener datos sensibles aunque se haya exportado una copia censurada.

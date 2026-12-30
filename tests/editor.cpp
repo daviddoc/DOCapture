@@ -1,3 +1,5 @@
+#include "repeat.h"
+#include "detect.h"
 #include "recovery.h"
 #include "panels.h"
 #include "profiles.h"
@@ -24,6 +26,49 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void repeatGuard(){
+    QSize size(1920,1080);
+    QRect area(130,20,1790,1060);
+    QVERIFY(repeatable("a","a",size,size,area));
+    QVERIFY(!repeatable("a","b",size,size,area));
+    QVERIFY(!repeatable("","",size,size,area));
+    QVERIFY(!repeatable("a","a",size,QSize(1200,900),area));
+    QVERIFY(!repeatable("a","a",size,size,area.translated(1,0)));
+    QVERIFY(!repeatable("a","a",size,size,QRect()));
+  }
+  void detectPanel(){
+    QImage im(420,240,QImage::Format_RGB32);
+    im.fill(Qt::white);
+    QVERIFY(controlsAt(im,{200,100}).isEmpty());
+    QVERIFY(controlsAt(im,{-1,23}).isEmpty());
+    QRect panel(10,14,380,200), control(80,60,220,80);
+    QPainter painter(&im);
+    painter.fillRect(panel,Qt::lightGray);
+    painter.fillRect(control,Qt::blue);
+    painter.drawText(control,Qt::AlignCenter,"Exportar");
+    painter.end();
+    auto items=controlsAt(im,{120,100});
+    QCOMPARE(items.value(0),control);
+    QVERIFY(items.contains(panel));
+    Region picker(im);
+    picker.resize(im.size());
+    picker.detectElements();
+    picker.show();
+    QTest::mouseClick(&picker,Qt::LeftButton,{},QPoint(120,100));
+    QCOMPARE(picker.selection(),control);
+    QCOMPARE(picker.resultImage(),im.copy(control));
+  }
+  void elementManualDrag(){
+    QImage im(640,350,QImage::Format_RGB32);
+    im.fill(Qt::black);
+    Region picker(im);
+    picker.resize(im.size());
+    picker.detectElements();
+    picker.show();
+    QTest::mousePress(&picker,Qt::LeftButton,{},QPoint(30,40));
+    QTest::mouseRelease(&picker,Qt::LeftButton,{},QPoint(140,90));
+    QCOMPARE(picker.selection(),QRect(30,40,110,50));
+  }
   void snapshots(){
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -298,7 +343,7 @@ private slots:
         p.drawImage(QRect(i*240+22,54,196,200),shots[i],QRect(182,165,196,200));
       }
       p.end();
-      QVERIFY(out.save("DOCapture-Lupa-0.19.1.png"));
+      QVERIFY(out.save("DOCapture-Lupa-" DOCAPTURE_VERSION ".png"));
     }
   }
   void layerControls(){

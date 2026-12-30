@@ -18,6 +18,8 @@ enum Tool {
   Blur,
   Focus,
   Lens,
+  TutorialMark,
+  StrokeMark,
   Picture
 };
 struct Shadow {
@@ -56,7 +58,7 @@ struct Mark {
   QPointF secondPoint() const;
   QPainterPath curve() const;
   bool hit(QPointF pos,double pad) const;
-  static bool canShadow(int t){return t==Arrow || t==Box || t==Oval || t==Text || t==Step || t==Bubble || t==Pen || t==Picture;}
+  static bool canShadow(int t){return t==Arrow || t==Box || t==Oval || t==Text || t==Step || t==Bubble || t==Pen || t==Picture || t==TutorialMark || t==StrokeMark;}
   QRectF bounds() const;
   QTransform transform() const;
   QRectF extent() const;
@@ -75,32 +77,46 @@ struct Page {
   quint64 revision=0;
   QString label(int index) const;
 };
-class Canvas : public QWidget {
-  Q_OBJECT
+// Editable state outlives the widget. Temporary paint buffers stay with Canvas.
+struct CanvasSession {
+  QRectF crop;
   Page page;
   quint64 nextRevision=0;
+  QList<Page> past, future;
+  QList<int> others;
+  double zoom = 0; // zero follows the viewport
+  bool grid=true, snapping=true;
+  Shadow shadows[Picture+1];
+  QJsonArray textStyle[Picture+1];
+  int tool = Move, selected = -1, widthPx = 6;
+  QColor ink = "#ffd45c";
+  QColor fills[Picture+1];
+  bool noStroke[Picture+1]={};
+  int bubblePixels=22;
+  int cropRatio=0;
+  int defaults[Picture + 1] = {};
+};
+class Canvas : public QWidget, public CanvasSession {
+  Q_OBJECT
   mutable QImage cache;
   mutable qint64 key = 0;
   mutable std::array<int, 3> settings{};
   const QImage &adjusted() const;
   QImage composite() const;
   void paintAnnotation(QPainter &p,const Mark &m,int n,const QImage &bg) const;
-  QList<Page> past, future;
   QPointF down;
   bool dragging = false;
   int handle = -1;
   double ratio = 1;
   QRectF frame;
-  QRectF crop, marquee;
+  QRectF marquee;
   bool selecting=false;
   Page before;
-  QList<int> others;
   QList<QLineF> guides;
   Mark selectionBox(const Page &doc) const;
   QPointF snap(QPointF delta);
   void transformSet(QPointF q, bool precise);
 
-  double zoom = 0; // zero follows the viewport
   QPointF local(QPointF p) const;
   void commit(Page old);
   void paintContent(QPainter &p, bool guide = false) const;
@@ -115,7 +131,11 @@ protected:
 
 public:
   Canvas();
-  bool grid=true, snapping=true;
+  void resume(CanvasSession &&state){
+    static_cast<CanvasSession&>(*this)=std::move(state);
+    setCursor(tool==Move ? Qt::ArrowCursor : tool==Text || tool==Bubble ? Qt::IBeamCursor : Qt::CrossCursor);
+    updateViewSize();
+  }
   QList<int> selection() const {
     auto ids=others;
     if(selected>=0) ids.append(selected);
@@ -127,28 +147,22 @@ public:
   void changeShadow(Shadow value);
   void editText();
   void resetPoint();
-  Shadow shadows[Picture+1];
-  QJsonArray textStyle[Picture+1];
-  int tool = Move, selected = -1, widthPx = 6;
-  QColor ink = "#ffd45c";
   const Page &doc() const { return page; }
   void load(Page p);
+  void applyDocument(const QImage &image);
   void select(int i);
   void use(int t);
   void style(QColor c, int w);
-  QColor fills[Picture+1];
-  bool noStroke[Picture+1]={};
   void shapeStyle(QColor fill,bool outline);
   void rotateMark(int degrees);
-  int bubblePixels=22;
   void bubbleFont(int size);
   void nudge(QPointF by);
-  int cropRatio=0;
   void adjust(double factor);
   double viewScale() const;
   void updateViewSize();
   void erase();
-  int defaults[Picture + 1] = {};
+  QString keyLabel="Ctrl + C";
+  void changeKeys(QString keys);
   void variant(int t, int value);
   void numbering(int first, bool letters);
   void colors(int b, int c, int s);

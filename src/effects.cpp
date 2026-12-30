@@ -414,7 +414,7 @@ QJsonObject Mark::styleData() const {
 }
 void Mark::readStyle(const QJsonObject &o){
   color=QColor(o["color"].toString());width=qBound(1,o["width"].toInt(),36);
-  variant=qBound(0,o["variant"].toInt(),type==Arrow?7:type==Bubble?4:3);
+  variant=qBound(0,o["variant"].toInt(),type==TutorialMark?9:type==StrokeMark?396:type==Arrow?7:type==Bubble?4:3);
   fill=QColor(o["fill"].toString());outline=o["outline"].toBool(true)||!fill.isValid()||!fill.alpha();
   fontPixels=qBound(0,o["pixels"].toInt(),180);
   shadow.enabled=canShadow(type)&&o["shadow"].toBool();
@@ -422,4 +422,15 @@ void Mark::readStyle(const QJsonObject &o){
   shadow.blur=qBound(0,o["blur"].toInt(),32);
   QColor shade(o["shade"].toString());if(shade.isValid())shadow.color=shade;
   if(type==Text || type==Bubble)rich=o["rich"].toArray();
+}
+
+void Canvas::changeKeys(QString keys){
+  keys=keys.simplified().left(64);
+  if(keys.isEmpty() || dragging)return;
+  keyLabel=keys;
+  if(!movable(selected) || page.marks.at(selected).type!=TutorialMark ||
+     page.marks.at(selected).text==keys)return;
+  auto old=page;
+  page.marks[selected].text=keys;
+  commit(old);
 }

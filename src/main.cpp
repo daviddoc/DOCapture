@@ -1,3 +1,9 @@
+#include "paper.h"
+#include "teaching.h"
+#include <optional>
+#include "repeat.h"
+#include "scrollshot.h"
+#include "standby.h"
 #include "panels.h"
 #include "theme.h"
 #include "recovery.h"
@@ -93,6 +99,12 @@ static QIcon toolIcon(int tool) {
       p.drawRoundedRect(2, 3, 20, 18, 3, 3);
       p.drawEllipse(7, 7, 10, 10);
       break;
+    case TutorialMark:
+      p.drawRoundedRect(5,2,14,20,7,7);
+      p.drawLine(5,10,19,10);p.drawLine(12,2,12,10);
+      p.drawLine(9,6,9,7);break;
+    case StrokeMark:
+      p.drawEllipse(2,16,5,5);p.drawEllipse(17,3,5,5);p.drawLine(6,17,18,7);break;
     case Lens:
       p.drawEllipse(3, 3, 13, 13);
       p.drawLine(15, 15, 21, 21);
@@ -116,7 +128,35 @@ static QString folder() {
 #endif
 }
 class Editor : public QMainWindow {
+  friend class Resident;
+  QAction *closeImage=nullptr;
+  QMenu *mainMenu=new QMenu(this);
+  QWidget *home=new QWidget;
+  QList<QPushButton*> documentButtons;
   Canvas *canvas = new Canvas;
+  void resizeEvent(QResizeEvent *event) override {
+    QMainWindow::resizeEvent(event);
+    for(auto b:centralWidget()->findChildren<QPushButton*>(Qt::FindDirectChildrenOnly)){
+      if(!b->property("caption").isValid())continue;
+      auto caption=b->property("caption").toString();
+      b->setText(width()<1080?QString():caption);
+    }
+  }
+  void dragEnterEvent(QDragEnterEvent *e) override {
+    const auto files=e->mimeData()->urls();
+    if(files.size()==1 && files.first().isLocalFile() && QFileInfo(files.first().toLocalFile()).isFile())
+      e->acceptProposedAction();
+  }
+  void dropEvent(QDropEvent *e) override {
+    auto files=e->mimeData()->urls();
+    if(files.size()!=1 || !files.first().isLocalFile())return;
+    e->setDropAction(Qt::CopyAction);e->accept();
+    open(files.first().toLocalFile());
+  }
+  CanvasView *viewPort=nullptr;
+  std::function<void()> suspend;
+  bool rapidActive=false;
+  bool simulatedTray=false;
   Capture cap{this};
   QSettings cfg{folder() + "/capture.ini", QSettings::IniFormat};
   QComboBox *screens = new QComboBox;
@@ -135,8 +175,10 @@ class Editor : public QMainWindow {
   QStringList names = {"Mover",      "Recortar", "Flecha",    "Rectángulo",
                        "Elipse",     "Paso",     "Texto",     "Lápiz",
                        "Cubrir",     "Resaltar", "Bocadillo", "Pixelar",
-                       "Desenfocar", "Foco",     "Lupa",      "Imagen"};
+                       "Desenfocar", "Foco",     "Lupa", "Tutorial", "Trazos", "Imagen"};
   QComboBox *styles = new QComboBox;
+  QPushButton *keysButton=new QPushButton;
+  QComboBox *firstEnd=new QComboBox,*lastEnd=new QComboBox;
   QLabel *propertyHint = new QLabel;
   QScrollArea *toolArea = new QScrollArea;
   QTabWidget *tabs=new QTabWidget;
@@ -162,7 +204,7 @@ class Editor : public QMainWindow {
   QPushButton *favorite=new QPushButton("Estilos");
   QPushButton *organizeSet=new QPushButton("Alinear y distribuir");
   QList<QShortcut*> toolKeys;
-  const QString defaultKeys="VCFRENTPOHBDXAL";
+  const QString defaultKeys="VCFRENTPOHBDXALJU";
   QString keyFor(int i) const {
     return cfg.value(QString("keys/%1").arg(i),defaultKeys.mid(i,1)).toString();
   }
@@ -184,9 +226,9 @@ class Editor : public QMainWindow {
   void stylesMenu(QMenu *menu){
     menu->clear();
     int t=activeType();
-    auto key=QString("library/%1").arg(t);
+    auto key=QString("library/%1").arg(t==Picture?15:t==TutorialMark?16:t==StrokeMark?17:t);
     auto entries=QJsonDocument::fromJson(cfg.value(key).toByteArray()).object();
-    if(cfg.contains(QString("favorite/%1/color").arg(t)))
+    if(cfg.contains(QString("favorite/%1/color").arg(t==Picture?15:t==TutorialMark?16:t==StrokeMark?17:t)))
       menu->addAction("Favorito anterior",this,[this]{oldFavorite();});
     for(auto name:entries.keys()){
       Mark m{};m.type=t;m.readStyle(entries[name].toObject());
@@ -281,7 +323,7 @@ class Editor : public QMainWindow {
   }
   void oldFavorite(){
     int t=activeType();
-    auto k=QString("favorite/%1/").arg(t);
+    auto k=QString("favorite/%1/").arg(t==Picture?15:t==TutorialMark?16:t==StrokeMark?17:t);
     Mark m{};m.type=t;
     m.color=cfg.value(k+"color").value<QColor>();
     m.width=cfg.value(k+"width").toInt();
@@ -298,6 +340,12 @@ class Editor : public QMainWindow {
     int t = i >= 0 ? canvas->doc().marks.at(i).type : canvas->tool;
     QString help;
     switch (t) {
+    case TutorialMark:
+      styles->addItems(Teaching::symbols);
+      help="Haz clic para colocar el símbolo o arrastra para ajustar su tamaño.";break;
+    case StrokeMark:
+      styles->addItems(Teaching::strokes);
+      help="Arrastra entre dos puntos. Para llaves y tachados, delimita el área del texto.";break;
     case Move: help="Ctrl + clic añade o quita objetos. Alt al arrastrar desactiva las guías.";break;
     case Crop: help="Arrastra para recortar. Deshaz con Ctrl+Z."; break;
     case Pen: help="Dibuja a mano alzada. Usa Mover para ajustar el tamaño.";break;
@@ -372,9 +420,19 @@ class Editor : public QMainWindow {
     QSignalBlocker hold(rotation);
     rotation->setValue(mark?mark->angle:0);
     styles->setVisible(styles->count() > 0);
-    if (styles->count())
-      styles->setCurrentIndex(i >= 0 ? canvas->doc().marks.at(i).variant
-                                     : canvas->defaults[t]);
+    int variant=mark?mark->variant:canvas->defaults[t];
+    if(styles->count())styles->setCurrentIndex(t==StrokeMark?variant%16:variant);
+    bool lineEnds=t==StrokeMark && variant%16<3 && !canvas->multiple();
+    firstEnd->setVisible(lineEnds);lastEnd->setVisible(lineEnds);
+    firstEnd->setEnabled(edit);lastEnd->setEnabled(edit);
+    firstEnd->setCurrentIndex(variant/16%5);lastEnd->setCurrentIndex(variant/80);
+    keysButton->setVisible(t==TutorialMark && variant==9 && !canvas->multiple());
+    keysButton->setEnabled(edit);
+    keysButton->setText("Editar teclas…");
+    if(t==TutorialMark){
+      if(variant!=9)stroke->hide();
+      else help="Combinación   "+propertyHint->fontMetrics().elidedText(mark?mark->text:canvas->keyLabel,Qt::ElideRight,190);
+    }
     bool many=canvas->multiple();
     if(mark && Mark::rotates(t) && edit && help.isEmpty()) help="Arrastra el tirador circular para girar. Mayús ajusta el giro a 15°.";
     if(mark && mark->hasPoint())help=t==Arrow?"Arrastra los controles amarillos para curvar la flecha.":"Arrastra el punto amarillo para mover la punta. Doble clic para editar.";
@@ -400,7 +458,8 @@ class Editor : public QMainWindow {
     propertyHint->setVisible(!help.isEmpty());
   }
   QPushButton *removeButton=nullptr;
-  Recovery recovery{folder()+"/recovery"};
+  std::shared_ptr<Recovery> recoveryOwner;
+  Recovery &recovery;
   QTimer recoveryTimer;
   QString restoredFrom;
   EditorPanels *panels=nullptr;
@@ -438,8 +497,8 @@ class Editor : public QMainWindow {
     for(auto b:findChildren<QPushButton*>("space"))
       b->setIcon(Workspace::icon(b->property("workspaceIcon").toInt(),b->isChecked()));
     undoBtn->setIcon(toolIcon(20));redoBtn->setIcon(toolIcon(21));
-    if(auto arrow=findChild<QPushButton*>("captureOptions"))
-      arrow->setIcon(QIcon(qApp->property("lightTheme").toBool()?":/ui/downLight.xpm":":/ui/down.xpm"));
+    for(auto b:findChildren<QPushButton*>())if(b->property("glyph").isValid())
+      b->setIcon(Header::icon(b->property("glyph").toInt()));
     applyAppearance();
   }
   void setupAppearance(QMenu *view,ActionBar *top){
@@ -466,14 +525,14 @@ class Editor : public QMainWindow {
     auto customization=view->addMenu("Barra superior");
     for(int i=0;i<top->count();++i){
       auto b=qobject_cast<QPushButton*>(top->itemAt(i)->widget());
-      if(!b || b->accessibleName()=="Capturar" || b->accessibleName()=="Opciones de captura")continue;
+      if(!b || b->property("permanent").toBool() || b->accessibleName()=="Capturar" || b->objectName()=="captureOptions")continue;
       auto key="bar/"+b->accessibleName();
       auto toggle=customization->addAction(b->accessibleName());
       toggle->setCheckable(true);
       toggle->setChecked(cfg.value(key,true).toBool());
-      b->setVisible(toggle->isChecked());
+      b->setProperty("configured",toggle->isChecked());b->setVisible(toggle->isChecked());
       connect(toggle,&QAction::toggled,this,[this,key,b](bool show){
-        b->setVisible(show);cfg.setValue(key,show);
+        b->setProperty("configured",show);b->setVisible(show && (!documentButtons.contains(b) || !canvas->doc().image.isNull()));cfg.setValue(key,show);
       });
     }
     for(auto menu:{railMenu,customization}){
@@ -529,7 +588,7 @@ private:
     int current=-1;
   };
   QList<Family> families={{"Formas",{Box,Oval}},{"Textos",{Text,Bubble}},
-    {"Dibujo",{Pen,Highlight}},{"Privacidad",{Cover,Mosaic,Blur}},{"Atención",{Focus,Lens}}};
+    {"Dibujo",{Pen,Highlight}},{"Tutoriales",{TutorialMark,StrokeMark}},{"Privacidad",{Cover,Mosaic,Blur}},{"Atención",{Focus,Lens}}};
   QList<QFrame*> rules;
   void choose(Family &f,int i){
     f.current=i;
@@ -565,7 +624,7 @@ private:
         entries.append({group,label,a->shortcut().toString(),[a]{a->trigger();}});
       }
     };
-    for(auto group:menuBar()->actions())if(group->menu())collect(group->menu(),group->text().remove('&'));
+    for(auto group:mainMenu->actions())if(group->menu())collect(group->menu(),group->text().remove('&'));
     for(int i=0;i<tools.size();++i)
       entries.append({"Herramientas",names[i],keyFor(i),[this,i]{tools[i]->click();}});
     for(auto b:findChildren<QPushButton*>()){
@@ -1086,8 +1145,8 @@ private:
     if (!img.isNull() && confirm())
       canvas->load({img, {}});
   }
-  void open() {
-    auto path = QFileDialog::getOpenFileName(
+  void open(QString path = {}) {
+    if(path.isEmpty())path = QFileDialog::getOpenFileName(
         this, "Abrir", {},
         "Imagen, PDF o proyecto (*.pdf *.docap *.docacap *.png *.jpg "
         "*.jpeg *.bmp *.webp *.heic *.heif);;Todos (*)");
@@ -1127,7 +1186,11 @@ private:
   }
   void sync() {
     auto &doc = canvas->doc();
-    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture 0.19.1");
+    setWindowTitle(QString(dirty ? "* " : "") + "DOCapture " DOCAPTURE_VERSION);
+    const bool loaded=!doc.image.isNull();
+    home->setVisible(!loaded);panels->setVisible(loaded);statusBar()->setVisible(loaded);
+    for(auto b:documentButtons)b->setVisible(loaded && b->property("configured").toBool());
+    closeImage->setEnabled(loaded);
     undoBtn->setEnabled(canvas->canUndo());
     redoBtn->setEnabled(canvas->canRedo());
     for (int i = 0; i < tools.size(); i++)
@@ -1202,71 +1265,147 @@ private:
   }
 
 public:
-  Editor(bool testing = false) {
+  enum Request { Normal, Repeat, ActiveWindow, ChooseWindow, Popup, Element, Scrolling };
+  Request request=Normal;
+  static QIcon brandIcon(QString name){
+    QIcon result;
+    for(int n:{16,20,22,24,32,40,48,64,96,128,256})
+      result.addFile(QString(":/ui/brand/%1%2.png").arg(name).arg(n),QSize(n,n));
+    return result;
+  }
+  Editor(bool testing = false, Capture *keysOwner=nullptr,std::shared_ptr<Recovery> shared={})
+    :recoveryOwner(shared?shared:std::make_shared<Recovery>(folder()+"/recovery")),recovery(*recoveryOwner) {
     testingUI=testing;
     resize(1120, 730);
     setMinimumSize(780, 520);
-    QPixmap logo(64, 64);
-    logo.fill(Qt::transparent);
-    {
-      QPainter p(&logo);
-      p.setRenderHint(QPainter::Antialiasing);
-      p.setBrush(QColor("#60a5fa"));
-      p.setPen(Qt::NoPen);
-      p.drawRoundedRect(1, 1, 62, 62, 14, 14);
-      p.setPen(QPen(QColor("#0b1c34"), 7));
-      p.drawEllipse(15, 15, 34, 34);
-    }
-    setWindowIcon(QIcon(logo));
+    qApp->setWindowIcon(brandIcon("app"));
     auto root = new QWidget;
     setCentralWidget(root);
     auto v = new QVBoxLayout(root);
     auto top = new ActionBar;
-    v->addLayout(top);
-    auto file=menuBar()->addMenu("&Archivo");
-    auto edit=menuBar()->addMenu("&Edición");
-    auto image=menuBar()->addMenu("&Imagen");
-    auto layer=menuBar()->addMenu("Ca&pas");
-    auto textMenu=menuBar()->addMenu("&Texto y OCR");
-    auto view=menuBar()->addMenu("&Ver");
+    setAcceptDrops(true);
+    v->setContentsMargins(8,7,8,7);v->setSpacing(7);
+    top->setSpacing(4);v->addLayout(top);
+    auto menuButton=new QPushButton;
+    menuButton->setObjectName("flat");menuButton->setProperty("permanent",true);
+    menuButton->setAccessibleName("Menú principal");menuButton->setToolTip("Menú principal · F10");
+    Header::decorate(menuButton,Header::Menu);top->addWidget(menuButton);
+    auto showMenu=[this,menuButton]{mainMenu->popup(menuButton->mapToGlobal(QPoint(0,menuButton->height()+4)));};
+    connect(menuButton,&QPushButton::clicked,this,showMenu);
+    connect(new QShortcut(QKeySequence("F10"),this),&QShortcut::activated,this,showMenu);
+    auto file=mainMenu->addMenu("&Archivo");
+    auto captures=file->addMenu("&Modos de captura");
+    auto edit=mainMenu->addMenu("&Edición");
+    auto image=mainMenu->addMenu("&Imagen");
+    auto layer=mainMenu->addMenu("Ca&pas");
+    auto textMenu=mainMenu->addMenu("&Texto y OCR");
+    auto view=mainMenu->addMenu("&Ver");
     auto options=new QDialog(this);
     options->setWindowTitle("Opciones de captura");
     options->setMinimumWidth(330);
-    top->addWidget(Workspace::navigation(false,[this]{showStudio();}));
     auto studioKey=new QShortcut(QKeySequence("Ctrl+Shift+R"),this);
     connect(studioKey,&QShortcut::activated,this,[this]{showStudio();});
     auto capture=button(top,"Capturar",[this]{ take(region->isChecked()); },"Ctrl+N");
-    capture->setObjectName("primary");
-    auto arrow=button(top,"Opciones de captura",[options]{options->exec();});
+    capture->setObjectName("primary");Header::decorate(capture,Header::Scan);
+    captures->addAction("Seleccionar región…",this,[this]{take(true);});
+    captures->addAction("Repetir última región",QKeySequence("Ctrl+Shift+E"),this,[this]{take(true,false,false,Repeat);});
+    captures->addAction("Con desplazamiento…",this,[this]{
+      if(busy)return;
+      QMessageBox start(QMessageBox::Information,"Captura con desplazamiento",
+        "Selecciona la zona del documento y pulsa Iniciar desplazamiento.\n\n"
+        "Baja poco a poco con la rueda. Deja visible al menos la mitad de la imagen anterior y espera unos 2 segundos entre movimientos.\n\n"
+        "Detente unos 5 segundos para revisar el resultado. Puedes continuar desde la vista previa.",
+        QMessageBox::Cancel,this);
+      auto go=start.addButton("Seleccionar región",QMessageBox::AcceptRole);
+      start.setDefaultButton(go);
+      start.exec();
+      if(start.clickedButton()==go)take(true,false,false,Scrolling);
+    });
+    captures->addAction("Todas las pantallas",this,[this]{take(false,false,true);});
+    captures->addSeparator();
+    if(!Capture::portal() || Capture::kdeDirect())
+      captures->addAction("Ventana activa",this,[this]{take(false,false,false,ActiveWindow);});
+    captures->addAction(Capture::portal() && !Capture::kdeDirect()?"Selector del sistema…":"Elegir ventana…",this,[this]{take(false,false,false,ChooseWindow);});
+    captures->addAction("Menú emergente · mínimo 3 s",this,[this]{take(true,false,true,Popup);});
+    captures->addAction("Elemento de interfaz…",this,[this]{take(true,false,true,Element);});
+    captures->addSeparator();
+    captures->addAction("Opciones de captura…",options,&QDialog::exec);
+    auto arrow=button(top,"Modos de captura",[captures,capture]{
+      captures->popup(capture->mapToGlobal(QPoint(0,capture->height())));
+    });
     arrow->setText({});
-    arrow->setToolTip("Opciones de captura");
+    arrow->setToolTip("Modos y opciones de captura");
+    capture->setToolTip("Capturar con los ajustes actuales · Ctrl+N");
     arrow->setIcon(QIcon(":/ui/down.xpm"));
     auto flat=[](QPushButton *b){b->setObjectName("flat");return b;};
     flat(arrow);
     arrow->setObjectName("captureOptions");
-    if(qApp->property("lightTheme").toBool())arrow->setIcon(QIcon(":/ui/downLight.xpm"));
-    flat(button(top,"Abrir",[this]{open();},"Ctrl+O"));
+    Header::decorate(arrow,Header::Chevron);
+    Header::decorate(flat(button(top,"Abrir",[this]{open();},"Ctrl+O")),Header::Folder,true);
     file->addAction("Abrir PDF…",QKeySequence("Ctrl+Shift+O"),this,[this]{openPdf();});
-    file->addAction("Opciones de captura…",options,&QDialog::exec);
+    closeImage=file->addAction("Cerrar imagen",QKeySequence("Ctrl+W"),this,[this]{
+      if(busy || canvas->inGesture() || canvas->doc().image.isNull() || !confirm())return;
+      canvas->load({});
+      savedRevision=canvas->doc().revision;
+      dirty=false;
+      sync();
+      canvas->setFocus();
+      info("Imagen cerrada");
+      returnUnusedMemory();
+    });
+    closeImage->setEnabled(false);
+    file->addSeparator();
     file->addAction("Preferencias…",this,[this]{settingsDialog();});
-    edit->addAction("Pegar imagen",QKeySequence("Ctrl+V"),this,[this]{
+    auto paste=edit->addAction("Pegar imagen",QKeySequence("Ctrl+V"),this,[this]{
       auto im=qApp->clipboard()->image();
       if(!im.isNull() && confirm()) canvas->load({im,{}});
     });
+    auto pasteBtn=Header::decorate(flat(button(top,"Pegar",[paste]{paste->trigger();})),Header::Paste,true);
+    pasteBtn->setToolTip("Pegar imagen · Ctrl+V");
     undoBtn=flat(button(top,"Deshacer",[this]{canvas->undo();},"Ctrl+Z"));
     redoBtn=flat(button(top,"Rehacer",[this]{canvas->undo(true);},"Ctrl+Shift+Z"));
     undoBtn->setText({});redoBtn->setText({});
     undoBtn->setIcon(toolIcon(20));redoBtn->setIcon(toolIcon(21));
-    top->addStretch();
+    auto search=new Header::Finder;
+    search->setProperty("permanent",true);
+    connect(search,&QPushButton::clicked,this,[this]{paletteDialog();});
+    top->addStretch(1);top->addWidget(search,8);top->addStretch(1);
+    auto lens=Header::decorate(flat(button(top,"Lens",[this]{TextTools::recognize(this,cfg,canvas->renderImage(),true);})),Header::Text,true);
+    lens->setToolTip("Seleccionar texto con Lens · Ctrl+Mayús+T");
 
-    flat(button(top,"Copiar",[this]{
+    auto copyBtn=flat(button(top,"Copiar",[this]{
       if(!canvas->doc().image.isNull()){
         qApp->clipboard()->setImage(canvas->renderImage());info("Imagen copiada");
       }
     },"Ctrl+C"));
     file->addAction("Guardar proyecto…",QKeySequence("Ctrl+S"),this,[this]{save(true);});
-    button(top,"Exportar…",[this]{save(false);},"Ctrl+Shift+S");
+    Header::decorate(copyBtn,Header::Copy,true);
+    auto exportBtn=Header::decorate(button(top,"Exportar…",[this]{save(false);},"Ctrl+Shift+S"),Header::Export,true);
+    documentButtons={undoBtn,redoBtn,lens,copyBtn,exportBtn};
+    auto separator=new QFrame;separator->setFixedSize(1,24);separator->setStyleSheet("background:#536178");
+    top->addSpacing(5);top->addWidget(separator);top->addSpacing(5);
+    auto studioButton=Workspace::navigation(false,[this]{showStudio();});
+    studioButton->setProperty("permanent",true);top->addWidget(studioButton);
+    for(int i=0;i<top->count();++i)if(auto w=top->itemAt(i)->widget()){
+      if(w==separator)continue;
+      w->setFixedHeight(qMax(36,fontMetrics().height()+14));
+      w->setCursor(Qt::PointingHandCursor);
+    }
     image->addAction("Añadir imágenes…",QKeySequence("Ctrl+I"),this,[this]{combine();});
+    image->addAction("Preparar documento…",this,[this]{
+      const auto &doc=canvas->doc();
+      if(doc.image.isNull()){info("Abre una imagen para preparar un documento.");return;}
+      if(canvas->inGesture() || busy)return;
+      const auto revision=doc.revision;
+      const bool layers=!doc.marks.isEmpty() || doc.margin!=0;
+      auto source=layers || doc.brightness || doc.contrast || doc.saturation
+        ?canvas->renderImage():doc.image;
+      auto result=Paper::edit(this,source,layers,[this](const QImage &im){return exportImage(im);});
+      if(result.isNull())return;
+      if(revision!=canvas->doc().revision){info("El documento cambió. Vuelve a abrir la preparación.");return;}
+      canvas->applyDocument(result);
+      info("Documento preparado. Ctrl + Z recupera el original.");
+    });
     image->addAction("Ajustes de color…",this,[this]{colorDialog();});
     image->addAction("Marco…",this,[this]{frameDialog();});
     edit->addAction("Numeración…",this,[this]{numbers();});
@@ -1294,9 +1433,12 @@ public:
     toolArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 
     canvas->widthPx = qBound(1, cfg.value("width", 6).toInt(), 36);
+    canvas->defaults[TutorialMark]=qBound(0,cfg.value("tutorial/symbol",0).toInt(),9);
+    auto lineStyle=qBound(0,cfg.value("tutorial/line",0).toInt(),386);
+    canvas->defaults[StrokeMark]=(lineStyle<13 || lineStyle%16<3)?lineStyle:0;
     for (int t : {Arrow, Step, Box, Lens, Picture,Text,Bubble,Focus,Mosaic,Blur})
       canvas->defaults[t] =
-          qBound(0, cfg.value(QString("style/%1").arg(t), 0).toInt(),
+          qBound(0, cfg.value(QString("style/%1").arg(t==Picture?15:t), 0).toInt(),
                  (t==Step || t==Text) ? 2 : t==Bubble ? 4 : t==Arrow ? 7 : (t==Focus || t==Mosaic || t==Blur)?1:3);
     for (int i = 0; i < Picture; i++) {
       if(i==Arrow || i==Cover || i==Mosaic){
@@ -1322,7 +1464,7 @@ public:
     left->addStretch();
     removeButton=button(left, "Eliminar", [this] { canvas->erase(); }, "Delete");
     applyAppearance();
-    auto scroll=new CanvasView(canvas);
+    auto scroll=viewPort=new CanvasView(canvas);
     scroll->setMinimumWidth(210);
     auto right = new QWidget;
     auto inspector = new QVBoxLayout(right);
@@ -1370,8 +1512,12 @@ public:
       stop->hide();
       connect(stop,&QPushButton::clicked,&cap,&Capture::stopRapid);
       connect(&cap,&Capture::rapidChanged,this,[this,stop](bool active,QString message){
+        rapidActive=active;
         stop->setVisible(active);
-        if(!active) lastRect={};
+        if(!active){
+          lastRect={};
+          if(!busy && !studio && isHidden() && suspend)QTimer::singleShot(0,this,suspend);
+        }
         info(message);
       });
       auto hint=new QLabel;
@@ -1426,6 +1572,14 @@ public:
                     "Mayús + Impr Pant", "Ctrl + Alt + C"});
     keys->setCurrentIndex(qBound(0, cfg.value("keyIndex", 0).toInt(), 4));
     box->addWidget(keys);
+    if(!Capture::portal()){
+      auto operation=new QComboBox;
+      operation->setAccessibleName("Acción del atajo global");
+      operation->addItems({"Captura habitual","Repetir última región","Ventana activa","Elegir ventana","Menú emergente","Elemento de interfaz"});
+      operation->setCurrentIndex(qBound(0,cfg.value("captureAction",0).toInt(),int(Element)));
+      connect(operation,&QComboBox::currentIndexChanged,this,[this](int i){cfg.setValue("captureAction",i);});
+      box->addWidget(operation);
+    }
     refresh = new QCheckBox("Recapturar al confirmar");
     refresh->setToolTip("Al aceptar la región se oculta el selector y se toma "
                         "otra imagen tras 250 ms.");
@@ -1487,6 +1641,25 @@ public:
     });
     styles->setAccessibleName("Estilo de anotación");
     box->addWidget(styles);
+    for(auto end:{firstEnd,lastEnd}){
+      QString title=end==firstEnd?"Inicio":"Final";
+      end->setAccessibleName(title+" de línea");
+      for(auto name:Teaching::ends)end->addItem(title+" · "+name);
+      box->addWidget(end);
+      connect(end,&QComboBox::activated,this,[this]{
+        int style=styles->currentIndex()+16*firstEnd->currentIndex()+80*lastEnd->currentIndex();
+        cfg.setValue("tutorial/line",style);
+        canvas->variant(StrokeMark,style);
+      });
+    }
+    box->addWidget(keysButton);
+    connect(keysButton,&QPushButton::clicked,this,[this]{
+      int i=canvas->selected;
+      bool ok=false;
+      auto keys=QInputDialog::getText(this,"Teclas","Combinación que aparecerá en la imagen",QLineEdit::Normal,
+        i<0?canvas->keyLabel:canvas->doc().marks.at(i).text,&ok);
+      if(ok){canvas->changeKeys(keys);refreshStyle();}
+    });
     stepOptions=button(box,"Numeración…",[this]{numbers();});
     rotation->setRange(-360,360);
     rotation->setPrefix("Rotación   ");rotation->setSuffix("°");
@@ -1514,14 +1687,17 @@ public:
         if(!canvas->arrange(canvas->selection(),j)) info("Para distribuir, selecciona tres objetos con espacio suficiente.");
       });
     }
+    propertyHint->setTextFormat(Qt::PlainText);
     propertyHint->setWordWrap(true);
     box->addWidget(propertyHint);
     propertyHint->setObjectName("hint");
     connect(styles, &QComboBox::activated, this, [this](int value) {
       int i = canvas->selected,
           t = i >= 0 ? canvas->doc().marks.at(i).type : canvas->tool;
-      cfg.setValue(QString("style/%1").arg(t), value);
-      canvas->variant(t, value);
+      if(t==StrokeMark && value<3)value+=16*firstEnd->currentIndex()+80*lastEnd->currentIndex();
+      cfg.setValue(t==TutorialMark?"tutorial/symbol":t==StrokeMark?"tutorial/line":
+        QString("style/%1").arg(t==Picture?15:t),value);
+      canvas->variant(t, value);refreshStyle();
     });
     box->addStretch();
     box=tab("Capas");
@@ -1567,6 +1743,7 @@ public:
       if(!im.isNull())TextTools::searchable(this,cfg,{},1,[&](int){return im;});
       else info("Abre una imagen para exportarla");
     });
+    textMenu->addAction("Modelos e idiomas…",this,[this]{TextTools::models(this,cfg);});
     textMenu->addAction("Motores…",this,[this]{TextTools::engines(this,cfg);});
     right->ensurePolished();
     QComboBox styleMeasure(right);
@@ -1578,6 +1755,28 @@ public:
       fontMetrics().horizontalAdvance("Curva de dos controles")+112,
       fontMetrics().horizontalAdvance("TrazoRelleno   100 %")+96}));
     panels=new EditorPanels(cfg,toolArea,scroll,rightScroll);
+    home->setObjectName("home");
+    auto landing=new QVBoxLayout(home);
+    landing->setSpacing(0);landing->addStretch(5);
+    auto heading=new QLabel("Nueva captura");
+    heading->setObjectName("welcome");landing->addWidget(heading,0,Qt::AlignCenter);
+    landing->addSpacing(26);
+    auto modes=new QHBoxLayout;
+    modes->addStretch();modes->setSpacing(14);
+    auto choice=[&](int mode,QString label,QString tip,Fn fn){
+      auto b=new Header::Choice(mode,label);
+      b->setToolTip(tip);modes->addWidget(b);
+      connect(b,&QAbstractButton::clicked,this,fn);
+    };
+    choice(0,"Región","Delimitar una zona de la pantalla",[this]{take(true);});
+    choice(1,"Ventana","Elegir una ventana o usar el selector del sistema",[this]{take(false,false,false,ChooseWindow);});
+    choice(2,"Escritorio","Capturar todas las pantallas",[this]{take(false,false,true);});
+    modes->addStretch();landing->addLayout(modes);
+    landing->addSpacing(24);
+    auto tip=new QLabel("Arrastra aquí una imagen, PDF o proyecto  ·  Ctrl+V para pegar");
+    tip->setObjectName("hint");tip->setWordWrap(true);tip->setAlignment(Qt::AlignCenter);
+    landing->addWidget(tip);landing->addStretch(6);
+    v->addWidget(home,1);
     v->addWidget(panels,1);
     panels->setup(view,testing);
     setupAppearance(view,top);
@@ -1587,7 +1786,7 @@ public:
       if(dirty && !canvas->inGesture())recovery.snapshot(canvas->doc());
     });
     connect(canvas,&Canvas::replaced,this,[this]{discardSnapshots();restoredFrom.clear();});
-    recovery.warning=[this](QString s){info(s);};
+    recovery.warning=[w=QPointer<Editor>(this)](QString s){if(w)w->info(s);};
     setRecovery(qBound(0,cfg.value("recoverySeconds",30).toInt(),300));
     view->addAction("Buscar comando…",QKeySequence("Ctrl+K"),this,[this]{paletteDialog();})->setObjectName("searchCommands");
     view->addAction("Tamaño real (100 %)",QKeySequence("Ctrl+1"),this,[scroll]{scroll->scale(-1);});
@@ -1642,9 +1841,20 @@ public:
     connect(canvas, &Canvas::picked, this, [this] { sync(); });
     connect(new QShortcut(Qt::Key_Escape, this), &QShortcut::activated, this,
             [this] { canvas->use(Move); });
-    connect(&cap, &Capture::triggered, this,
-            [this] { take(region->isChecked()); });
+    nextFrame.setSingleShot(true);
+    connect(&nextFrame,&QTimer::timeout,this,[this]{sampleFrame();});
     connect(&cap, &Capture::ready, this, [this](QImage img, QString msg) {
+      if(series){
+        sampling=false;
+        if(stopSeries){reviewSeries("Captura detenida.",true);return;}
+        if(img.isNull()){reviewSeries(msg.isEmpty()?"La fuente dejó de responder.":msg,false);return;}
+        img.setDevicePixelRatio(1);
+        if(!repeatable(captureSource(),lastSource,img.size(),lastSize,lastRect)){
+          reviewSeries("Ha cambiado la fuente o su resolución.",false);return;
+        }
+        appendFrame(img.copy(lastRect));
+        return;
+      }
       if (img.isNull()) {
         pending = 0;
         busy = false;
@@ -1654,8 +1864,7 @@ public:
       }
       img.setDevicePixelRatio(1);
       const auto source=captureSource();
-      const bool same=!source.isEmpty() && source==lastSource && img.size()==lastSize &&
-                      !lastRect.isEmpty() && img.rect().contains(lastRect);
+      const bool same=repeatable(source,lastSource,img.size(),lastSize,lastRect);
       if (pending) {
         int action = std::exchange(pending, 0);
         if (!same) {
@@ -1671,8 +1880,12 @@ public:
         deliver(Region::Edit, img, msg);
         return;
       }
+      if(request==Scrolling && source.isEmpty()){
+        busy=false;reveal();info("Selecciona un monitor fijo o una sesión rápida para capturar con desplazamiento.");return;
+      }
       Region picker(img, same ? lastRect : QRect(),
-                    quickRegion);
+                    quickRegion,request==Scrolling);
+      if(request==Element) picker.detectElements();
       picker.setMarker(cfg.value("loupeMarker",0).toInt());
       if(!cap.capturedOutput.isEmpty()){
         for(auto monitor:qApp->screens()) if(monitor->name()==cap.capturedOutput){
@@ -1697,7 +1910,20 @@ public:
       lastRect = picker.selection();
       lastSize = img.size();
       lastSource=source;
-      if (!Capture::portal() && refresh->isChecked()) {
+      lastTarget=target;
+      lastMode=activeMode;
+      lastOutput=cap.capturedOutput;
+      lastCursor=request!=Scrolling && cursor->isChecked();
+      if(request==Scrolling){
+        auto first=picker.resultImage();
+        QTimer::singleShot(0,this,[this,first]{
+          series.emplace();
+          samples=0;stopSeries=false;
+          appendFrame(first);
+        });
+        return;
+      }
+      if (request==Normal && !Capture::portal() && refresh->isChecked()) {
         pending = action;
         QTimer::singleShot(250, this,
                            [this] { cap.grab(target, cursor->isChecked(),activeMode); });
@@ -1705,54 +1931,42 @@ public:
       }
       deliver(action, picker.resultImage(), msg);
     });
+    file->addSeparator();
+    file->addAction("Salir",QKeySequence("Ctrl+Q"),this,[this]{exitApplication();});
+    for(auto menu:mainMenu->findChildren<QMenu*>())
+      for(auto a:menu->actions())if(!a->shortcut().isEmpty())addAction(a);
     sync();
     if (testing)
       return;
     if (!Capture::portal()) {
-      auto activate = [this, keys](bool on) {
-        if (!cap.hotkey(on, keys->currentIndex())) {
+      if(!keysOwner)keysOwner=&cap;
+      auto activate = [this, keys,keysOwner](bool on) {
+        if (!keysOwner->hotkey(on, keys->currentIndex())) {
           shortcut->setChecked(false);
           info("Atajo ocupado. Puedes invocar --region desde el sistema.");
         }
       };
       connect(shortcut, &QCheckBox::toggled, this, activate);
       connect(keys, &QComboBox::currentIndexChanged, this,
-              [this, activate](int index) {
-                cap.hotkey(false);
+              [this, activate,keysOwner](int index) {
+                keysOwner->hotkey(false);
                 cfg.setValue("keyIndex", index);
                 activate(shortcut->isChecked());
               });
       activate(shortcut->isChecked());
     }
-    if (QSystemTrayIcon::isSystemTrayAvailable()) {
-      tray = new QSystemTrayIcon(windowIcon(), this);
-      auto menu = new QMenu(this);
-      menu->addAction("Copiar texto de una región", this,
-                      [this] { take(true, true); });
-      menu->addAction("Capturar región", this, [this] { take(true); });
-      menu->addAction("Capturar escritorio",this,[this]{take(false,false,true);});
-      menu->addSeparator();
-      menu->addAction("Abrir Studio",this,[this]{showStudio();});
-      menu->addAction("Iniciar grabación…",this,[this]{showStudio(true);});
-      menu->addSeparator();
-      auto endSession=menu->addAction("Detener sesión rápida",&cap,&Capture::stopRapid);
-      endSession->setVisible(false);
-      connect(&cap,&Capture::rapidChanged,endSession,[endSession](bool on,QString){endSession->setVisible(on);});
-      menu->addAction("Mostrar editor", this, [this] { reveal(); });
-      menu->addAction("Salir", this, [this] {
-        if(studio && studio->property("canReturn").toBool()) studio->close();
-        close();
-      });
-      tray->setContextMenu(menu);
-      tray->setToolTip("DOCapture");
-      connect(tray, &QSystemTrayIcon::activated, this, [this](auto reason) {
-        if (reason == QSystemTrayIcon::Trigger){
-          if(studio) showStudio();else reveal();
-        }
-      });
-      tray->show();
-      view->addAction("Minimizar a la bandeja",this,[this]{hide();});
+    view->addAction("Ocultar en la bandeja",this,[this]{background();});
+  }
+  void hotkeyAction(){
+    if(series){
+      if(!qApp->activeModalWidget()){
+        stopSeries=true;
+        if(!sampling)reviewSeries("Captura detenida.",true);
+      }
+      return;
     }
+    auto kind=Request(qBound(0,cfg.value("captureAction",0).toInt(),int(Element)));
+    take(kind==Normal?region->isChecked():kind==Popup || kind==Element,false,kind==Popup || kind==Element,kind);
   }
   bool checkInterface() {
     QFile report("interface-results.txt");
@@ -1761,6 +1975,10 @@ public:
     log<<"Font "<<font().family()<<" / "<<fontMetrics().height()<<Qt::endl;
     for(const auto path:{":/ui/up.xpm",":/ui/down.xpm",":/ui/check.xpm"})
       if(QPixmap(path).isNull()){log<<"Missing "<<path<<Qt::endl;return false;}
+    show();qApp->processEvents();
+    if(!home->isVisible() || panels->isVisible())return false;
+    for(auto button:home->findChildren<QAbstractButton*>())
+      if(button->height()<130 || !home->rect().contains(button->geometry()))return false;
     auto inspector=findChild<QScrollArea*>("inspector");
     if(!inspector) return false;
     for(auto button:findChildren<QPushButton*>("section")) button->setChecked(true);
@@ -1829,19 +2047,77 @@ public:
     click(opacity,true);
     return canvas->doc().marks.at(0).width==6 && canvas->doc().marks.at(0).opacity==100;
   }
+  std::optional<ScrollShot::Series> series;
+  QTimer nextFrame;
+  int idleFrames=0,samples=0;
+  bool sampling=false,stopSeries=false;
+  void sampleFrame(){
+    if(!series || sampling)return;
+    target=lastTarget;
+    int backend=lastMode;
+    if(lastMode==Capture::Automatic && !lastOutput.isEmpty()){
+      target=nullptr;
+      for(auto screen:qApp->screens())if(screen->name()==lastOutput)target=screen;
+      backend=Capture::Monitor;
+    }
+    if(!target){reviewSeries("La pantalla ya no está disponible.",false);return;}
+    sampling=true;
+    cap.grab(target,false,backend);
+  }
+  void reviewSeries(QString reason,bool resume){
+    nextFrame.stop();
+    for(;;){
+      auto choice=ScrollShot::review(*series,reason,resume);
+      if(choice==ScrollShot::Continue && resume){
+        stopSeries=false;idleFrames=0;
+        nextFrame.start(1800);
+        return;
+      }
+      if(choice==ScrollShot::Edit && !confirm()){
+        reason="El proyecto sigue abierto. Puedes volver a intentar la edición sin perder la captura.";
+        continue;
+      }
+      auto image=series->image();
+      series.reset();
+      busy=false;
+      reveal();
+      if(choice==ScrollShot::Edit)loadCapture(image,"Captura con desplazamiento");
+      else info("Captura cancelada");
+      return;
+    }
+  }
+  void appendFrame(const QImage &frame){
+    auto result=series->append(frame);
+    if(!series->count()){
+      series.reset();busy=false;reveal();
+      info("Selecciona una región de al menos 80 × 96 px y hasta 32 megapíxeles.");return;
+    }
+    if(++samples>=80 || series->count()>=40 || result==ScrollShot::Limit){
+      reviewSeries("Se alcanzó el límite de la serie. Se conservan las capturas válidas.",false);return;
+    }
+    if(result==ScrollShot::Uncertain || result==ScrollShot::Invalid){
+      reviewSeries("No hay una coincidencia fiable. La última toma se ha descartado. Para continuar, vuelve a la zona final de la vista previa y baja menos.",true);return;
+    }
+    if(result==ScrollShot::Added)idleFrames=0;
+    else if(++idleFrames>=3){reviewSeries("Desplazamiento en pausa. Revisa la unión antes de editar.",true);return;}
+    nextFrame.start(1600);
+  }
   QCheckBox *refresh = nullptr;
   int pending = 0;
-  QPointer<QScreen> target;
+  QPointer<QScreen> target,lastTarget;
+  int lastMode=Capture::Automatic;
+  QString lastOutput;
+  bool lastCursor=false;
   QRect lastRect;
   QSize lastSize;
   QByteArray lastSource;
   int activeMode=Capture::Automatic;
   QByteArray captureSource() const {
     // An interactive portal may return a different window of the same size.
-    if(activeMode==Capture::Interactive)return {};
+    if(activeMode==Capture::Interactive || cap.unknownSource)return {};
     QByteArray key;
     QDataStream out(&key,QIODevice::WriteOnly);
-    out<<activeMode<<cap.capturedOutput;
+    out<<activeMode<<cap.capturedOutput<<cap.directImage<<cap.portalImage;
     if(activeMode==Capture::Automatic || activeMode==Capture::Monitor){
       if(cap.directImage && cap.capturedOutput.isEmpty() && qApp->screens().size()>1)return {};
       if(!cap.directImage && !target)return {};
@@ -1872,23 +2148,26 @@ public:
       return;
     }
     if(action==Region::Save){exportImage(img);return;}
-    if (confirm()) {
-      canvas->load({img, {}});
-      if (!msg.isEmpty())
-        info(msg);
-    }
+    if (confirm()) loadCapture(img,msg);
+  }
+  void loadCapture(const QImage &img,const QString &msg){
+    canvas->load({img, {}});
+    if(!msg.isEmpty())info(msg);
   }
   bool afterCrop = false, quickRegion = false;
   void showStudio(bool quick=false){
     if(busy || qApp->activeModalWidget()) return;
+    const bool opening=!studio;
     if(!studio){
       cap.stopRapid();
       studio=Studio::create();
+      studio->installEventFilter(this);
       studio->setWindowIcon(windowIcon());
       studio->setAttribute(Qt::WA_DeleteOnClose);
       connect(studio,&QDialog::finished,this,[this]{
         studio=nullptr;
-        reveal();
+        if(std::exchange(studioToTray,false)) background();
+        else reveal();
       });
       studio->setScreen(screen());
       auto available=screen()->availableGeometry();
@@ -1898,7 +2177,8 @@ public:
       studio->move(pos);
       hide();
     }
-    if(studio->isMinimized()) studio->showNormal();
+    if(opening || (studio->isMinimized() && studio->isMaximized()))studio->showMaximized();
+    else if(studio->isMinimized()) studio->showNormal();
     else studio->show();
     studio->raise();
     studio->activateWindow();
@@ -1906,7 +2186,7 @@ public:
   }
   void reveal() {
     if(studio){
-      if(studio->property("canReturn").toBool()) studio->close();
+      if(studio->property("canReturn").toBool()) studio->reject();
       else showStudio();
       return;
     }
@@ -1923,45 +2203,152 @@ public:
     return waylandMode?waylandMode->currentData().toInt():
       (screens->currentIndex()==0?Capture::Desktop:Capture::Automatic);
   }
-  void take(bool crop, bool quick = false, bool desktop=false) {
+  void take(bool crop, bool quick = false, bool desktop=false, Request kind=Normal) {
     if(studio){
       if(!studio->property("canReturn").toBool()){showStudio();return;}
-      studio->close();
+      studio->reject();
       if(studio) return;
     }
     if (busy || QApplication::activeModalWidget())
       return;
 
     busy = true;
+    request=kind;
+    if(kind==Repeat && (lastRect.isEmpty() || lastSource.isEmpty() || !lastTarget)){
+      busy=false;
+      reveal();
+      info("Selecciona primero una región de un monitor identificado o del escritorio.");
+      return;
+    }
     afterCrop = crop;
     quickRegion = quick;
     hide();
-    QTimer::singleShot(300 + 1000 * delay->value(), this, [this,desktop] {
+    int wait=kind==Popup?qMax(3,delay->value()):delay->value();
+    QTimer::singleShot(300 + 1000 * wait, this, [this,desktop,kind] {
+      if(kind==Repeat){
+        target=lastTarget;
+        activeMode=lastMode;
+        int backend=lastMode;
+        if(lastMode==Capture::Automatic && !lastOutput.isEmpty()){
+          target=nullptr;
+          for(auto s:qApp->screens()) if(s->name()==lastOutput) target=s;
+          backend=Capture::Monitor;
+        }
+        if(!target || lastRect.isEmpty()){
+          busy=false;
+          reveal();
+          info("Ha cambiado la pantalla. Selecciona de nuevo la región.");
+          return;
+        }
+        pending=Region::Edit;
+        cap.grab(target,lastCursor,backend);
+        return;
+      }
+      if(kind==ActiveWindow || kind==ChooseWindow){
+        cap.grabWindow(kind==ChooseWindow,cursor->isChecked());
+        return;
+      }
       int i = screens->currentIndex() - (Capture::portal()?0:2);
       auto s =
           i < 0 ? qApp->screenAt(QCursor::pos()) : qApp->screens().value(i);
       target = s ? s : qApp->primaryScreen();
       activeMode=desktop?Capture::Desktop:mode();
-      cap.grab(target,cursor->isChecked(),activeMode);
+      if(kind==Scrolling && activeMode==Capture::Interactive)activeMode=Capture::Standard;
+      cap.grab(target,kind!=Scrolling && cursor->isChecked(),activeMode);
     });
   }
+  bool studioToTray=false;
+  bool exiting=false;
+  bool eventFilter(QObject *obj,QEvent *event) override {
+    if(studio && obj==studio && event->type()==QEvent::Close)
+      studioToTray=studio->property("canReturn").toBool();
+    return QMainWindow::eventFilter(obj,event);
+  }
+  virtual bool trayAvailable() const {
+    return simulatedTray || (tray && tray->isVisible() && QSystemTrayIcon::isSystemTrayAvailable());
+  }
+  void background(){
+    if(trayAvailable()){
+      hide();
+      if(suspend)QTimer::singleShot(0,this,suspend);
+    }
+    else showMinimized();
+  }
+  void exitApplication(){
+    if(exiting) return;
+    if(auto modal=qApp->activeModalWidget()){
+      modal->raise();modal->activateWindow();return;
+    }
+    if(studio){
+      if(!studio->property("canReturn").toBool()){
+        showStudio();
+        QMessageBox::information(studio,"DOCapture Studio","Finaliza la grabación antes de salir.");
+        return;
+      }
+      studio->reject();
+      if(studio) return;
+    }
+    if(dirty && !isVisible()) {show();raise();activateWindow();}
+    if(!confirm()) return;
+    exiting=true;
+    cap.stopRapid();
+    recoveryTimer.stop();
+    discardSnapshots();
+    if(!testingUI)panels->remember();
+    cfg.sync();
+    if(tray)tray->hide();
+    qApp->quit();
+  }
   void closeEvent(QCloseEvent *e) override {
-    if(studio){e->ignore();showStudio();return;}
-    if (confirm()) {
-      cap.stopRapid();
-      recoveryTimer.stop();discardSnapshots();
-      if(!testingUI)panels->remember();
-      e->accept();
-      qApp->quit();
-    } else
-      e->ignore();
+    if(exiting){e->accept();return;}
+    e->ignore();
+    if(studio){showStudio();return;}
+    background();
   }
 };
+static void prepareEditor(){
+  auto &app=*qApp;
+  if(app.property("editorPrepared").toBool())return;
+  app.setProperty("editorPrepared",true);
+  app.setStyle("Fusion");
+  QFont ui;
+  ui.setFamilies({"Inter","Noto Sans","Segoe UI","DejaVu Sans"});
+  app.setFont(ui);
+  Theme::apply(QSettings(folder()+"/capture.ini",QSettings::IniFormat).value("appearance/theme",0).toInt());
+}
+static QByteArray launchCommand(const QStringList &args,bool running){
+  for(const auto &name:{"editor","show","studio","record","ocr","region","repeat",
+                        "element","menu","window","active-window","capture","desktop","tray"})
+    if(args.contains(QStringLiteral("--")+QLatin1String(name)))
+      return QByteArray(name)=="editor"?QByteArray("show"):QByteArray(name);
+  return running?"show":"tray";
+}
+#include "resident.h"
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   app.setQuitOnLastWindowClosed(false);
   app.setApplicationName("DOCapture");
   app.setDesktopFileName("docapture");
+#ifndef Q_OS_WIN
+  if(app.arguments().contains("--install-desktop")){
+    const auto root=QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    auto exe=QCoreApplication::applicationFilePath();
+    if(root.isEmpty() || exe.contains(QRegularExpression(R"rx([\r\n"\\$`])rx")))return 2;
+    exe.replace("%","%%");
+    QFile entry(":/docapture.desktop"),icon(":/docapture.svg");
+    if(!entry.open(QIODevice::ReadOnly)||!icon.open(QIODevice::ReadOnly))return 1;
+    auto content=entry.readAll();
+    content.replace("Exec=DOCapture","Exec=\""+exe.toUtf8()+"\"");
+    auto save=[&](QString tail,const QByteArray &bytes){
+      const auto path=root+tail;
+      if(!QDir().mkpath(QFileInfo(path).absolutePath()))return false;
+      QSaveFile file(path);
+      return file.open(QIODevice::WriteOnly) && file.write(bytes)==bytes.size() && file.commit();
+    };
+    return save("/icons/hicolor/scalable/apps/docapture.svg",icon.readAll()) &&
+           save("/applications/docapture.desktop",content)?0:1;
+  }
+#endif
 #ifndef Q_OS_WIN
   const auto old = QDir::cleanPath(folder() + "/../DOCA-Capture/capture.ini");
   const auto current = folder() + "/capture.ini";
@@ -1971,12 +2358,9 @@ int main(int argc, char **argv) {
     QFile::copy(old, current);
   }
 #endif
-  app.setStyle("Fusion");
-  QFont ui;
-  ui.setFamilies({"Inter","Noto Sans","Segoe UI","DejaVu Sans"});
-  app.setFont(ui);
-  Theme::apply(QSettings(folder()+"/capture.ini",QSettings::IniFormat).value("appearance/theme",0).toInt());
-  auto args = app.arguments();
+  const auto args = app.arguments();
+  if(args.contains("--self-test") || args.contains("--check-interface") ||
+     args.contains("--check-studio") || args.contains("--check-encoder"))prepareEditor();
   if(args.contains("--check-interface")){
     app.setFont(QFont(QFontDatabase::systemFont(QFontDatabase::FixedFont)));
     Editor w(true);
@@ -1995,7 +2379,7 @@ int main(int argc, char **argv) {
     auto windows=app.topLevelWidgets();
     for(auto window:windows)
       if(window->isVisible() && window->objectName()=="studio") active=window;
-    if(!active || active->objectName()!="studio") return 11;
+    if(!active || active->objectName()!="studio" || !active->isMaximized()) return 11;
     for(auto button:active->findChildren<QPushButton*>("space"))
       if(!button->isChecked()) button->click();
     app.processEvents();
@@ -2027,12 +2411,6 @@ int main(int argc, char **argv) {
                                                    QCryptographicHash::Sha256)
                               .toHex()
                               .left(16));
-  QByteArray cmd = args.contains("--studio") ? "studio"
-                   : args.contains("--record") ? "record"
-                   : args.contains("--ocr")       ? "ocr"
-                   : args.contains("--region")  ? "region"
-                   : args.contains("--capture") ? "capture"
-                                                : "show";
   QLocalServer server;
   server.setSocketOptions(QLocalServer::UserAccessOption);
   QLockFile lock(QDir::temp().filePath(id + ".lock"));
@@ -2040,7 +2418,7 @@ int main(int argc, char **argv) {
     QLocalSocket socket;
     socket.connectToServer(id);
     if (socket.waitForConnected(1200)) {
-      socket.write(cmd + "\n");
+      socket.write(launchCommand(args,true) + "\n");
       socket.waitForBytesWritten(1000);
       return 0;
     }
@@ -2050,17 +2428,8 @@ int main(int argc, char **argv) {
     QLocalServer::removeServer(id);
     server.listen(id);
   }
-  Editor editor;
-  auto invoke = [&](QByteArray c) {
-    if (c == "show")
-      editor.reveal();
-    else if (c == "studio" || c == "record")
-      editor.showStudio(c == "record");
-    else if (c == "ocr")
-      editor.take(true, true);
-    else if (c == "capture" || c == "region")
-      editor.take(c == "region");
-  };
+  Resident resident;
+  auto invoke=[&](QByteArray c){resident.invoke(c);};
   QObject::connect(&server, &QLocalServer::newConnection, &app, [&] {
     while (auto s = server.nextPendingConnection()) {
       s->setReadBufferSize(64);
@@ -2077,6 +2446,6 @@ int main(int argc, char **argv) {
       read();
     }
   });
-  if(!editor.recover(true))invoke(cmd);
+  invoke(launchCommand(args,false));
   return app.exec();
 }

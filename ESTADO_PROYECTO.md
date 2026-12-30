@@ -1,0 +1,48 @@
+# DOCapture · Estado del proyecto
+
+**30 de diciembre de 2026 · Escritorio 0.27.0 · Android 0.12.0 en pausa**
+
+Actualizar este archivo en cada versión junto con CMakeLists.txt y la guía de uso. Al retomar, contrastar las ramas, los cambios y las pruebas con este documento. La rama de trabajo desktop/0.27.0 parte de desktop/0.26.1, commit 61e7596c7ba414b259fc4eec6c30176eaee6f915, PR #7. Al iniciar esta fase, main estaba en 0.19.1, sin cambios exclusivos respecto a la rama de trabajo. Las siete PR anteriores son borradores encadenados. Revisar la propuesta acumulada contra main antes de fusionar o cerrar solicitudes.
+
+## Distribución 0.27.0
+
+- No cambian el editor, la captura, el formato de proyecto ni Android. Cambian la versión de escritorio, el empaquetado y el flujo de compilación.
+- Linux mantiene el ELF dinámico. Windows pasa de la receta automática MSVC a MinGW UCRT64. El empaquetador común packaging/windows/portable.py necesita Python 3.11 o posterior y objdump. Crea una carpeta temporal vacía, recorre las importaciones PE, incorpora complementos Qt y motores OCR/PDF, valida los modelos y genera un manifiesto SHA-256. No copia configuraciones del usuario.
+- El flujo desktop.yml separa los trabajos Linux, datos de Tesseract y Windows. Está preparado para probar el ZIP extraído con una ruta que contiene espacios y sin MSYS2 en PATH. Los paquetes de MSYS2 pueden cambiar. Conservar packages.txt en cada compilación.
+- Comprobación local con GCC y MinGW, reutilizando recursos y archivos generados de Qt. Tras reiniciar el entorno, las pruebas se ejecutaron con Qt 6.10.2. Pasaron 18 ejecuciones en Linux, la validación del ZIP completo, tres pruebas de rechazo de entradas incorrectas y una conversión OCR a PDF en Linux con los modelos extraídos. El ZIP local contiene 146 PE x64. La validación local de YAML y Bash no acredita una ejecución remota.
+- Las bibliotecas de ejecución de esta tanda difieren de las históricas. Comparativa RSS en MiB con la misma versión de Qt y el mismo guion de prueba.
+
+| Versión | Inicio | Editor | 4K | Retorno | 10 ciclos |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.26.1 | 22,0 | 39,8 | 71,2 | 37,0 | 37,4 |
+| 0.27.0 | 22,0 | 39,7 | 71,2 | 37,0 | 37,4 |
+
+## Alcance
+
+C++20 y Qt 6.8 o posterior. Binario Linux dinámico x86-64 sin AppImage y Windows x64 portable. Inicio en bandeja, carga diferida y procesamiento local. Entorno prioritario Kubuntu, Plasma y Wayland. Mantener congeladas las funciones nuevas mientras se estabiliza la distribución. Android Java se mantiene separado. Consultar [primeros pasos](docs/PRIMEROS-PASOS.md) y [formato editable](docs/DOCAP.md).
+
+## Correcciones de 0.26.1
+
+- src/main.cpp conserva la serie de desplazamiento hasta confirmar el cambio. Cancelar o fallar el guardado vuelve a la revisión. Cancelar la propia vista previa descarta la serie.
+- src/recovery.h guarda la última revisión solicitada durante una escritura, con una sola página en espera. El hilo termina las escrituras sin depender de eventos pendientes de la interfaz. Limpiar invalida la generación completa. Sigue existiendo un intervalo entre la edición y la solicitud de copia.
+- src/lenstable.h protege el cierre por botón, Escape y aspa. Cancelar permite volver a editar o exportar. Guardar correctamente en CSV o Markdown desactiva el aviso hasta la siguiente edición.
+- El formato .docap y sus copias de recuperación conservan la imagen original. Para difundir material con datos personales, cubrir con relleno opaco, exportar un PNG aplanado y verificarlo antes de compartir. No distribuir el editable.
+
+## Verificación histórica de 0.26.1
+
+Compilación incremental local con GCC y MinGW UCRT64, reutilizando objetos sin cambios de 0.26.0. Linux con Qt offscreen, 18 ejecuciones correctas. El editor superó 64 casos y los dos de pantallas se ejecutaron aparte con sus configuraciones virtuales. Se probó Tesseract en español. La nueva prueba verificaciones/audit_probe.cpp se registra como audit-regressions en CTest. Incluye cancelación y reintento de captura, escrituras seguidas al salir, limpieza y cierre de tablas. El fallo físico de escritura no se simuló.
+
+RSS de una ejecución en MiB, en orden de inicio, editor vacío, imagen 4K, vuelta a bandeja y diez ciclos.
+
+| Versión | Inicio | Editor | 4K | Retorno | 10 ciclos |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.26.0 | 20,9 | 38,3 | 69,8 | 35,6 | 35,9 |
+| 0.26.1 | 21,0 | 38,3 | 69,8 | 35,5 | 35,9 |
+
+Windows portable incluye OCR español e inglés. Verificados 146 archivos PE x64 y 21 396 referencias internas, sin símbolos ausentes entre módulos incluidos. Falta ejecutar en Windows real y probar en Plasma Wayland con varias escalas, permisos de captura y bandeja reales.
+
+## Validación de la integración en la PR #8
+
+El segundo intento de la ejecución 45 pasó Linux, datos de OCR y Windows, incluido el arranque del ZIP extraído con PATH reducido. En la comprobación adicional con Qt 6.10.2, el ELF generado en esa ejecución se cerró al arrancar. Se observaron 49 reubicaciones de copia, incluida QCoreApplication::self. La compilación local con -fPIC no presentaba esas reubicaciones y superó las pruebas. Se aplica -fPIC a los destinos C++ de Linux con GCC o Clang y se comprueba el ELF antes de distribuirlo. No usar el ELF de la ejecución 45.
+
+Para cerrar cada entrega, verificar los artefactos del último commit, las licencias y versiones de las bibliotecas y el comportamiento en Plasma Wayland y Windows físicos. Mantener Android en pausa. La auditoría de interfaz ha identificado riesgos en borradores, correcciones de tablas, exportación PNG y cancelación de recortes en Android.

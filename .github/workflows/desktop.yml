@@ -1,8 +1,14 @@
 name: DOCapture Desktop
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
-    paths: ['src/**', 'tests/**', 'CMakeLists.txt', 'packaging/**', '.github/workflows/desktop.yml']
+    branches: [main, 'desktop/**']
+    paths: ['src/**', 'tests/**', 'verificaciones/*_probe.cpp', 'CMakeLists.txt', 'packaging/**', '.github/workflows/desktop.yml']
+concurrency:
+  group: desktop-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -12,15 +18,21 @@ jobs:
     defaults:
       run:
         shell: bash
-    timeout-minutes: 18
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - name: Dependencias de Linux
+        run: |
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y cmake g++ pkg-config qt6-multimedia-dev qt6-base-dev qt6-pdf-dev qt6-qpa-plugins qt6-image-formats-plugins libheif-dev libxfixes-dev libx11-dev ninja-build xvfb xauth
+          DEBIAN_FRONTEND=noninteractive apt-get install -y cmake g++ pkg-config qt6-multimedia-dev qt6-base-dev qt6-pdf-dev qt6-qpa-plugins qt6-image-formats-plugins libheif-dev libxfixes-dev libx11-dev ninja-build xvfb xauth fonts-dejavu-core tesseract-ocr tesseract-ocr-spa
+      - name: Compilar Linux
+        run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2
+      - name: Pruebas de escritorio y OCR
+        run: |
           ctest --test-dir build --output-on-failure || { cat build/interface-results.txt || true; exit 1; }
+          ./build/check-lens-layout -platform offscreen --tesseract
           DOCAPTURE_TWO_DISPLAYS=1 ./build/check-editor -platform offscreen:configfile="$PWD/tests/screens.json" spanDisplays
           (cd build && DOCAPTURE_MARKER_PREVIEW=1 ./check-editor -platform offscreen loupeMarker)
           DOCAPTURE_TEST_VIRTUAL_SCREEN=1 xvfb-run -a ./build/check-editor studioScreen
@@ -32,80 +44,132 @@ jobs:
           echo '[current]' > "$XDG_CONFIG_HOME/DOCapture/capture.ini"
           xvfb-run -a ./build/DOCapture --check-screen
           grep -Fx '[current]' "$XDG_CONFIG_HOME/DOCapture/capture.ini"
+      - name: Empaquetar y probar el ejecutable
+        run: |
           bash packaging/linux.sh
+          linux="build/DOCapture-$(cat build/version.txt)-linux-x86_64"
+          test -x "$linux"
+          readelf --wide --relocs "$linux" > build/relocs.txt
+          if grep -E 'R_X86_64_COPY.*@Qt_6' build/relocs.txt; then
+            echo "Unexpected copy relocation for a Qt global" >&2
+            exit 1
+          fi
+          "$linux" -platform offscreen --self-test
+          (cd build && sha256sum DOCapture-*-linux-x86_64 > SHA256SUMS-linux.txt)
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: Diagnostico-Linux
+          path: |
+            build/*results.txt
+            build/Testing/Temporary/*.log
       - uses: actions/upload-artifact@v4
         with:
           name: DOCapture-Linux
           path: |
-            build/*.deb
-            build/*.tar.gz
+            build/DOCapture-*-linux-x86_64
             build/DOCapture-Lupa-*.png
+            build/SHA256SUMS-linux.txt
+          if-no-files-found: error
+  ocr:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 12
+    steps:
+      - name: Preparar modelos y licencias para Windows
+        shell: bash
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng tesseract-ocr-osd
+          mkdir -p assets/licenses
+          cp -rL /usr/share/tesseract-ocr/5/tessdata assets/
+          for p in tesseract-ocr{,-spa,-eng,-osd}; do
+            cp "/usr/share/doc/$p/copyright" "assets/licenses/$p.txt"
+          done
+          cp -rL /usr/share/common-licenses assets/licenses/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Datos-OCR
+          path: assets/
+          retention-days: 1
           if-no-files-found: error
   windows:
+    needs: ocr
     runs-on: windows-2022
-    timeout-minutes: 25
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: msys2 {0}
     steps:
       - uses: actions/checkout@v4
-      - name: Descargar Qt, PDF y Multimedia
+      - uses: actions/download-artifact@v4
+        with:
+          name: Datos-OCR
+          path: assets
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-pdf
+            mingw-w64-ucrt-x86_64-qt6-imageformats
+            mingw-w64-ucrt-x86_64-qt6-multimedia
+            mingw-w64-ucrt-x86_64-qt6-multimedia-ffmpeg
+            mingw-w64-ucrt-x86_64-qt6-multimedia-wmf
+            mingw-w64-ucrt-x86_64-tesseract-ocr
+            mingw-w64-ucrt-x86_64-poppler
+      - name: Compilar Windows x64
+        run: |
+          set -euo pipefail
+          pacman -Q > packages.txt
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+      - name: Pruebas de escritorio
+        run: ctest --test-dir build --output-on-failure --timeout 90
+      - name: Crear ZIP portable
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          python packaging/windows/portable.py --exe build/DOCapture.exe --version "$(cat build/version.txt)" \
+            --bin /ucrt64/bin --plugins /ucrt64/share/qt6/plugins --data assets/tessdata \
+            --licenses /ucrt64/share/licenses --licenses assets/licenses --out dist
+      - name: Verificar el ZIP extraído sin MSYS2 en PATH
         shell: pwsh
         run: |
-          python -m pip install aqtinstall
-          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -m qtpdf qtmultimedia qtimageformats -O C:\Qt
-          if ($LASTEXITCODE) { exit 1 }
-          $qt = 'C:\Qt\6.8.3\msvc2022_64'
-          $env:PATH = "$qt\bin;$env:PATH"
-          "$qt\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - name: Compilar DOCapture y pruebas
-        run: |
-          $qt = 'C:\Qt\6.8.3\msvc2022_64'
-          cmake -S . -B build -A x64 "-DCMAKE_PREFIX_PATH=$qt"
-          cmake --build build --config Release --parallel 2
-          if ($LASTEXITCODE) { exit 1 }
-      - name: Probar editor y Studio
-        run: |
-          ctest --test-dir build -C Release --output-on-failure --timeout 60
-          $testResult = $LASTEXITCODE
-          Get-Content build/editor-results.txt
-          if (Test-Path build/interface-results.txt) { Get-Content build/interface-results.txt }
-          if ($testResult) {
-            $probe = Start-Process build\Release\DOCapture.exe -ArgumentList "-platform","offscreen","--check-studio" -PassThru -Wait
-            Write-Host "Studio check exit code $($probe.ExitCode)"
-            exit 1
-          }
-      - name: Preparar carpeta portable
-        run: |
-          New-Item -ItemType Directory portable
-          Copy-Item build\Release\DOCapture.exe portable
-          windeployqt --release --no-translations --no-compiler-runtime portable\DOCapture.exe
-          if ($LASTEXITCODE) { exit 1 }
-          $crt = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Redist\MSVC\*\x64\Microsoft.VC143.CRT' -Directory | Sort-Object FullName -Descending | Select-Object -First 1
-          if (!$crt) { throw 'Falta el runtime de MSVC' }
-          Copy-Item "$($crt.FullName)\*.dll" portable
-          $qt = 'C:\Qt\6.8.3\msvc2022_64'
-          Copy-Item "$qt\plugins\imageformats\qwebp.dll" portable\imageformats -Force
-          foreach ($prefix in 'avcodec','avformat','avutil','swresample','swscale') {
-            Get-ChildItem "$qt\bin\$prefix-*.dll" | Copy-Item -Destination portable
-          }
-          if (!(Test-Path 'portable\multimedia\ffmpegmediaplugin.dll')) {
-            New-Item -Force -ItemType Directory portable\multimedia
-            Copy-Item "$qt\plugins\multimedia\ffmpegmediaplugin.dll" portable\multimedia
-          }
-      - name: Verificar arranque sin Qt en el PATH
-        run: |
+          Expand-Archive -Path 'dist/DOCapture-*.zip' -DestinationPath 'Prueba portable'
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:TESSDATA_PREFIX = (Resolve-Path 'Prueba portable/tessdata').Path
+          Remove-Item Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
+          Push-Location 'Prueba portable'
           foreach ($mode in '--self-test','--check-formats','--check-interface','--check-studio') {
-            $process = Start-Process portable\DOCapture.exe -ArgumentList $mode -PassThru
-            if (!$process.WaitForExit(30000)) {
-              $process.Kill()
-              throw "Tiempo agotado en $mode"
-            }
+            $process = Start-Process .\DOCapture.exe -ArgumentList '-platform','offscreen',$mode -PassThru
+            if (!$process.WaitForExit(60000)) { $process.Kill(); throw "Tiempo agotado en $mode" }
             if ($process.ExitCode) { throw "Fallo en $mode" }
           }
-      - name: Comprimir ZIP portable
-        run: |
-          Compress-Archive portable\* DOCapture-0.19.1-Windows-Portable-x64.zip
+          .\pdfimages.exe -list ..\tests\pages.pdf
+          if ($LASTEXITCODE) { throw 'pdfimages' }
+          .\pdftotext.exe ..\tests\pages.pdf texto.txt
+          if ($LASTEXITCODE) { throw 'pdftotext' }
+          .\pdftoppm.exe -f 1 -singlefile -png ..\tests\pages.pdf prueba
+          if ($LASTEXITCODE) { throw 'pdftoppm' }
+          .\tesseract.exe prueba.png salida -l spa+eng --psm 6 pdf
+          if ($LASTEXITCODE -or !(Test-Path salida.pdf)) { throw 'OCR y PDF' }
+          Pop-Location
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Diagnostico-Windows
+          path: |
+            packages.txt
+            build/*results.txt
+            build/Testing/Temporary/*.log
       - uses: actions/upload-artifact@v4
         with:
           name: DOCapture-Windows-portable
-          path: DOCapture-*-Windows-Portable-x64.zip
+          path: dist/
           if-no-files-found: error

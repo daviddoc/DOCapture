@@ -21,6 +21,8 @@ bool run(QWidget *, QSettings &, const QString &, QStringList,
 bool quickCopy(QWidget *, QSettings &, QImage);
 void searchable(QWidget *, QSettings &, QString source, int count,
                 std::function<QImage(int)> render);
+void manageModels(QWidget *, QSettings &, const QByteArray &);
+void models(QWidget *, QSettings &);
 void engines(QWidget *owner, QSettings &cfg);
 void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens = false);
 void pdf(QWidget *owner, QSettings &cfg);

@@ -46,29 +46,45 @@ inline QIcon icon(int kind, bool active=false){
   p.end();
   return QIcon(pix);
 }
-inline QWidget *navigation(bool studio, std::function<void()> change) {
-  auto panel=new QWidget;
-  panel->setObjectName("workspace");
-  auto row=new QHBoxLayout(panel);
-  row->setContentsMargins(0,0,0,0);
-  row->setSpacing(1);
-  for(int i=0;i<2;++i){
-    bool active=i==int(studio);
-    auto label=i?"Studio":"Captura";
-    auto b=new QPushButton(icon(i,active),label);
-    b->setAccessibleName(label);
-    b->setObjectName("space");
-    b->setProperty("workspaceIcon",int(i?Video:Capture));
-    b->setAutoDefault(false);
-    b->setCheckable(active);
-    b->setChecked(active);
-    b->setIconSize(QSize(18,18));
-    b->setToolTip(i?"Grabación de tutoriales · Ctrl+Mayús+R":"Editor de capturas");
-    if(active) b->setAttribute(Qt::WA_TransparentForMouseEvents);
-    if(active) b->setFocusPolicy(Qt::NoFocus);
-    else QObject::connect(b,&QPushButton::clicked,panel,change);
-    row->addWidget(b);
+// Keep the gap independent of the platform button style.
+class NavigationButton final : public QPushButton {
+  static constexpr int gap=8, side=20, inset=12;
+public:
+  NavigationButton(QIcon image,QString label):QPushButton(image,label){
+    auto f=font();
+    f.setWeight(QFont::DemiBold);
+    setFont(f);
+    setIconSize(QSize(side,side));
+    setCursor(Qt::PointingHandCursor);
+    setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Fixed);
   }
-  return panel;
+  QSize sizeHint()const override {
+    return {2*inset+side+gap+fontMetrics().horizontalAdvance(text()),
+            qMax(side,fontMetrics().height())+8};
+  }
+  QSize minimumSizeHint() const override {return sizeHint();}
+  void paintEvent(QPaintEvent *)override {
+    QStyleOptionButton option;
+    initStyleOption(&option);
+    option.icon={};
+    option.text.clear();
+    QStylePainter painter(this);
+    painter.drawControl(QStyle::CE_PushButton,option);
+    icon().paint(&painter,QRect(inset,(height()-side)/2,side,side));
+    painter.setPen(palette().color(QPalette::ButtonText));
+    painter.drawText(rect().adjusted(inset+side+gap,0,0,0),Qt::AlignVCenter|Qt::AlignLeft,text());
+  }
+};
+inline QWidget *navigation(bool studio, std::function<void()> change) {
+  auto kind=studio?Capture:Video;
+  auto button=new NavigationButton(icon(kind),studio?"Volver al editor":"Studio");
+  button->setObjectName("space");
+  button->setProperty("workspaceIcon",int(kind));
+  button->setAccessibleName(studio?"Volver al editor":"Abrir Studio");
+  button->setAutoDefault(false);
+
+  button->setToolTip(studio?"Volver al editor de imágenes":"Grabar un tutorial · Ctrl+Mayús+R");
+  QObject::connect(button,&QPushButton::clicked,button,change);
+  return button;
 }
 }

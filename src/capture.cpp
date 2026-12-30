@@ -1,3 +1,4 @@
+#include <QtMultimedia>
 #include "capture.h"
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -32,7 +33,7 @@ bool Capture::portal() {
 bool Capture::nativeEventFilter(const QByteArray &, void *event, qintptr *) {
 #ifdef Q_OS_WIN
   auto msg = static_cast<MSG *>(event);
-  if (msg->message == WM_HOTKEY && msg->wParam == 1274) {
+  if (registered && msg->message == WM_HOTKEY && msg->wParam == 1274) {
     emit triggered();
     return true;
   }
@@ -119,6 +120,7 @@ void Capture::stopRapid(){
 #endif
 }
 void Capture::portalShot(bool interactive) {
+  portalImage=true; unknownSource=interactive;
 #ifndef Q_OS_WIN
     const auto id=++requestId;
     auto bus = QDBusConnection::sessionBus();
@@ -162,6 +164,7 @@ void Capture::portalShot(bool interactive) {
 }
 void Capture::grab(QScreen *screen, bool cursor, int waylandMode) {
   directImage=false;
+  portalImage=unknownSource=false;
   capturedOutput.clear();
 #ifdef Q_OS_LINUX
   if(portal()){
@@ -320,4 +323,107 @@ void Capture::response(uint code, const QVariantMap &data) {
   emit ready(img,
              img.isNull() ? "El portal no devolvió una imagen válida." : "");
 #endif
+}
+
+void Capture::grabWindow(bool choose,bool cursor) {
+  capturedOutput.clear();
+  directImage=true;
+  unknownSource=true;
+#ifdef Q_OS_LINUX
+  if(portal()){
+    if(!kdeDirect()) return portalShot(true);
+    auto job=new KdeCapture(this);
+    job->start({},false,cursor,[this](QImage img,QString,QString err){
+      if(err.endsWith("Cancelled")) return emit ready({},"Selección cancelada.");
+      if(img.isNull()) return emit ready({},"KWin no pudo capturar la ventana. Prueba el selector del sistema.");
+      emit ready(img,{});
+    },choose?2:1);
+    return;
+  }
+#endif
+  if(!choose){
+    WId id=0;
+#ifdef Q_OS_WIN
+    auto hwnd=GetForegroundWindow();
+    if(hwnd && hwnd!=GetDesktopWindow() && hwnd!=GetShellWindow() && !IsIconic(hwnd))
+      id=reinterpret_cast<WId>(hwnd);
+#else
+    if(auto d=XOpenDisplay(nullptr)){
+      Atom type;
+      int bits;
+      unsigned long count,rest;
+      unsigned char *data=nullptr;
+      if(XGetWindowProperty(d,DefaultRootWindow(d),XInternAtom(d,"_NET_ACTIVE_WINDOW",False),
+          0,1,False,XInternAtom(d,"WINDOW",False),&type,&bits,&count,&rest,&data)==Success
+          && data && count==1 && bits==32) id=*reinterpret_cast<Window*>(data);
+      if(data) XFree(data);
+      XCloseDisplay(d);
+    }
+#endif
+    QImage img;
+    if(id && qApp->primaryScreen()) img=qApp->primaryScreen()->grabWindow(id).toImage();
+    emit ready(img,img.isNull()?"No se encontró una ventana activa. Prueba Elegir ventana.":"");
+    return;
+  }
+  auto windows=QWindowCapture::capturableWindows();
+  if(windows.isEmpty()) return emit ready({},"No hay ventanas disponibles. Prueba la captura de región.");
+  QDialog dialog;
+  dialog.setWindowTitle("Elegir ventana");
+  auto layout=new QVBoxLayout(&dialog);
+  auto list=new QComboBox;
+  list->setAccessibleName("Ventanas disponibles");
+  list->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  for(auto item:windows) list->addItem(item.description().isEmpty()?"Sin título":item.description());
+  layout->addWidget(list);
+  auto preview=new QLabel;
+  preview->setAlignment(Qt::AlignCenter);
+  preview->setMinimumSize(420,240);
+  preview->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Ignored);
+  layout->addWidget(preview,1);
+  auto buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+  layout->addWidget(buttons);
+  auto ok=buttons->button(QDialogButtonBox::Ok);
+  ok->setText("Capturar");
+  connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
+  connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+  QImage image;
+  QMediaCaptureSession session;
+  QWindowCapture stream;
+  session.setWindowCapture(&stream);
+  QVideoSink *sink=nullptr;
+  auto select=[&](int i){
+    stream.stop();
+    session.setVideoSink(nullptr);
+    delete sink;
+    image={};
+    ok->setEnabled(false);
+    preview->setText("Cargando vista previa…");
+    sink=new QVideoSink(&dialog);
+    // Sample the latest frame instead of queueing full-resolution frames.
+    auto sample=new QTimer(sink);
+    connect(sample,&QTimer::timeout,sink,[&]{
+      if(!stream.isActive()) return;
+      auto frame=sink->videoFrame();
+      if(!frame.isValid()) return;
+      image=frame.toImage().copy();
+      ok->setEnabled(!image.isNull());
+      preview->setPixmap(QPixmap::fromImage(image).scaled(preview->size(),Qt::KeepAspectRatio,Qt::SmoothTransformation));
+    });
+    sample->start(100);
+    session.setVideoSink(sink);
+    stream.setWindow(windows.at(i));
+    stream.start();
+  };
+  connect(&stream,&QWindowCapture::errorOccurred,&dialog,[&]{
+    preview->setText("Vista previa no disponible. Elige otra ventana.");
+    ok->setEnabled(false);
+  });
+  connect(list,&QComboBox::currentIndexChanged,&dialog,select);
+  dialog.resize(640,440);
+  select(0);
+  bool accepted=dialog.exec()==QDialog::Accepted;
+  stream.stop();
+  session.setVideoSink(nullptr);
+  delete sink;
+  emit ready(accepted?image:QImage(),accepted?"":"Selección cancelada.");
 }

@@ -41,18 +41,19 @@ public:
   explicit KdeCapture(QObject *owner):QObject(owner){}
   ~KdeCapture() override {if(fd>=0) ::close(fd);}
   void start(QString output,bool desktop,bool cursor,
-             std::function<void(QImage,QString,QString)> callback) {
+             std::function<void(QImage,QString,QString)> callback,int windowMode=0) {
     done=std::move(callback);
     int fds[2];
     if(::pipe2(fds,O_CLOEXEC|O_NONBLOCK)<0) return finish({},"No se pudo abrir la captura.");
     fd=fds[0];
     QDBusUnixFileDescriptor writer;
     writer.giveFileDescriptor(fds[1]);
-    QString method=desktop?"CaptureWorkspace":output.isEmpty()?"CaptureActiveScreen":"CaptureScreen";
+    QString method=windowMode==1?"CaptureActiveWindow":windowMode==2?"CaptureInteractive":desktop?"CaptureWorkspace":output.isEmpty()?"CaptureActiveScreen":"CaptureScreen";
     auto msg=QDBusMessage::createMethodCall(service,"/org/kde/KWin/ScreenShot2",service,method);
+    if(windowMode==2) msg<<quint32(0);
     if(!desktop && !output.isEmpty()) msg<<output;
-    msg<<QVariantMap{{"include-cursor",cursor},{"native-resolution",!desktop}}<<QVariant::fromValue(writer);
-    auto w=new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg,12000),this);
+    msg<<QVariantMap{{"include-decoration",windowMode!=0},{"include-cursor",cursor},{"native-resolution",!desktop}}<<QVariant::fromValue(writer);
+    auto w=new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg,windowMode==2?90000:12000),this);
     connect(w,&QDBusPendingCallWatcher::finished,this,[this,w]{
       if(!done) return;
       QDBusPendingReply<QVariantMap> reply=*w;
@@ -77,6 +78,6 @@ public:
       connect(reader,&QSocketNotifier::activated,this,[this]{if(done) drain();});
       drain();
     });
-    QTimer::singleShot(15000,this,[this]{finish({},"Tiempo de espera de KWin agotado.");});
+    QTimer::singleShot(windowMode==2?93000:15000,this,[this]{finish({},"Tiempo de espera de KWin agotado.");});
   }
 };

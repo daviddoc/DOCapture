@@ -938,7 +938,6 @@ public:
     auto bar=new QHBoxLayout;
     layout->addLayout(bar);
     nav=Workspace::navigation(true,[this]{if(stage==Previewing)finish();if(stage==Idle)reject();});
-    bar->addWidget(nav);
     bar->addStretch();
     counter.setObjectName("clock");
     bar->addWidget(&counter);
@@ -951,6 +950,8 @@ public:
       button->setAutoDefault(false);
       bar->addWidget(button);
     }
+    bar->addSpacing(8);
+    bar->addWidget(nav);
     layout->addWidget(&body,1);
     auto row=new QHBoxLayout(&body);
     row->setContentsMargins(0,0,0,0);

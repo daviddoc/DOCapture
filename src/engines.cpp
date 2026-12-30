@@ -1,11 +1,18 @@
+#include "deskew.h"
 #include "dialogs.h"
+#include "models.h"
 #include "lens.h"
 #include "texttools.h"
 #include <QPdfDocument>
 #include <QPdfSelection>
 namespace TextTools {
 static QString automaticPath(QString name){
-  auto exe=QStandardPaths::findExecutable(name,{QCoreApplication::applicationDirPath()+"/tools"});
+  auto base=QCoreApplication::applicationDirPath();
+  QStringList folders{base+"/tools"};
+#ifdef Q_OS_WIN
+  folders<<base;
+#endif
+  auto exe=QStandardPaths::findExecutable(name,folders);
   return exe.isEmpty()?QStandardPaths::findExecutable(name):exe;
 }
 static QString executable(QSettings &cfg, QString name) {
@@ -100,8 +107,21 @@ bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
   QTimer timer;
   timer.setSingleShot(true);
   bool cancelled = false, timeout = false;
+  std::unique_ptr<QTemporaryDir> staged;
   if (name == "tesseract") {
-    auto dir = cfg.value("text/tessdata").toString();
+    auto dir=Models::dataPath(cfg,path);
+    const int flag=args.indexOf("-l");
+    if(flag>=0){
+      const auto codes=args.value(flag+1).split('+');
+      if(std::any_of(codes.begin(),codes.end(),[&](const auto &id){return !Models::active(cfg,id).isEmpty();})){
+        if(dir.isEmpty())dir=cfg.property("discoveredTessdata").toString();
+        staged=std::make_unique<QTemporaryDir>();
+        const auto err=Models::stage(cfg,codes,dir,staged->path(),
+          args.contains("--psm")&&args.value(args.indexOf("--psm")+1)=="1",args.contains("tessedit_create_pdf=1"));
+        if(!err.isEmpty()){progress.hide();QMessageBox::warning(parent,"Preparar idiomas",err);return false;}
+        dir=staged->path();
+      }
+    }
     if (!dir.isEmpty()) {
       auto env = QProcessEnvironment::systemEnvironment();
       env.insert("TESSDATA_PREFIX", dir);
@@ -150,14 +170,29 @@ bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
     return false;
   }
   output = process.readAllStandardOutput();
+  if(name=="tesseract"&&args.contains("--list-langs")){
+    const auto header=QString::fromUtf8(output).section('\n',0,0);
+    const auto detected=header.section('"',1,1);
+    cfg.setProperty("discoveredTessdata",QDir::isAbsolutePath(detected)&&QFileInfo(detected).isDir()?detected:QString());
+  }
   return true;
 }
+void models(QWidget *owner,QSettings &cfg){
+  QByteArray ids;
+  if(!executable(cfg,"tesseract").isEmpty()){
+    if(!run(owner,cfg,"tesseract",{"--list-langs"},{},ids,"Buscando idiomas…"))return;
+  }else{
+    QMessageBox::information(owner,"Motor OCR","Puedes instalar modelos. Para reconocer texto, configura Tesseract en Texto y OCR → Motores.");
+  }
+  manageModels(owner,cfg,ids);
+}
+static QString languageLabel(const QString &id){return Models::label(id);}
 static QString languageFor(QWidget *owner, QSettings &cfg, bool prompt) {
   QByteArray result;
   if (!run(owner, cfg, "tesseract", {"--list-langs"}, {}, result,
            "Comprobando idiomas…"))
     return {};
-  auto langs = languages(QString::fromUtf8(result));
+  auto langs = Models::options(cfg,result);
   if (langs.isEmpty()) {
     QMessageBox::warning(owner, "OCR",
                          "No hay idiomas disponibles. Revisa Texto y OCR → Motores.");
@@ -166,9 +201,11 @@ static QString languageFor(QWidget *owner, QSettings &cfg, bool prompt) {
   auto current = cfg.value("text/lang", "spa").toString();
   if (!prompt && langs.contains(current))
     return current;
-  auto chosen =
-      QInputDialog::getItem(owner, "OCR local", "Idioma del texto", langs,
-                            qMax(0, int(langs.indexOf(current))), false);
+  QStringList labels;
+  for(const auto &code:langs) labels<<languageLabel(code);
+  auto label=QInputDialog::getItem(owner,"OCR local","Idioma del texto",labels,
+                                   qMax(0,int(langs.indexOf(current))),false);
+  auto chosen=langs.value(labels.indexOf(label));
   if (!chosen.isEmpty())
     cfg.setValue("text/lang", chosen);
   return chosen;
@@ -328,12 +365,11 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   if (!run(owner, cfg, "tesseract", {"--list-langs"}, {}, ids,
            "Buscando idiomas…"))
     return;
-  auto options = languages(QString::fromUtf8(ids));
-  if (options.isEmpty()) {
-    QMessageBox::information(owner, "OCR",
-                             "No se detectan modelos. Revisa la carpeta "
-                             "tessdata en Texto y OCR → Motores.");
-    return;
+  auto options=Models::options(cfg,ids);
+  if(options.isEmpty()){
+    manageModels(owner,cfg,ids);
+    options=Models::options(cfg,ids);
+    if(options.isEmpty())return;
   }
   QDialog d(owner);
   auto root=Dialogs::root(d,lens?"DOCapture Lens":"Reconocer texto",950,525);
@@ -347,9 +383,21 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   auto optionsCol=Dialogs::scroll(area);
   auto form=Dialogs::form(optionsCol);
   QComboBox lang, mode, filter, rotation;
-  lang.addItems(options);
-  lang.setCurrentText(cfg.value("text/lang", "spa").toString());
-  form->addRow("Idioma del texto", &lang);
+  lang.setAccessibleName("Idioma del texto");
+  lang.setObjectName("ocrLanguage");
+  form->addRow(new QLabel("Idioma del texto"));
+  form->addRow(&lang);
+  auto missing=Dialogs::label("");
+  auto manager=new QPushButton("Modelos e idiomas…");
+  auto mix=new QPushButton("Combinar…");
+  auto access=new QHBoxLayout;
+  manager->setAutoDefault(false);mix->setAutoDefault(false);
+  access->addWidget(manager);access->addWidget(mix);
+  form->addRow(access);
+  auto configure=new QPushButton("Configurar motor…");
+  configure->setAutoDefault(false);
+  form->addRow(missing);
+  form->addRow(configure);
   mode.addItems(
       {"Automático", "Bloque uniforme", "Una línea", "Texto disperso"});
   mode.setCurrentIndex(qBound(0, cfg.value("text/mode", 0).toInt(), 3));
@@ -365,13 +413,7 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   rotation.addItems({"Sin giro", "90°", "180°", "270°"});
   form->addRow("Giro horario", &rotation);
   QCheckBox automatic("Detectar orientación");
-  automatic.setEnabled(QString::fromUtf8(ids)
-                           .split('\n')
-                           .filter(QRegularExpression("^osd\\s*$"))
-                           .size() > 0);
-  const bool hasOsd = automatic.isEnabled();
-  if (!hasOsd)
-    automatic.setToolTip("Se necesita el modelo osd de Tesseract.");
+  bool hasOsd=false;
   QObject::connect(&automatic, &QCheckBox::toggled, &d, [&](bool on) {
     if (on) {
       rotation.setCurrentIndex(0);
@@ -381,6 +423,10 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
     mode.setDisabled(on);
   });
   form->addRow(&automatic);
+  QCheckBox deskew("Enderezar texto");
+  deskew.setToolTip("Corrige inclinaciones de hasta 8° en la copia para OCR.");
+  deskew.setChecked(cfg.value("lens/deskew",false).toBool());
+  form->addRow(&deskew);
   QCheckBox enlarge("Ampliar 2× para OCR");
   enlarge.setEnabled(qint64(input.width()) * input.height() <= 8000000);
   enlarge.setChecked(enlarge.isEnabled() &&
@@ -394,8 +440,69 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
       automatic.setChecked(false);
     automatic.setEnabled(!on && hasOsd);
   });
-  if (lens)
-    automatic.setEnabled(false);
+  auto refreshLanguages=[&]{
+    QString preferred=cfg.value("text/lang","spa").toString();
+    lang.clear();
+    for(const auto &id:options) lang.addItem(languageLabel(id),id);
+    lang.setCurrentIndex(qMax(0,lang.findData(preferred)));
+    hasOsd=QString::fromUtf8(ids).split('\n').filter(QRegularExpression("^osd\\s*$")).size()>0;
+    if(!hasOsd) automatic.setChecked(false);
+    automatic.setEnabled(hasOsd && !interactive.isChecked());
+    automatic.setToolTip(hasOsd?"":"Se necesita el modelo osd de Tesseract.");
+    bool noSpanish=!options.contains("spa");
+    missing->setVisible(noSpanish);
+    configure->setVisible(noSpanish);
+    missing->setText("Falta español. Descárgalo en Modelos e idiomas o revisa la carpeta de Tesseract.");
+    mix->setEnabled(options.size()>=2);
+    if(auto buttons=d.findChild<QDialogButtonBox*>())
+      buttons->button(QDialogButtonBox::Ok)->setEnabled(!options.isEmpty());
+  };
+  refreshLanguages();
+  QObject::connect(manager,&QPushButton::clicked,&d,[&]{
+    auto before=cfg.value("text/lang");
+    auto current=lang.currentData();
+    manageModels(&d,cfg,ids);
+    options=Models::options(cfg,ids);
+    refreshLanguages();
+    if(before==cfg.value("text/lang")&&lang.findData(current)>=0)lang.setCurrentIndex(lang.findData(current));
+  });
+  QObject::connect(mix,&QPushButton::clicked,&d,[&]{
+    QDialog select(&d);
+    auto layout=Dialogs::root(select,"Combinar idiomas",440,450);
+    layout->addWidget(Dialogs::label("Marca de dos a cuatro idiomas. El primero tendrá prioridad. Desmarca los que no necesites para acelerar la lectura."));
+    auto choices=new QListWidget;
+    choices->setAccessibleName("Idiomas activos");layout->addWidget(choices,1);
+    auto codes=lang.currentData().toString().split('+',Qt::SkipEmptyParts);
+    for(const auto &code:options)if(!code.contains('+')&&!codes.contains(code))codes.append(code);
+    const auto picked=lang.currentData().toString().split('+');
+    for(const auto &code:codes){
+      auto item=new QListWidgetItem(languageLabel(code)+" · "+code,choices);
+      item->setData(Qt::UserRole,code);
+      item->setCheckState(picked.contains(code)?Qt::Checked:Qt::Unchecked);
+    }
+    auto ok=Dialogs::footer(select,layout,"Combinar")->button(QDialogButtonBox::Ok);
+    QStringList checked;
+    auto update=[&]{
+      checked.clear();
+      for(int i=0;i<choices->count();i++)
+        if(choices->item(i)->checkState()==Qt::Checked)checked<<choices->item(i)->data(Qt::UserRole).toString();
+      ok->setEnabled(checked.size()>=2&&checked.size()<=4);
+    };
+    QObject::connect(choices,&QListWidget::itemChanged,&select,update);update();
+    if(!select.exec())return;
+    auto id=checked.join('+');
+    if(lang.findData(id)<0)lang.addItem(languageLabel(id),id);
+    lang.setCurrentIndex(lang.findData(id));
+  });
+  QObject::connect(configure,&QPushButton::clicked,&d,[&]{
+    engines(&d,cfg);
+    ids.clear();
+    if(!run(&d,cfg,"tesseract",{"--list-langs"},{},ids,"Buscando idiomas…")) ids.clear();
+    options=Models::options(cfg,ids);
+    refreshLanguages();
+    if(auto buttons=d.findChild<QDialogButtonBox*>())
+      buttons->button(QDialogButtonBox::Ok)->setEnabled(!options.isEmpty());
+  });
   auto help=Dialogs::label("");
   optionsCol->addWidget(help);
   optionsCol->addStretch();
@@ -404,23 +511,38 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   };
   QObject::connect(&interactive,&QCheckBox::toggled,&d,explain);
   explain();
+  double angle=0;
   auto preview = [&] {
     auto thumb =
         input.scaled(1100,850,Qt::KeepAspectRatio,Qt::SmoothTransformation);
-    image.display(prepare(thumb,filter.currentIndex(),rotation.currentIndex(),false));
+    auto prepared=prepare(thumb,filter.currentIndex(),rotation.currentIndex(),false);
+    angle=deskew.isChecked()?OcrLens::correction(prepared):0;
+    deskew.setText(angle?QString("Enderezar texto · %1°").arg(angle,0,'f',1):QString("Enderezar texto"));
+    image.display(OcrLens::straighten(prepared,angle));
   };
+  QObject::connect(&deskew,&QCheckBox::toggled,&d,preview);
   QObject::connect(&filter, &QComboBox::currentIndexChanged, &d, preview);
   QObject::connect(&rotation, &QComboBox::currentIndexChanged, &d, preview);
   preview();
   Dialogs::footer(d,root,"Reconocer");
   if (!d.exec())
     return;
-  cfg.setValue("text/lang", lang.currentText());
+  const auto code=lang.currentData().toString();
+  if(code.isEmpty()) return;
+  cfg.setValue("text/lang",code);
   cfg.setValue("text/mode", mode.currentIndex());
   cfg.setValue("text/filter", filter.currentIndex());
   if(enlarge.isEnabled()) cfg.setValue("text/large", enlarge.isChecked());
   auto im = prepare(input, filter.currentIndex(), rotation.currentIndex(),
                     enlarge.isChecked());
+  cfg.setValue("lens/deskew",deskew.isChecked());
+  if(angle){
+    im=OcrLens::straighten(im,angle);
+    if(im.isNull()){
+      QMessageBox::warning(owner,"OCR","Imagen demasiado grande para enderezarla. Reduce el tamaño o desactiva la corrección.");
+      return;
+    }
+  }
   QByteArray data, output;
   QBuffer buf(&data);
   buf.open(QIODevice::WriteOnly);
@@ -433,7 +555,7 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
       "stdin",
       "stdout",
       "-l",
-      lang.currentText(),
+      code,
       "--psm",
       QString::number(automatic.isChecked() ? 1 : psm[mode.currentIndex()])};
   if (interactive.isChecked())

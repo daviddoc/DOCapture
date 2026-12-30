@@ -22,6 +22,8 @@ public:
   static bool kdeDirect();
   QString capturedOutput;
   void stopRapid();
+  bool portalImage=false, unknownSource=false;
+  void grabWindow(bool choose,bool cursor);
   void grab(QScreen *screen, bool cursor, int waylandMode = Automatic);
   bool directImage = false;
 public slots:

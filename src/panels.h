@@ -9,6 +9,15 @@ class EditorPanels final: public QMainWindow {
     d->setObjectName(id);d->setAccessibleName(name);
     d->setAllowedAreas(Qt::LeftDockWidgetArea|Qt::RightDockWidgetArea);
     d->setFeatures(QDockWidget::DockWidgetMovable|QDockWidget::DockWidgetFloatable);
+    auto handle=new QWidget;
+    auto layout=new QHBoxLayout(handle);
+    layout->setContentsMargins(0,5,0,5);
+    auto grip=new QWidget;grip->setFixedSize(24,3);
+    grip->setStyleSheet("background:#70829b;border-radius:1px");
+    layout->addWidget(grip,0,Qt::AlignCenter);
+    handle->setAccessibleName(name);handle->setToolTip(name+" · Arrastra para mover o haz doble clic para separar");
+    handle->setCursor(Qt::SizeAllCursor);
+    d->setTitleBarWidget(handle);
     d->setWidget(content);addDockWidget(side,d);
     return d;
   }
