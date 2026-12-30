@@ -1,6 +1,6 @@
 # DOCapture · Plan de producto y desarrollo
 
-**Escritorio 0.25.0 · 30 de diciembre de 2026.** La [guía](PRIMEROS-PASOS.md) recoge las funciones disponibles. Lens incorpora modelos bajo demanda. La captura vertical combina desplazamiento manual, unión automática y revisión. Tutorial y Trazos incorporan símbolos, teclas y marcas vectoriales. Lens añade lectura por columnas, corrección de inclinación y revisión de tablas. El próximo hito previsto es la preparación de documentos. El [intercambio de proyectos](DOCAP.md) condiciona todas las fases. Se conservan a continuación los objetivos iniciales de producto como referencia.
+**Escritorio 0.26.0 · 30 de diciembre de 2026.** La [guía](PRIMEROS-PASOS.md) recoge las funciones disponibles. Lens incorpora modelos bajo demanda. La captura vertical combina desplazamiento manual, unión automática y revisión. Tutorial y Trazos incorporan símbolos, teclas y marcas vectoriales. Lens añade lectura por columnas, corrección de inclinación y revisión de tablas. Preparar documento incorpora corrección de perspectiva, reducción de sombras y recorte opcional de márgenes en una sola imagen. El [intercambio de proyectos](DOCAP.md) condiciona todas las fases. Se conservan a continuación los objetivos iniciales de producto como referencia.
 
 ## Objetivo
 

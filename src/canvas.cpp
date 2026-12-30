@@ -1139,3 +1139,14 @@ void Canvas::applyPreset(const Mark &s){
   if(t==Bubble) m.fontPixels=bubblePixels;
   commit(old);
 }
+
+void Canvas::applyDocument(const QImage &image){
+  if(dragging || image.isNull() || page.image.isNull())return;
+  Page old=page;
+  page=Page{image,{}};
+  cache={};key=0;
+  zoom=0;
+  use(Move);
+  updateViewSize();
+  commit(std::move(old));
+}

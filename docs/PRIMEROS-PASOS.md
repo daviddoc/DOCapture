@@ -1,4 +1,16 @@
-# DOCapture 0.25.0 · Primeros pasos
+# DOCapture 0.26.0 · Primeros pasos
+
+## Preparar una fotografía de un documento
+
+1. Abre o pega la imagen y elige **Imagen → Preparar documento…**. También puedes buscar la herramienta con Ctrl + K.
+2. En la izquierda se proponen cuatro esquinas. Comprueba que coinciden con la hoja. Arrastra los puntos o enfoca la vista con Tab y usa las teclas 1 a 4 y las flechas. Mayús acelera el movimiento. **Imagen completa** restablece los límites y **Detectar hoja** recupera la propuesta automática.
+3. Compara el resultado de la derecha. **Solo perspectiva** conserva los tonos si dejas brillo y contraste a cero. **Documento** aclara el papel conservando el color. **Grises** elimina el color. **Blanco y negro** aplica un umbral local y puede perder trazos finos. **Pizarra blanca** refuerza el contraste.
+4. Ajusta la reducción de sombras, el brillo y el contraste. Activa **Recortar márgenes** si quieres quitar espacio claro alrededor del contenido. Comprueba que permanecen las notas tenues, los números de página y las firmas.
+5. Con **Exportar copia…** puedes guardar la imagen en PNG, JPEG, WebP o PDF. Pulsa Cancelar para volver al proyecto sin modificarlo. **Aplicar** sustituye el contenido del lienzo por una imagen. Si hay anotaciones o marco se pide confirmación. Solo se incluyen las capas visibles. Guarda antes el proyecto .docap si deseas conservar las capas más allá de la sesión.
+6. Tras aplicar, abre **Lens** con Ctrl + Mayús + T para reconocer el texto. Ctrl + Z recupera el estado previo del lienzo mientras esté disponible en el historial.
+
+La detección funciona mejor con una hoja clara sobre una superficie más oscura y sus cuatro esquinas visibles. Un fondo del mismo color, pliegues, reflejos o sombras muy oscuras pueden requerir ajuste manual. La perspectiva se corrige para superficies planas. La vista previa se reduce a un máximo de 1100 píxeles por lado y el resultado se calcula desde el original. Se admiten resultados de hasta 64 megapíxeles y 30 000 píxeles por lado. Las zonas transparentes se componen sobre blanco.
+
 
 ## Lens avanzado
 
@@ -86,8 +98,8 @@ Binario ELF dinámico compilado en Debian 13 con Qt 6.8.2. Requiere bibliotecas 
 
 ```bash
 sudo apt install libqt6pdf6 libqt6multimedia6 qt6-qpa-plugins qt6-wayland qt6-image-formats-plugins libheif1 tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils pulseaudio-utils
-chmod +x DOCapture-0.25.0-linux-x86_64
-./DOCapture-0.25.0-linux-x86_64
+chmod +x DOCapture-0.26.0-linux-x86_64
+./DOCapture-0.26.0-linux-x86_64
 ```
 
 Para registrar opcionalmente el lanzador en Plasma, sitúa primero el ejecutable en su ubicación definitiva y ejecútalo con `--install-desktop`. Escribe o reemplaza la entrada `applications/docapture.desktop` y el icono `icons/hicolor/scalable/apps/docapture.svg` en la carpeta de datos del usuario, normalmente `~/.local/share`. Repite la orden si cambias la ruta. El lanzador declara la interfaz de captura de KWin. La autorización depende del escritorio.

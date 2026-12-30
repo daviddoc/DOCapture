@@ -1,3 +1,4 @@
+#include "paper.h"
 #include "teaching.h"
 #include <optional>
 #include "repeat.h"
@@ -1391,6 +1392,20 @@ public:
       w->setCursor(Qt::PointingHandCursor);
     }
     image->addAction("Añadir imágenes…",QKeySequence("Ctrl+I"),this,[this]{combine();});
+    image->addAction("Preparar documento…",this,[this]{
+      const auto &doc=canvas->doc();
+      if(doc.image.isNull()){info("Abre una imagen para preparar un documento.");return;}
+      if(canvas->inGesture() || busy)return;
+      const auto revision=doc.revision;
+      const bool layers=!doc.marks.isEmpty() || doc.margin!=0;
+      auto source=layers || doc.brightness || doc.contrast || doc.saturation
+        ?canvas->renderImage():doc.image;
+      auto result=Paper::edit(this,source,layers,[this](const QImage &im){return exportImage(im);});
+      if(result.isNull())return;
+      if(revision!=canvas->doc().revision){info("El documento cambió. Vuelve a abrir la preparación.");return;}
+      canvas->applyDocument(result);
+      info("Documento preparado. Ctrl + Z recupera el original.");
+    });
     image->addAction("Ajustes de color…",this,[this]{colorDialog();});
     image->addAction("Marco…",this,[this]{frameDialog();});
     edit->addAction("Numeración…",this,[this]{numbers();});
