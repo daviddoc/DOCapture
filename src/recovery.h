@@ -17,6 +17,10 @@ public:
   explicit Recovery(QString directory):dir(directory){pool.setMaxThreadCount(1);}
   ~Recovery() override {pool.waitForDone();}
   std::function<void(QString)> warning;
+  bool writing() const {
+    QMutexLocker guard(&lock);
+    return pending;
+  }
   QStringList available() const {
     QMutexLocker guard(&lock);
     QStringList paths;

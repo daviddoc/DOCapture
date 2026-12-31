@@ -100,9 +100,16 @@ private slots:
     auto files=[&]{return dir.entryList({"recovery-*.docap"},QDir::Files);};
     {
       Recovery writer(tmp.path());
+      QString error;
+      writer.warning=[&](QString message){error=message;};
       for(int i=1;i<=4;++i){
         Page doc=c.doc();doc.revision=i;doc.first=i;
         writer.snapshot(doc);
+        // An open reader can prevent QSaveFile replacing the oldest slot on Windows.
+        // Wait for this write to finish, then inspect all persisted revisions.
+        QTRY_VERIFY_WITH_TIMEOUT(!writer.writing(),5000);
+        QCoreApplication::processEvents();
+        QVERIFY2(error.isEmpty(),qPrintable(error));
         auto present=[&]{
           for(auto f:files()){
             QFile file(dir.filePath(f));if(!file.open(QIODevice::ReadOnly))continue;
@@ -111,7 +118,7 @@ private slots:
           }
           return false;
         };
-        QTRY_VERIFY_WITH_TIMEOUT(present(),5000);
+        QVERIFY2(present(),qPrintable(QString("Missing revision %1 in %2").arg(i).arg(files().join(", "))));
         QCoreApplication::processEvents();
       }
       QCOMPARE(files().size(),3);
