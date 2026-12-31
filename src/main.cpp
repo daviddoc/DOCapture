@@ -134,12 +134,25 @@ class Editor : public QMainWindow {
   QWidget *home=new QWidget;
   QList<QPushButton*> documentButtons;
   Canvas *canvas = new Canvas;
-  void resizeEvent(QResizeEvent *event) override {
-    QMainWindow::resizeEvent(event);
+  QLabel *homeHint=new QLabel;
+  QTimer homeTimer;
+  void fitHeader(){
+    // Preserve action names on the home screen and give export priority in the editor.
+    const bool empty=canvas->doc().image.isNull();
     for(auto b:centralWidget()->findChildren<QPushButton*>(Qt::FindDirectChildrenOnly)){
       if(!b->property("caption").isValid())continue;
       auto caption=b->property("caption").toString();
-      b->setText(width()<1080?QString():caption);
+      const int glyph=b->property("glyph").toInt();
+      const int threshold=glyph==Header::Export?900:glyph==Header::Copy?970:glyph==Header::Text?1030:1120;
+      const QString label=empty || width()>=threshold?caption:QString();
+      if(b->text()!=label)b->setText(label);
+    }
+  }
+  void resizeEvent(QResizeEvent *event) override {
+    QMainWindow::resizeEvent(event);
+    fitHeader();
+    if(home->isVisible()){
+      homeHint->setMaximumWidth(qMax(260,width()-60));
     }
   }
   void dragEnterEvent(QDragEnterEvent *e) override {
@@ -387,7 +400,7 @@ class Editor : public QMainWindow {
       help = "Doble clic para editar. Arrastra una esquina para ajustar el tamaño.";
       break;
     case Cover:
-      help = "Comprueba la imagen exportada antes de compartir.";
+      help = "Cubre los datos y comparte la imagen exportada. El proyecto conserva el original.";
       break;
     }
     auto mark=i>=0?&canvas->doc().marks.at(i):nullptr;
@@ -436,6 +449,9 @@ class Editor : public QMainWindow {
     bool many=canvas->multiple();
     if(mark && Mark::rotates(t) && edit && help.isEmpty()) help="Arrastra el tirador circular para girar. Mayús ajusta el giro a 15°.";
     if(mark && mark->hasPoint())help=t==Arrow?"Arrastra los controles amarillos para curvar la flecha.":"Arrastra el punto amarillo para mover la punta. Doble clic para editar.";
+    if(!mark && t==Arrow)help="Arrastra desde el origen hasta donde quieras señalar.";
+    if(!mark && t==Box)help="Arrastra entre dos esquinas para dibujar un rectángulo.";
+    if(!mark && t==Step)help="Haz clic en cada punto para numerar los pasos.";
     if(t==Move)help="Arrastra desde una zona vacía para seleccionar varios objetos. Ctrl + clic cambia la selección.";
     if(mark && !mark->rich.isEmpty()){
       fontSize->hide();
@@ -625,11 +641,11 @@ private:
       }
     };
     for(auto group:mainMenu->actions())if(group->menu())collect(group->menu(),group->text().remove('&'));
-    for(int i=0;i<tools.size();++i)
+    if(!canvas->doc().image.isNull())for(int i=0;i<tools.size();++i)
       entries.append({"Herramientas",names[i],keyFor(i),[this,i]{tools[i]->click();}});
     for(auto b:findChildren<QPushButton*>()){
       auto key=b->property("commandKeys").toString();
-      if(key.isEmpty() || !b->isEnabled())continue;
+      if(key.isEmpty() || !b->isEnabled() || (canvas->doc().image.isNull() && documentButtons.contains(b)))continue;
       auto name=b->accessibleName();
       if(name=="+")name="Ampliar";
       if(name=="−")name="Reducir";
@@ -673,7 +689,8 @@ private:
       b->setToolButtonStyle(labels?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonIconOnly);
       int width=px+36;
       for(int i:f.ids)if(labels)width=qMax(width,px+46+fontMetrics().horizontalAdvance(names[i]));
-      b->setMinimumSize(width,px+14);
+      b->setMinimumSize(width,qMax(40,px+14));
+      b->setAccessibleDescription("Abre el menú para elegir otra herramienta del grupo.");
       if(grouped)widest=qMax(widest,width);
       choose(f,f.current);
       b->setChecked(canvas->tool==f.current);
@@ -1054,7 +1071,12 @@ private:
     }
     return b;
   }
-  void info(QString s) { statusBar()->showMessage(s, 8000); }
+  void info(QString s) {
+    if(canvas->doc().image.isNull()){
+      homeHint->setText(s);
+      homeTimer.start(6000);
+    }else statusBar()->showMessage(s,8000);
+  }
   bool confirm() {
     if (!dirty)
       return true;
@@ -1091,7 +1113,7 @@ private:
     return true;
   }
   bool save(bool project) {
-    if (canvas->doc().image.isNull())return false;
+    if (canvas->doc().image.isNull()){info("Captura, abre o pega una imagen antes de guardar.");return false;}
     if(canvas->inGesture()){
       info("Termina el arrastre antes de guardar.");
       return false;
@@ -1133,7 +1155,7 @@ private:
     savedRevision=revision;
     dirty = false;
     sync();
-    info("Guardado en " + path);
+    info("Proyecto editable guardado con originales · " + path);
     return true;
   }
   void openPdf(QString path = {}) {
@@ -1188,6 +1210,7 @@ private:
     auto &doc = canvas->doc();
     setWindowTitle(QString(dirty ? "* " : "") + "DOCapture " DOCAPTURE_VERSION);
     const bool loaded=!doc.image.isNull();
+    if(home->isHidden()!=loaded)fitHeader();
     home->setVisible(!loaded);panels->setVisible(loaded);statusBar()->setVisible(loaded);
     for(auto b:documentButtons)b->setVisible(loaded && b->property("configured").toBool());
     closeImage->setEnabled(loaded);
@@ -1358,7 +1381,8 @@ public:
     file->addAction("Preferencias…",this,[this]{settingsDialog();});
     auto paste=edit->addAction("Pegar imagen",QKeySequence("Ctrl+V"),this,[this]{
       auto im=qApp->clipboard()->image();
-      if(!im.isNull() && confirm()) canvas->load({im,{}});
+      if(im.isNull()){info("El portapapeles no contiene una imagen. Copia una imagen o pulsa Abrir.");return;}
+      if(confirm()) canvas->load({im,{}});
     });
     auto pasteBtn=Header::decorate(flat(button(top,"Pegar",[paste]{paste->trigger();})),Header::Paste,true);
     pasteBtn->setToolTip("Pegar imagen · Ctrl+V");
@@ -1381,6 +1405,9 @@ public:
     file->addAction("Guardar proyecto…",QKeySequence("Ctrl+S"),this,[this]{save(true);});
     Header::decorate(copyBtn,Header::Copy,true);
     auto exportBtn=Header::decorate(button(top,"Exportar…",[this]{save(false);},"Ctrl+Shift+S"),Header::Export,true);
+    exportBtn->setToolTip("Exportar imagen o PDF · Ctrl+Mayús+S");
+    exportBtn->setAccessibleDescription("Crea una copia para compartir. Ctrl+S guarda el proyecto editable con los originales.");
+    copyBtn->setToolTip("Copiar imagen con anotaciones · Ctrl+C");
     documentButtons={undoBtn,redoBtn,lens,copyBtn,exportBtn};
     auto separator=new QFrame;separator->setFixedSize(1,24);separator->setStyleSheet("background:#536178");
     top->addSpacing(5);top->addWidget(separator);top->addSpacing(5);
@@ -1388,7 +1415,7 @@ public:
     studioButton->setProperty("permanent",true);top->addWidget(studioButton);
     for(int i=0;i<top->count();++i)if(auto w=top->itemAt(i)->widget()){
       if(w==separator)continue;
-      w->setFixedHeight(qMax(36,fontMetrics().height()+14));
+      w->setFixedHeight(qMax(40,fontMetrics().height()+14));
       w->setCursor(Qt::PointingHandCursor);
     }
     image->addAction("Añadir imágenes…",QKeySequence("Ctrl+I"),this,[this]{combine();});
@@ -1758,14 +1785,14 @@ public:
     home->setObjectName("home");
     auto landing=new QVBoxLayout(home);
     landing->setSpacing(0);landing->addStretch(5);
-    auto heading=new QLabel("Nueva captura");
+    auto heading=new QLabel("¿Qué quieres capturar?");
     heading->setObjectName("welcome");landing->addWidget(heading,0,Qt::AlignCenter);
     landing->addSpacing(26);
     auto modes=new QHBoxLayout;
     modes->addStretch();modes->setSpacing(14);
     auto choice=[&](int mode,QString label,QString tip,Fn fn){
       auto b=new Header::Choice(mode,label);
-      b->setToolTip(tip);modes->addWidget(b);
+      b->setToolTip(tip);b->setAccessibleDescription(tip);modes->addWidget(b);
       connect(b,&QAbstractButton::clicked,this,fn);
     };
     choice(0,"Región","Delimitar una zona de la pantalla",[this]{take(true);});
@@ -1773,7 +1800,12 @@ public:
     choice(2,"Escritorio","Capturar todas las pantallas",[this]{take(false,false,true);});
     modes->addStretch();landing->addLayout(modes);
     landing->addSpacing(24);
-    auto tip=new QLabel("Arrastra aquí una imagen, PDF o proyecto  ·  Ctrl+V para pegar");
+    auto tip=homeHint;
+    tip->setTextFormat(Qt::PlainText);
+    const QString guide="Arrastra una imagen, PDF o .docap  ·  Abrir Ctrl+O  ·  Pegar Ctrl+V";
+    tip->setText(guide);
+    homeTimer.setSingleShot(true);
+    connect(&homeTimer,&QTimer::timeout,tip,[tip,guide]{tip->setText(guide);});
     tip->setObjectName("hint");tip->setWordWrap(true);tip->setAlignment(Qt::AlignCenter);
     landing->addWidget(tip);landing->addStretch(6);
     v->addWidget(home,1);
@@ -1993,6 +2025,10 @@ public:
       if(QPixmap(path).isNull()){log<<"Missing "<<path<<Qt::endl;return false;}
     show();qApp->processEvents();
     if(!home->isVisible() || panels->isVisible())return false;
+    resize(800,600);qApp->processEvents();
+    if(qEnvironmentVariableIsSet("DOCAPTURE_UI_PREVIEW"))grab().save("inicio.png");
+    for(auto b:centralWidget()->findChildren<QPushButton*>(Qt::FindDirectChildrenOnly))
+      if(b->isVisible() && b->property("caption").isValid() && b->text().isEmpty())return false;
     for(auto button:home->findChildren<QAbstractButton*>())
       if(button->height()<130 || !home->rect().contains(button->geometry()))return false;
     auto inspector=findChild<QScrollArea*>("inspector");

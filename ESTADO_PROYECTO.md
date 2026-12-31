@@ -1,6 +1,16 @@
 # DOCapture · Estado del proyecto
 
-**31 de diciembre de 2026 · Escritorio 0.28.0 en pruebas**
+**31 de diciembre de 2026 · Escritorio 0.29.0 en pruebas**
+
+## Escritorio 0.29.0
+
+Rama desktop/0.29.0 sobre abc81da de desktop/0.28.0. La ejecución 50 de GitHub Actions completó Linux, OCR y Windows en 0.28.0. Main sigue en 0.27.0. Android se mantiene separado.
+
+- Inicio con descripciones de captura y avisos visibles. Etiquetas de la barra superior por prioridad y controles más altos. Las ayudas de edición distinguen proyecto y exportación. Ctrl+K omite herramientas de dibujo sin documento.
+- Lens copia el fragmento resaltado en la vista previa, o la selección completa si no se ha resaltado nada. Studio aclara la transición entre previsualizar y grabar.
+- Probar el portapapeles sin imagen en workflow_probe y los dos modos de copia en lensRectangles. Revisar la ejecución de la rama antes de integrar. Pendiente validación manual con pantalla táctil, Plasma Wayland y Windows físico.
+
+### Punto de partida
 
 Actualizar este archivo en cada versión. Antes de continuar, contrastar ramas, PR, biblioteca y resultados de Actions. La rama desktop/0.28.0 parte de main en 9d01a0a (PR #8 integrada, escritorio 0.27.0). Android 0.13.3 se desarrolla por separado y sus fuentes recientes no se incluyen en esta actualización.
 

@@ -709,6 +709,24 @@ private slots:
       linear->click();
       QCOMPARE(sweep({21,26},{140,26}),QString("Archivos Notas"));
       QCOMPARE(sweep({8,13},{110,58},Qt::ShiftModifier),QString("Archivos recientes"));
+      auto copy=dlg->findChild<QPushButton*>("primary");
+      QVERIFY(copy);
+      auto cursor=preview->textCursor();
+      cursor.setPosition(0);
+      cursor.setPosition(8,QTextCursor::KeepAnchor);
+      preview->setTextCursor(cursor);
+      QCOMPARE(copy->text(),QString("Copiar fragmento"));
+      if(qApp->platformName()=="offscreen"){
+        copy->click();
+        QCOMPARE(qApp->clipboard()->text(),QString("Archivos"));
+      }
+      cursor.clearSelection();
+      preview->setTextCursor(cursor);
+      QCOMPARE(copy->text(),QString("Copiar texto"));
+      if(qApp->platformName()=="offscreen"){
+        copy->click();
+        QCOMPARE(qApp->clipboard()->text(),preview->toPlainText());
+      }
       ran = true;
     });
     OcrLens::show(&c,bg,data,cfg);

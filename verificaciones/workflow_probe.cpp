@@ -20,6 +20,15 @@ int main(int argc,char **argv){
   };
   CHECK(home && home->isVisible());
   capture("inicio",&editor);
+  editor.resize(800,600);
+  QTest::qWait(50);
+  auto hint=home->findChild<QLabel*>("hint");
+  CHECK(hint && hint->isVisible());
+  app.clipboard()->setText("solo texto");
+  QTest::keyClick(&editor,Qt::Key_V,Qt::ControlModifier);
+  CHECK(home->isVisible() && hint->text().contains("portapapeles"));
+  editor.resize(1280,740);
+  QTest::qWait(50);
   QTest::keyClick(&editor,Qt::Key_F10);QTest::qWait(60);
   auto menu=qobject_cast<QMenu*>(app.activePopupWidget());
   CHECK(menu && menu->actions().size()>=6);menu->hide();

@@ -448,7 +448,7 @@ class Panel : public QDialog {
   }
 
   Preview preview;
-  QLabel status{"Configura las fuentes y pulsa Vista previa."};
+  QLabel status{"Elige las fuentes, comprueba la vista previa y pulsa Grabar."};
 
   QComboBox source, audio, cam, shape, corner, scale, fps, format;
   QSpinBox countdown, percent;
@@ -706,7 +706,7 @@ class Panel : public QDialog {
       pump.start(10);
     if (soundOnly) {
       preview.setText("Solo audio · Comprueba los niveles antes de grabar");
-      status.setText("Escucha local desactivada para evitar acoples.");
+      status.setText("Comprueba los niveles y pulsa Grabar. Escucha local desactivada.");
       refresh();
       tryQuick();
       return;
@@ -853,8 +853,7 @@ class Panel : public QDialog {
           cam.currentIndex() && !cameraOff && !webFrame.isValid() ? "Esperando cámara…"
           : crop.isChecked()
               ? "Marca la región. La cámara se añade al recorte al grabar."
-              : "Vista previa · La cámara quedará integrada en el vídeo si "
-                "está activa.");
+              : "Pulsa Grabar para elegir el archivo. La cámara activa se incluirá en el vídeo.");
       refresh();
       tryQuick();
       return;
@@ -942,12 +941,15 @@ public:
     counter.setObjectName("clock");
     bar->addWidget(&counter);
     start.setObjectName("primary");
+    start.setToolTip("Comprueba las fuentes antes de grabar. La prueba no crea un archivo.");
+    record.setToolTip("Elige dónde guardar y comienza la grabación.");
+    status.setAccessibleName("Estado de la grabación");
     record.setObjectName("record");
     start.setFocus(Qt::OtherFocusReason);
     stop.setObjectName("stop");
     mute.setCheckable(true);
     for(auto button:{&play,&start,&record,&pause,&micToggle,&mute,&webToggle,&annotate,&stop,&compact}){
-      button->setAutoDefault(false);
+      button->setAutoDefault(false);button->setMinimumHeight(38);
       bar->addWidget(button);
     }
     bar->addSpacing(8);
