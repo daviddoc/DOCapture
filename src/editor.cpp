@@ -399,10 +399,24 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
     tabs->addTab(w,name);
     return col;
   };
+  if(!Portable::captureDirectory().isEmpty()){
+    file->addAction("Abrir carpeta de capturas",this,[this]{
+      const auto dir=Portable::captureDirectory();
+      if(QDir().mkpath(dir))QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
+      else info("No se pudo crear la carpeta de capturas.");
+    });
+  }
   auto grabRoot=Dialogs::root(*options,"Opciones de captura",435,430);
   auto grabScroll=new QScrollArea;
   grabRoot->addWidget(grabScroll,1);
   auto box=Dialogs::scroll(grabScroll);
+  if(!Portable::captureDirectory().isEmpty()){
+    auto archive=new QCheckBox("Guardar capturas confirmadas en captures");
+    archive->setChecked(cfg.value("capture/autoSave",true).toBool());
+    archive->setToolTip("Guarda el original PNG antes de editar. Desactiva esta opción para capturas sensibles.");
+    box->addWidget(archive);
+    connect(archive,&QCheckBox::toggled,this,[this](bool on){cfg.setValue("capture/autoSave",on);});
+  }
   monitors();
   screens->setVisible(!Capture::portal());
   box->addWidget(screens);

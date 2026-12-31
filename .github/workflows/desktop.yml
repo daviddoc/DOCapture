@@ -135,7 +135,7 @@ jobs:
         run: |
           set -euo pipefail
           export LC_ALL=C
-          python packaging/windows/portable.py --exe build/DOCapture.exe --version "$(cat build/version.txt)" \
+          python packaging/windows/portable.py --exe build/DOCapture.exe --launcher build/docapture-launcher.exe --version "$(cat build/version.txt)" \
             --bin /ucrt64/bin --plugins /ucrt64/share/qt6/plugins --data assets/tessdata \
             --licenses /ucrt64/share/licenses --licenses assets/licenses --out dist
       - name: Verificar el ZIP extraído sin MSYS2 en PATH
@@ -143,21 +143,21 @@ jobs:
         run: |
           Expand-Archive -Path 'dist/DOCapture-*.zip' -DestinationPath 'Prueba portable'
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          $env:TESSDATA_PREFIX = (Resolve-Path 'Prueba portable/tessdata').Path
+          $env:TESSDATA_PREFIX = (Resolve-Path 'Prueba portable/runtime/tessdata').Path
           Remove-Item Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
           Push-Location 'Prueba portable'
-          foreach ($mode in '--self-test','--check-formats','--check-interface','--check-studio') {
+          foreach ($mode in '--self-test','--check-formats','--check-interface','--check-studio','--check-portable-layout') {
             $process = Start-Process .\DOCapture.exe -ArgumentList '-platform','offscreen',$mode -PassThru
             if (!$process.WaitForExit(60000)) { $process.Kill(); throw "Tiempo agotado en $mode" }
             if ($process.ExitCode) { throw "Fallo en $mode" }
           }
-          .\pdfimages.exe -list ..\tests\pages.pdf
+          .\runtime\pdfimages.exe -list ..\tests\pages.pdf
           if ($LASTEXITCODE) { throw 'pdfimages' }
-          .\pdftotext.exe ..\tests\pages.pdf texto.txt
+          .\runtime\pdftotext.exe ..\tests\pages.pdf texto.txt
           if ($LASTEXITCODE) { throw 'pdftotext' }
-          .\pdftoppm.exe -f 1 -singlefile -png ..\tests\pages.pdf prueba
+          .\runtime\pdftoppm.exe -f 1 -singlefile -png ..\tests\pages.pdf prueba
           if ($LASTEXITCODE) { throw 'pdftoppm' }
-          .\tesseract.exe prueba.png salida -l spa+eng --psm 6 pdf
+          .\runtime\tesseract.exe prueba.png salida -l spa+eng --psm 6 pdf
           if ($LASTEXITCODE -or !(Test-Path salida.pdf)) { throw 'OCR y PDF' }
           Pop-Location
       - uses: actions/upload-artifact@v4
@@ -196,8 +196,8 @@ jobs:
           cd ../extraido
           test -f portable.ini
           test -x DOCapture-*-linux-x86_64
-          sha256sum --quiet -c SHA256SUMS.txt
-          sha256sum --quiet -c SHA256SUMS-linux.txt
+          sha256sum --quiet -c runtime/SHA256SUMS.txt
+          sha256sum --quiet -c runtime/SHA256SUMS-linux.txt
       - uses: actions/upload-artifact@v4
         with:
           name: DOCapture-Linux-Windows-portable

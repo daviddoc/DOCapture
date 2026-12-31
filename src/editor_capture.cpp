@@ -107,18 +107,23 @@ void Editor::deliver(int action, QImage img, QString msg) {
   if (action == Region::Copy) {
     qApp->clipboard()->setImage(img);
     info("Región copiada");
+    archiveCapture(img);
     return;
   }
   if (action == Region::Pin) {
     (new PinWindow(img))->show();
+    archiveCapture(img);
     return;
   }
   if (action == Region::QuickText) {
-    if (TextTools::quickCopy(this, cfg, img))
+    if (TextTools::quickCopy(this, cfg, img)){
       info("Texto reconocido y copiado al portapapeles");
+      archiveCapture(img);
+    }
     return;
   }
   if (action == Region::Ocr || action == Region::Lens) {
+    archiveCapture(img);
     TextTools::recognize(this, cfg, img, action == Region::Lens);
     return;
   }
@@ -126,9 +131,21 @@ void Editor::deliver(int action, QImage img, QString msg) {
   if (confirm()) loadCapture(img,msg);
 }
 
+void Editor::archiveCapture(const QImage &img){
+  const auto dir=Portable::captureDirectory();
+  if(testingUI || dir.isEmpty() || !cfg.value("capture/autoSave",true).toBool())return;
+  QString error;
+  auto path=Portable::saveCapture(dir,img,error);
+  if(path.isEmpty())QMessageBox::warning(this,"Guardar captura",error+"\nLa imagen sigue disponible en la aplicación.");
+  else {
+    Portable::remember(cfg,path);
+    info("Captura guardada en "+QFileInfo(path).fileName());
+  }
+}
 void Editor::loadCapture(const QImage &img,const QString &msg){
   canvas->load({img, {}});
   if(!msg.isEmpty())info(msg);
+  archiveCapture(img);
 }
 
 void Editor::showStudio(bool quick){

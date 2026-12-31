@@ -1,6 +1,12 @@
 # DOCapture · Estado del proyecto
 
-**31 de diciembre de 2026 · Escritorio 0.33.0 · Consolidación**
+**31 de diciembre de 2026 · Escritorio 0.33.1 · Distribución organizada**
+
+## Escritorio 0.33.1
+
+- Paquete portable con lanzador nativo Windows en la raíz y dependencias, motores y datos incluidos en runtime. Linux mantiene su ELF independiente. Configuración y proyectos siguen en la raíz.
+- Capturas confirmadas PNG en captures con opción para desactivar el archivo automático de originales. No se archivan importaciones ni cancelaciones. Ver docs/PORTABLE.md.
+- Antes de actualizar, copiar config, captures y projects a la nueva carpeta y conservar la anterior. Próxima fase 0.34 de interfaz. Android separado.
 
 ## Escritorio 0.33.0
 

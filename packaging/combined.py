@@ -33,20 +33,21 @@ def build(linux, windows, output):
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as temp, zipfile.ZipFile(archive) as src:
         partial = Path(temp) / target.name
-        manifest = src.read("SHA256SUMS.txt")
+        manifest = src.read("runtime/SHA256SUMS.txt")
         rows = manifest.decode().splitlines()
         expected = {name: checksum for checksum, name in (line.split("  ", 1) for line in rows)}
         names = src.namelist()
         if (len(set(n.casefold() for n in names)) != len(names) or len(expected) != len(rows)
-                or set(names) != set(expected) | {"SHA256SUMS.txt"}):
+                or set(names) != set(expected) | {"runtime/SHA256SUMS.txt"}):
             raise ValueError("Duplicate or unexpected Windows archive members")
-        required = {"DOCapture.exe", "platforms/qwindows.dll", "tesseract.exe", "pdftotext.exe",
-                    "pdfimages.exe", "pdftoppm.exe", "tessdata/spa.traineddata", "tessdata/eng.traineddata"}
+        required = {"DOCapture.exe", "portable.ini"} | {"runtime/" + name for name in (
+            "DOCapture-core.exe", "platforms/qwindows.dll", "tesseract.exe", "pdftotext.exe",
+            "pdfimages.exe", "pdftoppm.exe", "tessdata/spa.traineddata", "tessdata/eng.traineddata")}
         if not required <= set(expected):
             raise ValueError("Missing portable components")
-        extras = {binary.name: binary.read_bytes(), "portable.ini": b"[DOCapture]\n",
-                  "LEEME-PORTABLE.md": (root / "docs/PORTABLE.md").read_bytes(),
-                  "SHA256SUMS-linux.txt": (linux / "SHA256SUMS-linux.txt").read_bytes()}
+        extras = {binary.name: binary.read_bytes(),
+                  "runtime/LEEME-PORTABLE.md": (root / "docs/PORTABLE.md").read_bytes(),
+                  "runtime/SHA256SUMS-linux.txt": (linux / "SHA256SUMS-linux.txt").read_bytes()}
         with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as out:
             for name in names:
                 path = PurePosixPath(name)
@@ -55,7 +56,7 @@ def build(linux, windows, output):
                         or name.casefold() in {f.casefold() for f in extras}):
                     raise ValueError(f"Invalid archive entry {name}")
                 data = src.read(name)
-                if name != "SHA256SUMS.txt" and digest(data) != expected[name]:
+                if name != "runtime/SHA256SUMS.txt" and digest(data) != expected[name]:
                     raise ValueError(f"Damaged Windows component {name}")
                 out.writestr(name, data)
             for name, data in extras.items():

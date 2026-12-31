@@ -53,5 +53,15 @@ int main(int argc,char **argv){
   VERIFY(QDir().mkpath(moved));
   VERIFY(QDir().rename(dest+"/projects",moved+"/projects"));
   VERIFY(!Portable::resolve(moved,name).isEmpty() && Portable::resolve(dest,name).isEmpty());
+  QImage img(32,16,QImage::Format_RGB32);img.fill(Qt::red);
+  QString error;
+  auto dir=tmp.filePath("capturas");
+  auto one=Portable::saveCapture(dir,img,error);
+  auto two=Portable::saveCapture(dir,img,error);
+  VERIFY(!one.isEmpty() && !two.isEmpty() && one!=two && QImage(one).convertToFormat(QImage::Format_RGB32)==img && QImage(two).convertToFormat(QImage::Format_RGB32)==img);
+  VERIFY(Portable::saveCapture(one,img,error).isEmpty() && !error.isEmpty());
+  VERIFY(Portable::saveCapture(dir,QImage(),error).isEmpty() && !error.isEmpty());
+  VERIFY(QDir(dir).entryList(QDir::Files).size()==2);
+  puts("PNG archives, unique names, write errors and empty images OK");
   puts("Portable profiles, migration and relocated recent documents OK");
 }

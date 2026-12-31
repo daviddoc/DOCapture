@@ -1,7 +1,7 @@
 DOCapture @VERSION@ · Windows x64 portable
 Descomprime todo el ZIP en una carpeta con permisos de escritura y abre DOCapture.exe.
-Conserva juntos los archivos y carpetas. Los ajustes del editor se guardan en config.
-Tesseract usa la carpeta tessdata. Para añadir idiomas, copia los archivos .traineddata en ella.
+Conserva juntos DOCapture.exe, portable.ini y runtime. Los ajustes del editor se guardan en config.
+Las dependencias están en runtime. Tesseract usa runtime/tessdata. Para añadir idiomas, copia los archivos .traineddata en ella.
 La X oculta el programa. Usa Archivo > Salir o Ctrl + Q para finalizarlo.
 Para actualizar una copia anterior, cierra la aplicación y conserva tu carpeta config.
 Bibliotecas dinámicas de MSYS2 UCRT64. Fuentes y recetas en https://github.com/msys2/MINGW-packages
@@ -20,5 +20,5 @@ Ctrl + W cierra la imagen. Ctrl + Mayús + R abre Studio maximizado.
 
 Modelos de Lens
 En Texto y OCR > Modelos e idiomas, descarga Best o importa un archivo .traineddata del catálogo.
-Los modelos adicionales se guardan en config/ocr. Conserva config al actualizar y extrae también la carpeta tls.
+Los modelos adicionales se guardan en config/shared/ocr. Conserva config, captures y projects al actualizar. Extrae todo runtime.
 Se necesita permiso de escritura en la carpeta portable.

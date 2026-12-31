@@ -38,6 +38,22 @@ int main(int argc, char **argv) {
   }
 #endif
   const auto args = app.arguments();
+  if(args.contains("--check-portable-layout")){
+    const auto root=Portable::root();
+    if(root.isEmpty() || !QFileInfo(root+"/runtime/tessdata/spa.traineddata").isFile() ||
+       Portable::captureDirectory()!=root+"/captures")return 20;
+#ifdef Q_OS_WIN
+    if(QCoreApplication::applicationDirPath()!=root+"/runtime" ||
+       !QFileInfo(root+"/DOCapture.exe").isFile())return 21;
+    QTemporaryDir temp;
+    if(!temp.isValid())return 22;
+    QSettings cfg(temp.filePath("capture.ini"),QSettings::IniFormat);
+    QProcess process;
+    process.start(QCoreApplication::applicationDirPath()+"/tesseract.exe",{"--version"});
+    if(!process.waitForFinished(10000) || process.exitCode()!=0)return 23;
+#endif
+    return 0;
+  }
   if(args.contains("--self-test") || args.contains("--check-interface") ||
      args.contains("--check-studio") || args.contains("--check-encoder"))prepareEditor();
   if(args.contains("--check-interface")){

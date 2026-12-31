@@ -157,6 +157,7 @@ public:
   int activeMode=Capture::Automatic;
   QByteArray captureSource() const;
   void deliver(int action, QImage img, QString msg);
+  void archiveCapture(const QImage &img);
   void loadCapture(const QImage &img,const QString &msg);
   bool afterCrop = false, quickRegion = false;
   void showStudio(bool quick=false);

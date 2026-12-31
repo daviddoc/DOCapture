@@ -1,5 +1,6 @@
 #pragma once
 #include <QtCore>
+#include <QImage>
 
 namespace Portable {
 #ifdef Q_OS_WIN
@@ -8,17 +9,26 @@ inline const QString platform="windows";
 inline const QString platform="linux";
 #endif
 
+inline QString home(){
+  QDir dir(QCoreApplication::applicationDirPath());
+#ifdef Q_OS_WIN
+  if(dir.dirName().compare("runtime",Qt::CaseInsensitive)==0 &&
+     QFileInfo(QCoreApplication::applicationFilePath()).fileName().compare("DOCapture-core.exe",Qt::CaseInsensitive)==0)
+    dir.cdUp();
+#endif
+  return dir.absolutePath();
+}
 // Freeze the choice for the lifetime of the process, even if the drive disappears.
 inline QString root(){
   static const QString path=[]{
-    auto dir=QCoreApplication::applicationDirPath();
+    auto dir=home();
     return QFileInfo(dir+"/portable.ini").isFile()?dir:QString();
   }();
   return path;
 }
 inline QString local(){
 #ifdef Q_OS_WIN
-  return QCoreApplication::applicationDirPath()+"/config";
+  return home()+"/config";
 #else
   return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
 #endif
@@ -47,6 +57,8 @@ inline void put(QSettings &cfg,const QString &key,QVariant value){
   if(root().isEmpty() || !specific(key))cfg.setValue(key,value);
   else QSettings(config()+"/"+platform+".ini",QSettings::IniFormat).setValue(key,value);
 }
+QString captureDirectory();
+QString saveCapture(const QString &directory,const QImage &image,QString &error);
 QString importProfile(const QString &source,const QString &dest,const QString &system);
 bool prepare();
 QString resolve(const QString &base,const QString &relative);

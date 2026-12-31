@@ -3,6 +3,29 @@
 #include <QMessageBox>
 
 namespace Portable {
+QString captureDirectory(){
+  if(!root().isEmpty())return root()+"/captures";
+#ifdef Q_OS_WIN
+  return home()+"/captures";
+#else
+  return {};
+#endif
+}
+QString saveCapture(const QString &directory,const QImage &image,QString &error){
+  error.clear();
+  if(image.isNull() || directory.isEmpty() || !QDir().mkpath(directory)){
+    error="No se pudo preparar la carpeta de capturas.";
+    return {};
+  }
+  const auto name="Captura-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz")+
+    "-"+QUuid::createUuid().toString(QUuid::Id128).left(12)+".png";
+  QSaveFile file(QDir(directory).filePath(name));
+  if(!file.open(QIODevice::WriteOnly) || !image.save(&file,"PNG") || !file.commit()){
+    error="No se pudo guardar la captura en "+directory;
+    return {};
+  }
+  return file.fileName();
+}
 QString importProfile(const QString &source,const QString &dest,const QString &system){
   QSettings old(source+"/capture.ini",QSettings::IniFormat);
   QSettings shared(dest+"/capture.ini",QSettings::IniFormat);

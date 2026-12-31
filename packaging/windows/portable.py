@@ -37,16 +37,26 @@ def digest(path):
 
 
 def assemble(args, root):
+    runtime = root / "runtime"
+    runtime.mkdir()
+    shutil.copyfile(args.launcher, root / "DOCapture.exe")
+    info = subprocess.check_output(["objdump", "-p", str(root / "DOCapture.exe")]).decode(errors="replace")
+    if "pei-x86-64" not in info or any(
+        not (dep.lower().startswith(("api-ms-", "ext-ms-")) or Path(dep.lower()).stem in SYSTEM)
+        for dep in re.findall(r"DLL Name:\s+(\S+)", info)
+    ):
+        raise ValueError("Launcher must only import Windows system libraries")
+    (root / "portable.ini").write_text("[DOCapture]\n", encoding="ascii")
     for name in DATA:
         if digest(args.data / name) != DATA[name]:
             raise ValueError(f"OCR data mismatch: {name}")
-        target = root / "tessdata" / name
+        target = runtime / "tessdata" / name
         target.parent.mkdir(exist_ok=True)
         shutil.copyfile(args.data / name, target)
     for folder in ("configs", "tessconfigs"):
-        shutil.copytree(args.data / folder, root / "tessdata" / folder)
+        shutil.copytree(args.data / folder, runtime / "tessdata" / folder)
     binaries = {p.name.lower(): p for p in args.bin.iterdir() if p.is_file()}
-    queue = [(args.exe, "DOCapture.exe")]
+    queue = [(args.exe, "DOCapture-core.exe")]
     queue.extend((args.plugins / name, name) for name in PLUGINS)
     queue.extend((args.bin / name, name) for name in TOOLS)
     copied = set()
@@ -54,7 +64,7 @@ def assemble(args, root):
         path, name = queue.pop()
         if name.lower() in copied:
             continue
-        target = root / name
+        target = runtime / name
         target.parent.mkdir(exist_ok=True)
         shutil.copyfile(path, target)
         copied.add(name.lower())
@@ -71,19 +81,19 @@ def assemble(args, root):
             queue.append((source, source.name))
     print(f"{len(copied)} PE x64 files, all non-system DLLs resolved")
     for folder in args.licenses:
-        shutil.copytree(folder, root / "licenses", dirs_exist_ok=True)
-    (root / "qt.conf").write_text("[Paths]\nPrefix=.\nPlugins=.\n", encoding="utf-8")
+        shutil.copytree(folder, runtime / "licenses", dirs_exist_ok=True)
+    (runtime / "qt.conf").write_text("[Paths]\nPrefix=.\nPlugins=.\n", encoding="utf-8")
     guide = Path(__file__).with_name("LEEME.in").read_text(encoding="utf-8")
-    (root / "LEEME.txt").write_text(guide.replace("@VERSION@", args.version), encoding="utf-8")
+    (runtime / "LEEME.txt").write_text(guide.replace("@VERSION@", args.version), encoding="utf-8")
     entries = sorted(p for p in root.rglob("*") if p.is_file())
-    (root / "SHA256SUMS.txt").write_text("".join(
+    (runtime / "SHA256SUMS.txt").write_text("".join(
         f"{digest(p)}  {p.relative_to(root).as_posix()}\n" for p in entries
     ), encoding="utf-8", newline="\n")
 
 
 def main():
     parser = argparse.ArgumentParser()
-    for arg in ("exe", "bin", "plugins", "data", "out"):
+    for arg in ("exe", "launcher", "bin", "plugins", "data", "out"):
         parser.add_argument("--" + arg, required=True, type=Path)
     parser.add_argument("--licenses", type=Path, action="append", required=True)
     parser.add_argument("--version", required=True)

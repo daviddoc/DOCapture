@@ -66,8 +66,10 @@ QStringList options(const QSettings &cfg,const QByteArray &list){
 QString dataPath(const QSettings &cfg,const QString &exe){
   QString base=Portable::get(cfg,"text/tessdata").toString();
   if(base.isEmpty() && (!Portable::root().isEmpty() || QFileInfo(exe).absolutePath()==QCoreApplication::applicationDirPath())){
-    auto local=QCoreApplication::applicationDirPath()+"/tessdata";
-    if(QFileInfo(local).isDir())base=local;
+    for(const auto &local:{QCoreApplication::applicationDirPath()+"/tessdata",
+                          Portable::home()+"/runtime/tessdata",Portable::home()+"/tessdata"}){
+      if(QFileInfo(local).isDir()){base=local;break;}
+    }
   }
   if(base.isEmpty())base=qEnvironmentVariable("TESSDATA_PREFIX");
   return base.isEmpty()?QString():QDir(base).absolutePath();
