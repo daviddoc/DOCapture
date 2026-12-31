@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(DOCapture VERSION 0.31.0 LANGUAGES CXX)
+project(DOCapture VERSION 0.32.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -10,7 +10,7 @@ endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Network Pdf Multimedia)
 # Share the editor implementation and embedded resources across the app and its probes.
 add_library(docapture-core OBJECT
-  src/ui.qrc src/formats.cpp src/texttools.cpp src/review.cpp src/engines.cpp src/models.cpp
+  src/ui.qrc src/portable.cpp src/formats.cpp src/texttools.cpp src/review.cpp src/engines.cpp src/models.cpp
   src/studio.cpp src/mixer.cpp src/lens.cpp src/pdfview.cpp src/canvas.cpp
   src/effects.cpp src/paper.cpp src/scrollshot.cpp src/region.cpp src/capture.cpp)
 target_include_directories(docapture-core PUBLIC src)
@@ -109,4 +109,10 @@ if(BUILD_TESTING)
   target_link_libraries(check-paper PRIVATE docapture-core Qt6::Test)
   add_test(NAME prepare-document COMMAND check-paper -platform offscreen)
   set_tests_properties(prepare-document PROPERTIES TIMEOUT 30)
+endif()
+if(BUILD_TESTING)
+  add_executable(check-portable tests/portable.cpp)
+  target_link_libraries(check-portable PRIVATE docapture-core)
+  add_test(NAME portable COMMAND check-portable)
+  set_tests_properties(portable PROPERTIES TIMEOUT 20)
 endif()

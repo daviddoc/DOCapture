@@ -1,4 +1,5 @@
 #pragma once
+#include "portable.h"
 #include "actionbar.h"
 #include "canvasview.h"
 #include "capture.h"

@@ -1,3 +1,4 @@
+#include "portable.h"
 #include "deskew.h"
 #include "dialogs.h"
 #include "models.h"
@@ -16,7 +17,7 @@ static QString automaticPath(QString name){
   return exe.isEmpty()?QStandardPaths::findExecutable(name):exe;
 }
 static QString executable(QSettings &cfg, QString name) {
-  QString custom = cfg.value("text/" + name).toString();
+  QString custom = Portable::get(cfg,"text/" + name).toString();
   if (!custom.isEmpty())
     return QFileInfo(custom).isFile() && QFileInfo(custom).isExecutable()
                ? custom
@@ -36,7 +37,7 @@ void engines(QWidget *owner, QSettings &cfg) {
     page->addWidget(Dialogs::label(title,"subhead"));
     auto row=new QHBoxLayout;
     page->addLayout(row);
-    auto edit=new QLineEdit(cfg.value("text/"+key).toString());
+    auto edit=new QLineEdit(Portable::get(cfg,"text/"+key).toString());
     editors[key]=edit;
     edit->setAccessibleName(title);
     edit->setClearButtonEnabled(true);
@@ -83,7 +84,7 @@ void engines(QWidget *owner, QSettings &cfg) {
   Dialogs::footer(dialog,root,"Guardar");
   if(dialog.exec())
     for(auto it=editors.begin();it!=editors.end();++it)
-      cfg.setValue("text/"+it.key(),it.value()->text().trimmed());
+      Portable::put(cfg,"text/"+it.key(),it.value()->text().trimmed());
 }
 bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
          const QByteArray &input, QByteArray &output, QString label,

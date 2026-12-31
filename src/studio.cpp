@@ -1,3 +1,4 @@
+#include "portable.h"
 #include "studio.h"
 #include "workspace.h"
 #include "tutorial.h"
@@ -471,11 +472,7 @@ class Panel : public QDialog {
   QLineEdit caption;
   qint64 lastView=-100;
   void profile(bool save) {
-#ifdef Q_OS_WIN
-    auto dir=QCoreApplication::applicationDirPath()+"/config";
-#else
-    auto dir=QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-#endif
+    auto dir=Portable::config();
     QSettings cfg(dir+"/studio.ini",QSettings::IniFormat);
     cfg.beginGroup(QString::number(preset.currentIndex()));
     if(!save && !cfg.contains("v")) {

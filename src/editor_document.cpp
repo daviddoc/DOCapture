@@ -45,7 +45,7 @@ void Editor::recoveryOptions(){
   for(int n:{0,15,30,60,120,300})period.addItem(n?QString("Cada %1 segundos").arg(n):QString("Desactivada"),n);
   period.setCurrentIndex(qMax(0,period.findData(cfg.value("recoverySeconds",30).toInt())));
   layout->addWidget(&period);
-  auto location=Dialogs::label(QDir::toNativeSeparators(folder()+"/recovery"));
+  auto location=Dialogs::label(QDir::toNativeSeparators(Portable::recovery()));
   location->setTextInteractionFlags(Qt::TextSelectableByMouse);
   layout->addWidget(location);layout->addStretch();
   Dialogs::footer(d,layout,"Aplicar");
@@ -152,7 +152,7 @@ bool Editor::exportImage(const QImage &im){
   QStringList extensions={"png","jpg","webp","pdf"};
   QString filter=filters.at(qBound(0,cfg.value("export/format",0).toInt(),3));
   auto path=QFileDialog::getSaveFileName(this,"Exportar imagen",
-    "Captura-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss"),filters.join(";;"),&filter);
+    Portable::suggested("captures","Captura-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss")),filters.join(";;"),&filter);
   if(path.isEmpty())return false;
   auto ext=QFileInfo(path).suffix().toLower();
   if(ext=="jpeg") ext="jpg";
@@ -168,6 +168,7 @@ bool Editor::exportImage(const QImage &im){
     return false;
   }
   cfg.setValue("export/format",int(extensions.indexOf(ext)));
+  Portable::remember(cfg,path);
   info("Exportado a "+path);
   return true;
 }
@@ -180,7 +181,7 @@ bool Editor::save(bool project) {
   }
   if(!project)return exportImage(canvas->renderImage());
   auto path=QFileDialog::getSaveFileName(this,"Guardar proyecto con originales",
-    "Captura-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss")+".docap","Proyecto (*.docap)");
+    Portable::suggested("projects","Captura-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss")+".docap"),"Proyecto (*.docap)");
   if(path.isEmpty())return false;
   auto target=ProjectPath::output(path);
   if (target != path && QFile::exists(target) &&
@@ -215,6 +216,7 @@ bool Editor::save(bool project) {
   savedRevision=revision;
   dirty = false;
   sync();
+  Portable::remember(cfg,path);
   info("Proyecto editable guardado con originales · " + path);
   return true;
 }
@@ -225,13 +227,15 @@ void Editor::openPdf(QString path) {
   if (path.isEmpty())
     return;
   auto img = PdfView::open(this, cfg, path);
-  if (!img.isNull() && confirm())
+  if (!img.isNull() && confirm()){
     canvas->load({img, {}});
+    Portable::remember(cfg,path);
+  }
 }
 
 void Editor::open(QString path) {
   if(path.isEmpty())path = QFileDialog::getOpenFileName(
-      this, "Abrir", {},
+      this, "Abrir", Portable::root(),
       "Imagen, PDF o proyecto (*.pdf *.docap *.docacap *.png *.jpg "
       "*.jpeg *.bmp *.webp *.heic *.heif);;Todos (*)");
   if (path.endsWith(".pdf", Qt::CaseInsensitive)) {
@@ -264,6 +268,7 @@ void Editor::open(QString path) {
     }
     canvas->load({im, {}});
   }
+  Portable::remember(cfg,path);
   savedRevision=canvas->doc().revision;
   dirty = false;
   sync();

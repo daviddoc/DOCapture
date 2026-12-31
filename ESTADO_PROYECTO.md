@@ -1,6 +1,14 @@
 # DOCapture · Estado del proyecto
 
-**31 de diciembre de 2026 · Escritorio 0.31.0 en pruebas**
+**31 de diciembre de 2026 · Escritorio 0.32.0 en pruebas**
+
+## Escritorio 0.32.0
+
+Rama desktop/0.32.0 sobre 5905e4c de desktop/0.31.0. Main sigue en 0.27.0. Android permanece separado. Revisar la cadena completa antes de integrar.
+
+- [Modo portable](docs/PORTABLE.md) activado por portable.ini. Configuración común y preferencias de plataforma independientes, originales conservados, modelos verificados y recientes relativos. Los paquetes individuales mantienen sus rutas si falta el marcador.
+- Ejecutar CTest, incluido portable, en ambos sistemas. Verificar el paquete conjunto cambiando de unidad entre Linux y Windows, el arranque en bandeja, permisos, atajos, perfiles Studio y la recuperación separada. Pendiente validación física en Wayland y Windows.
+- No cambia el formato .docap. Mantener el aviso sobre imágenes originales.
 
 ## Escritorio 0.31.0
 

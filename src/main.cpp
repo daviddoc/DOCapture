@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
 #ifndef Q_OS_WIN
   const auto old = QDir::cleanPath(folder() + "/../DOCA-Capture/capture.ini");
   const auto current = folder() + "/capture.ini";
-  if (!app.arguments().contains("--self-test") && !app.arguments().contains("--check-interface") && QFile::exists(old) &&
+  if (Portable::root().isEmpty() && !app.arguments().contains("--self-test") && !app.arguments().contains("--check-interface") && QFile::exists(old) &&
       !QFile::exists(current)) {
     QDir().mkpath(folder());
     QFile::copy(old, current);
@@ -106,6 +106,17 @@ int main(int argc, char **argv) {
   } else {
     QLocalServer::removeServer(id);
     server.listen(id);
+  }
+  std::unique_ptr<QLockFile> drive;
+  if(!Portable::root().isEmpty()){
+    drive=std::make_unique<QLockFile>(Portable::root()+"/.docapture.lock");
+    drive->setStaleLockTime(0);
+    if(!drive->tryLock()){
+      QMessageBox::critical(nullptr,"DOCapture portable",
+        "No se puede bloquear la carpeta portable. Cierra la otra sesión y comprueba los permisos de escritura.");
+      return 2;
+    }
+    if(!Portable::prepare())return 3;
   }
   Resident resident;
   auto invoke=[&](QByteArray c){resident.invoke(c);};

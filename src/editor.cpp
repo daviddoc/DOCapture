@@ -13,13 +13,7 @@
 #include <algorithm>
 #include <utility>
 
-QString folder() {
-#ifdef Q_OS_WIN
-  return QCoreApplication::applicationDirPath() + "/config";
-#else
-  return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-#endif
-}
+QString folder() { return Portable::config(); }
 
 void prepareEditor(){
   auto &app=*qApp;
@@ -171,7 +165,7 @@ QIcon Editor::brandIcon(QString name){
 }
 
 Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared)
-  :recoveryOwner(shared?shared:std::make_shared<Recovery>(folder()+"/recovery")),recovery(*recoveryOwner) {
+  :recoveryOwner(shared?shared:std::make_shared<Recovery>(Portable::recovery())),recovery(*recoveryOwner) {
   testingUI=testing;
   resize(1120, 730);
   setMinimumSize(780, 520);
@@ -240,6 +234,30 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   Header::decorate(arrow,Header::Chevron);
   Header::decorate(flat(button(top,"Abrir",[this]{open();},"Ctrl+O")),Header::Folder,true);
   file->addAction("Abrir PDF…",QKeySequence("Ctrl+Shift+O"),this,[this]{openPdf();});
+  if(!Portable::root().isEmpty()){
+    auto recent=file->addMenu("Recientes de la carpeta portable");
+    connect(recent,&QMenu::aboutToShow,this,[this,recent]{
+      recent->clear();
+      for(const auto &name:cfg.value("portable/recent").toStringList().mid(0,8)){
+        auto path=Portable::resolve(Portable::root(),name);
+        if(path.isEmpty())continue;
+        auto label=QDir::toNativeSeparators(name);
+        recent->addAction(label.replace("&","&&"),this,[this,name]{
+          auto current=Portable::resolve(Portable::root(),name);
+          if(!current.isEmpty())open(current);
+          else info("El archivo ya no está disponible.");
+        });
+      }
+      if(recent->isEmpty())recent->addAction("Sin documentos recientes")->setEnabled(false);
+      else {
+        recent->addSeparator();
+        recent->addAction("Borrar historial",this,[this]{cfg.remove("portable/recent");});
+      }
+    });
+    file->addAction("Abrir carpeta portable",this,[]{
+      QDesktopServices::openUrl(QUrl::fromLocalFile(Portable::root()));
+    });
+  }
   closeImage=file->addAction("Cerrar imagen",QKeySequence("Ctrl+W"),this,[this]{
     if(busy || canvas->inGesture() || canvas->doc().image.isNull() || !confirm())return;
     canvas->load({});
@@ -432,14 +450,14 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
         direct ? "KWin si está autorizado. El portal puede pedir permiso." :
         "El portal puede incluir todos los monitores y pedir permiso.");
     };
-    int saved=cfg.value("linuxCapture",Capture::Desktop).toInt();
+    int saved=Portable::get(cfg,"linuxCapture",Capture::Desktop).toInt();
     waylandMode->setCurrentIndex(qMax(0,waylandMode->findData(saved==Capture::Quick?Capture::Desktop:saved)));
     updateMode();
     connect(waylandMode,&QComboBox::currentIndexChanged,this,[this,updateMode]{
       cap.stopRapid();
       lastRect={};
       int mode=waylandMode->currentData().toInt();
-      if(mode!=Capture::Quick) cfg.setValue("linuxCapture",mode);
+      if(mode!=Capture::Quick) Portable::put(cfg,"linuxCapture",mode);
       updateMode();
     });
     connect(screens,&QComboBox::currentIndexChanged,this,[this]{lastRect={};});
@@ -460,21 +478,21 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
                     qMakePair(shortcut, QString("hotkey"))}) {
     box->addWidget(pair.first);
     pair.first->setChecked(
-        cfg.value(pair.second, pair.first != cursor).toBool());
+        Portable::get(cfg,pair.second, pair.first != cursor).toBool());
     connect(pair.first, &QCheckBox::toggled, this,
-            [this, pair](bool v) { cfg.setValue(pair.second, v); });
+            [this, pair](bool v) { Portable::put(cfg,pair.second, v); });
   }
   auto keys = new QComboBox;
   keys->addItems({"Ctrl + Mayús + 7", "Impr Pant", "Ctrl + Impr Pant",
                   "Mayús + Impr Pant", "Ctrl + Alt + C"});
-  keys->setCurrentIndex(qBound(0, cfg.value("keyIndex", 0).toInt(), 4));
+  keys->setCurrentIndex(qBound(0, Portable::get(cfg,"keyIndex", 0).toInt(), 4));
   box->addWidget(keys);
   if(!Capture::portal()){
     auto operation=new QComboBox;
     operation->setAccessibleName("Acción del atajo global");
     operation->addItems({"Captura habitual","Repetir última región","Ventana activa","Elegir ventana","Menú emergente","Elemento de interfaz"});
-    operation->setCurrentIndex(qBound(0,cfg.value("captureAction",0).toInt(),int(Element)));
-    connect(operation,&QComboBox::currentIndexChanged,this,[this](int i){cfg.setValue("captureAction",i);});
+    operation->setCurrentIndex(qBound(0,Portable::get(cfg,"captureAction",0).toInt(),int(Element)));
+    connect(operation,&QComboBox::currentIndexChanged,this,[this](int i){Portable::put(cfg,"captureAction",i);});
     box->addWidget(operation);
   }
   refresh = new QCheckBox("Recapturar al confirmar");
@@ -871,7 +889,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
     connect(keys, &QComboBox::currentIndexChanged, this,
             [this, activate,keysOwner](int index) {
               keysOwner->hotkey(false);
-              cfg.setValue("keyIndex", index);
+              Portable::put(cfg,"keyIndex", index);
               activate(shortcut->isChecked());
             });
     activate(shortcut->isChecked());

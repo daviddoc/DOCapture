@@ -1,3 +1,4 @@
+#include "portable.h"
 #include "models.h"
 #include "dialogs.h"
 #include "texttools.h"
@@ -63,8 +64,8 @@ QStringList options(const QSettings &cfg,const QByteArray &list){
   return result;
 }
 QString dataPath(const QSettings &cfg,const QString &exe){
-  QString base=cfg.value("text/tessdata").toString();
-  if(base.isEmpty() && QFileInfo(exe).absolutePath()==QCoreApplication::applicationDirPath()){
+  QString base=Portable::get(cfg,"text/tessdata").toString();
+  if(base.isEmpty() && (!Portable::root().isEmpty() || QFileInfo(exe).absolutePath()==QCoreApplication::applicationDirPath())){
     auto local=QCoreApplication::applicationDirPath()+"/tessdata";
     if(QFileInfo(local).isDir())base=local;
   }

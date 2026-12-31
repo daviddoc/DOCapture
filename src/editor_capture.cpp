@@ -28,7 +28,7 @@ void Editor::hotkeyAction(){
     }
     return;
   }
-  auto kind=Request(qBound(0,cfg.value("captureAction",0).toInt(),int(Element)));
+  auto kind=Request(qBound(0,Portable::get(cfg,"captureAction",0).toInt(),int(Element)));
   take(kind==Normal?region->isChecked():kind==Popup || kind==Element,false,kind==Popup || kind==Element,kind);
 }
 
