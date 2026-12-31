@@ -347,7 +347,7 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
   root->addLayout(tools);
   auto add = [&](QHBoxLayout *layout, QString text, auto fn) {
     auto b = new QPushButton(text);
-    b->setAutoDefault(false);
+    b->setAutoDefault(false);b->setMinimumHeight(38);
     layout->addWidget(b);
     QObject::connect(b, &QPushButton::clicked, &d, fn);
     return b;
@@ -361,7 +361,7 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
   auto linear = new QPushButton("Texto");
   for (auto button : {box, linear}) {
     tools->addWidget(button);
-    button->setAutoDefault(false);
+    button->setAutoDefault(false);button->setMinimumHeight(38);
     button->setCheckable(true);
     mode->addButton(button);
   }
@@ -428,7 +428,8 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
   QPlainTextEdit preview;
   preview.setReadOnly(true);
   preview.setMaximumHeight(110);
-  preview.setPlaceholderText("Aquí aparecerá la selección.");
+  preview.setPlaceholderText("Selecciona palabras en la imagen o pulsa Todo. Aquí podrás revisar el texto antes de copiarlo.");
+  preview.setAccessibleDescription("Selecciona un fragmento aquí para copiar solo esa parte.");
   preview.setAccessibleName("Texto seleccionado");
   root->addWidget(&preview);
   auto actions = new ActionBar;
@@ -439,14 +440,23 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
   auto copy = [&] {
     if (!view.count())
       return;
-    qApp->clipboard()->setText(preview.toPlainText());
-    status.setText("Texto copiado");
+    if(preview.textCursor().hasSelection()){
+      preview.copy();
+      status.setText("Fragmento copiado");
+    }else{
+      qApp->clipboard()->setText(preview.toPlainText());
+      status.setText("Texto copiado");
+    }
   };
   auto review = add(actions, "Revisar texto", [&] {
     TextTools::review(&d, preview.toPlainText(), "DOCapture Lens");
   });
   auto send = add(actions, "Copiar texto", copy);
   send->setObjectName("primary");
+  send->setToolTip("Copia el fragmento resaltado en la vista previa o todo el texto de la selección · Ctrl+C");
+  QObject::connect(&preview,&QPlainTextEdit::copyAvailable,send,[send](bool partial){
+    send->setText(partial?"Copiar fragmento":"Copiar texto");
+  });
   add(actions, "Cerrar", [&] { d.accept(); });
   view.changed = [&] {
     for (auto b : {send, review, clear})

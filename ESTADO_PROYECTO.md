@@ -1,8 +1,61 @@
 # DOCapture · Estado del proyecto
 
-**30 de diciembre de 2026 · Escritorio 0.27.0 · Android 0.12.0 en pausa**
+**31 de diciembre de 2026 · Escritorio 0.33.0 · Consolidación**
 
-Actualizar este archivo en cada versión junto con CMakeLists.txt y la guía de uso. Al retomar, contrastar las ramas, los cambios y las pruebas con este documento. La rama de trabajo desktop/0.27.0 parte de desktop/0.26.1, commit 61e7596c7ba414b259fc4eec6c30176eaee6f915, PR #7. Al iniciar esta fase, main estaba en 0.19.1, sin cambios exclusivos respecto a la rama de trabajo. Las siete PR anteriores son borradores encadenados. Revisar la propuesta acumulada contra main antes de fusionar o cerrar solicitudes.
+## Escritorio 0.33.0
+
+La rama desktop/0.33.0 parte de 0783520 e integra el trabajo de 0.28 a 0.32. La base anterior de main era 9d01a0a. Las solicitudes #2 a #7 se cerraron después de comprobar que sus commits ya pertenecían a main. Para confirmar la integración consulta el historial de main y la última ejecución de DOCapture Desktop. Android continúa separado.
+
+- [Arquitectura](docs/ARQUITECTURA.md) y [paquete compartido](docs/PORTABLE.md). El empaquetado valida ambos artefactos, sus versiones y los archivos internos, sin incluir perfiles de usuario.
+- La recuperación evita perder una revisión si un lector bloquea la copia más antigua. Revisar las pruebas recovery-files, recovery-restart, editor, audit-regressions y portable. No se ha establecido que el bloqueo fuera la única causa de los fallos de la ejecución 54.
+- Mantener la compatibilidad con .docacap y .docap y las advertencias sobre originales. No hay migración de formato.
+- Próximo trabajo propuesto para 0.34, auditoría de interfaz y flujos. Pendientes las pruebas con dos equipos en una misma unidad física, permisos reales de Plasma Wayland, multimonitor y grabaciones prolongadas.
+
+## Escritorio 0.32.0
+
+Rama desktop/0.32.0 sobre 5905e4c de desktop/0.31.0. Main sigue en 0.27.0. Android permanece separado. Revisar la cadena completa antes de integrar.
+
+- [Modo portable](docs/PORTABLE.md) activado por portable.ini. Configuración común y preferencias de plataforma independientes, originales conservados, modelos verificados y recientes relativos. Los paquetes individuales mantienen sus rutas si falta el marcador.
+- Ejecutar CTest, incluido portable, en ambos sistemas. Verificar el paquete conjunto cambiando de unidad entre Linux y Windows, el arranque en bandeja, permisos, atajos, perfiles Studio y la recuperación separada. Pendiente validación física en Wayland y Windows.
+- No cambia el formato .docap. Mantener el aviso sobre imágenes originales.
+
+## Escritorio 0.31.0
+
+Rama desktop/0.31.0 sobre a70de54 de desktop/0.30.0. La ejecución 52 validó la base en Linux y Windows. Main continúa en 0.27.0. Android se mantiene separado. Consultar Actions, ramas, solicitudes abiertas y archivos recientes antes de continuar.
+
+- Se separaron el arranque, las operaciones de documento, las herramientas y el flujo de captura. Las pruebas usan el editor de producción sin incluir main.cpp. Véase [arquitectura](docs/ARQUITECTURA.md).
+- Una selección avisa una sola vez. Las etiquetas de las capas se sincronizan al cambiar la revisión del documento. Los resultados de compresión de sesiones caducadas se descartan en segundo plano.
+- Verificar editor-workflow, resident y el resto de CTest en cada integración. Mantener el formato .docap, la carga diferida y las advertencias de privacidad. Antes de la beta, revisar manualmente el portal de Plasma Wayland, multimonitor, cambios de dispositivo en Studio y las dos plataformas de distribución.
+- Siguiente fase prevista, consolidar la historia y la distribución de escritorio. Las ramas desde 0.28.0 se encadenan, por lo que hay que comparar la última contra main antes de integrar.
+
+## Escritorio 0.30.0
+
+Rama desktop/0.30.0 sobre 66ad497 de desktop/0.29.0. La ejecución 51 validó la base en Linux y Windows. Main continúa en 0.27.0. Android sigue separado. Antes de integrar, comprobar Actions y las pruebas manuales de la rama más reciente.
+
+- En 0.29.0 se reprodujo una copia de datos descubiertos durante el movimiento de Cubrir, aun cancelándolo después. Se bloquean copia, Lens, OCR, PDF buscable y fijación del lienzo durante un gesto. Las copias anteriores y el historial de gestores de portapapeles pueden seguir conteniendo datos. Los proyectos y recuperaciones conservan originales.
+- Se corrigió el caso de tabla con título que impide detectar todas las columnas cuando hay evidencia suficiente en el cuerpo. CSV conserva saltos y tabulaciones. TSV mantiene la estructura de filas y columnas mediante espacios.
+- Studio comprueba si siguen disponibles la entrada de voz y la cámara elegidas. Probar también el cambio físico de dispositivos, permisos Wayland y grabaciones prolongadas.
+- Nuevas pruebas de arrastre y copia, cierre inesperado de un proceso con recuperación activa, tutorial 4K de 200 objetos y archivo truncado, selección de fuentes ausentes y tablas. La recuperación protege las revisiones ya escritas. No garantiza persistir la edición en curso al finalizar el proceso.
+
+## Escritorio 0.29.0
+
+Rama desktop/0.29.0 sobre abc81da de desktop/0.28.0. La ejecución 50 de GitHub Actions completó Linux, OCR y Windows en 0.28.0. Main sigue en 0.27.0. Android se mantiene separado.
+
+- Inicio con descripciones de captura y avisos visibles. Etiquetas de la barra superior por prioridad y controles más altos. Las ayudas de edición distinguen proyecto y exportación. Ctrl+K omite herramientas de dibujo sin documento.
+- Lens copia el fragmento resaltado en la vista previa, o la selección completa si no se ha resaltado nada. Studio aclara la transición entre previsualizar y grabar.
+- Probar el portapapeles sin imagen en workflow_probe y los dos modos de copia en lensRectangles. Revisar la ejecución de la rama antes de integrar. Pendiente validación manual con pantalla táctil, Plasma Wayland y Windows físico.
+
+### Punto de partida
+
+Actualizar este archivo en cada versión. Antes de continuar, contrastar ramas, PR, biblioteca y resultados de Actions. La rama desktop/0.28.0 parte de main en 9d01a0a (PR #8 integrada, escritorio 0.27.0). Android 0.13.3 se desarrolla por separado y sus fuentes recientes no se incluyen en esta actualización.
+
+## Escritorio 0.28.0
+
+- El desenfoque y el pixelado podían extender el color de una imagen insertada bajo Cubrir. Cada efecto aplica las coberturas a su área de muestreo. La lupa copia solo el recorte necesario. El archivo editable conserva los originales. Revisar y volver a exportar imágenes afectadas.
+- El inspector acoplado se pliega por debajo de 420 píxeles lógicos útiles de lienzo y vuelve cuando quedarían al menos 460. El botón Inspector y F8 permiten control manual. Ver → Ajustar inspector al espacio disponible recupera el automatismo. F6 alterna los paneles.
+- En Linux con glibc, tras 100 ms sin cambios en una imagen de 16 MiB o más, el editor devuelve memoria libre si no hay un gesto activo. La primera comprobación 4K de la corrección bajó de 102,8 a 71,2 MiB RSS. El ensayo local de cinco lupas 4K pasó de 73,2 a 51,1 ms de mediana con idéntico PNG.
+- Pruebas nuevas en tests/editor.cpp, compactInspector y coveredEffects. En Qt local, los seis casos de efectos con cobertura al principio o al final conservan el fondo negro. A 800 × 600 el lienzo mide 694 píxeles de ancho. Comprobar Actions para Linux y Windows antes de integrar. Falta validar en sesiones físicas de Plasma Wayland y Windows con varios monitores.
+- Se mantiene la pausa de nuevas funciones. Priorizar estabilidad y usabilidad antes de 1.0.
 
 ## Distribución 0.27.0
 

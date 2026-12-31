@@ -7,6 +7,13 @@ using namespace OcrLens;
 int main(int argc,char **argv){
   QApplication app(argc,argv);
   Theme::apply(0);
+  QList<Word> titled{{{0,0,290,15},"Resumen","p","l",95},{{0,30,45,15},"Ana","p","l",95},
+    {{230,30,40,15},"10","p","l",95},{{0,60,45,15},"Luis","p","l",95},{{230,60,40,15},"9","p","l",95}};
+  Grid expected{{"Resumen",""},{"Ana","10"},{"Luis","9"}};
+  CHECK(grid(titled,{{0},{1,2},{3,4}},1.15)==expected);
+  CHECK(grid(titled,{{0},{1,2}},1.15).first().size()==1);
+  CHECK(serialize(Grid{{"voz\nequipo\tA"}},Format::CSV)=="\"voz\nequipo\tA\"");
+  CHECK(serialize(Grid{{"voz\nequipo\tA"}},Format::TSV)=="voz equipo A");
   bool preview=app.arguments().contains("--preview");
   Grid example{{"Curso","Horas","Aula"},{"Robótica","12","A"},{"Lectura","","B"},{"Radio","15","C"}};
   QImage bg(820,330,QImage::Format_RGB32);bg.fill(Qt::white);

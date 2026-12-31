@@ -1,6 +1,7 @@
 #pragma once
 #include "canvas.h"
 #include <memory>
+#include <atomic>
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
@@ -37,7 +38,9 @@ class Standby final:public QObject {
       return image;
     }
   };
-  quint64 generation=0;
+  // Only the cancellation token crosses threads. The session, slots and
+  // packed buffers remain exclusively on the GUI thread.
+  std::atomic<quint64> generation{0};
   QThreadPool pool;
   QList<Raster> packed;
   QList<Job> pending;
@@ -48,16 +51,20 @@ class Standby final:public QObject {
   void next(){
     if(pending.isEmpty()){returnUnusedMemory();return;}
     auto job=pending.takeFirst();
-    pool.start([this,ticket=generation,job=std::move(job)]()mutable{
+    pool.start([this,ticket=generation.load(),job=std::move(job)]()mutable{
+      if(ticket!=generation.load())return;
       const auto &im=job.image;
       auto bytes=qCompress(im.constBits(),int(im.sizeInBytes()),1);
+      // qCompress cannot be interrupted. Drop obsolete data before allocating
+      // a compact copy or posting a large result back to a busy event loop.
+      if(ticket!=generation.load())return;
       if(bytes.size()>im.sizeInBytes()*3/4)bytes.clear();
       else bytes.squeeze();
       Raster result{std::move(bytes),std::move(job.slotsList),im.size(),im.format(),
         im.dotsPerMeterX(),im.dotsPerMeterY(),im.colorSpace(),im.offset()};
       job.image={};
       QMetaObject::invokeMethod(this,[this,ticket,result=std::move(result)]()mutable{
-        if(ticket!=generation || !data)return;
+        if(ticket!=generation.load() || !data)return;
         if(!result.bytes.isEmpty()){
           for(const auto &slot:result.positions)at(slot)={};
           packed.append(std::move(result));
@@ -69,7 +76,7 @@ class Standby final:public QObject {
 public:
   std::unique_ptr<CanvasSession> data;
   Standby(){pool.setMaxThreadCount(1);pool.setExpiryTimeout(1000);}
-  ~Standby()override{pool.clear();pool.waitForDone();}
+  ~Standby()override{++generation;pool.clear();pool.waitForDone();}
   void store(Canvas &canvas){
     Q_ASSERT(!data);
     ++generation;

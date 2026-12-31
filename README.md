@@ -1,11 +1,17 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.27.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.33.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
+- [Modo portable compartido para Linux y Windows](docs/PORTABLE.md)
 - [Estado técnico, verificaciones y siguiente versión](ESTADO_PROYECTO.md)
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
 - [Diseño de DOCapture Studio](docs/STUDIO.md)
+
+## Consolidación 0.33.0
+
+La recuperación automática puede utilizar otra copia si un lector impide actualizar la más antigua. Se comprueban los guardados interrumpidos y la reapertura del documento. Consulta el [procedimiento de distribución](docs/ARQUITECTURA.md) para generar el ZIP conjunto sin incluir preferencias personales.
+
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
 
 ## Preparar documento 0.26.0
@@ -76,8 +82,8 @@ Binario ELF dinámico compilado en Debian 13 con Qt 6.8.2. Requiere bibliotecas 
 
 ```bash
 sudo apt install libqt6pdf6 libqt6multimedia6 qt6-qpa-plugins qt6-wayland qt6-image-formats-plugins libheif1 tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils pulseaudio-utils
-chmod +x DOCapture-0.27.0-linux-x86_64
-./DOCapture-0.27.0-linux-x86_64
+chmod +x DOCapture-0.33.0-linux-x86_64
+./DOCapture-0.33.0-linux-x86_64
 ```
 
 Para registrar opcionalmente el lanzador en Plasma, sitúa primero el ejecutable en su ubicación definitiva y ejecútalo con `--install-desktop`. Escribe o reemplaza la entrada `applications/docapture.desktop` y el icono `icons/hicolor/scalable/apps/docapture.svg` en la carpeta de datos del usuario, normalmente `~/.local/share`. Repite la orden si cambias la ruta. El lanzador declara la interfaz de captura de KWin. La autorización depende del escritorio.
@@ -122,7 +128,15 @@ También puedes asignar `DOCapture --window`, `DOCapture --active-window`, `DOCa
 - En **Ver → Tema** elige Oscuro, Claro o Automático. Oscuro sigue siendo el predeterminado. Automático utiliza el esquema que comunica Qt y mantiene el oscuro si el sistema no indica su preferencia.
 - Usa **Ver → Separar herramientas** o **Separar inspector** para colocar los paneles en otra pantalla. Puedes volver a acoplarlos a cualquiera de los lados. **Ver → Restablecer paneles** devuelve la disposición inicial. La posición se guarda al cerrar normalmente.
 - En **Ver → Barra superior** y **Barra de herramientas** puedes ocultar botones individualmente. Capturar, sus opciones y Mover permanecen accesibles. Los comandos ocultos mantienen sus atajos y se pueden localizar con **Ctrl + K**.
-- **F6** muestra u oculta los paneles. **F7** devuelve el foco al lienzo. **F8** pasa a las propiedades.
+- **F6** muestra u oculta los paneles. **F7** devuelve el foco al lienzo. **F8** abre las propiedades.
+- En el inicio puedes elegir qué capturar, abrir con Ctrl+O o pegar una imagen con Ctrl+V. Si no hay imagen en el portapapeles, verás una indicación bajo las tarjetas.
+- Para retomar la edición usa **Ctrl+S**. Para compartir una imagen o un PDF usa **Ctrl+Mayús+S**. Al estrechar el editor, la barra prioriza las etiquetas de exportar y copiar.
+- Termina el arrastre o pulsa Esc antes de copiar, fijar la imagen o reconocer texto. Así evitas compartir una cobertura desplazada a medio editar. El portapapeles conserva su contenido anterior si la copia se bloquea.
+- En tablas con un título ancho, Lens puede recuperar columnas si dos filas completas permiten inferirlas. Revisa las celdas antes de exportar. Para conservar saltos de línea y tabulaciones internos usa CSV. La copia para hojas de cálculo los sustituye por espacios.
+- En Lens puedes resaltar parte del texto reconocido en la vista previa y pulsar **Copiar fragmento**. Si quitas el resaltado, **Copiar texto** copia la selección completa de la imagen.
+- En Studio, pulsa **Vista previa**, comprueba el encuadre y los niveles y pulsa **Grabar** para elegir el archivo.
+- En ventanas estrechas el inspector se pliega para dejar espacio al lienzo. Al ampliar la ventana vuelve a aparecer. Pulsa **Inspector** para fijar su visibilidad durante la sesión. Para recuperar el ajuste automático, activa **Ver → Ajustar inspector al espacio disponible**.
+- Para ocultar información usa **Cubrir** y revisa el PNG exportado antes de compartirlo. El proyecto editable `.docap` conserva la imagen original. Si usaste pixelado o desenfoque sobre imágenes insertadas con coberturas en versiones anteriores, vuelve a exportar y revisa el resultado.
 - En **Archivo → Recuperación automática** configura el intervalo de 15, 30, 60, 120 o 300 segundos, o desactívala. Cada 30 segundos por defecto, el editor comprueba si hay cambios pendientes y conserva hasta tres copias por sesión en la subcarpeta local recovery. Los cambios posteriores a la última copia pueden perderse. Esta opción no recupera grabaciones de Studio ni revisiones de OCR.
 - Las copias editables incluyen los originales, incluso zonas cubiertas. Al guardar, cambiar de documento, desactivar la recuperación o cerrar normalmente se eliminan las copias de la sesión actual. Tras un cierre inesperado, abre una revisión desde el diálogo inicial o desde **Archivo → Recuperar trabajo**. Guarda el resultado con Ctrl + S. Las revisiones aplazadas de otras sesiones se conservan hasta que las recuperes y guardes o las elimines.
 
@@ -260,7 +274,7 @@ ctest --test-dir build --output-on-failure
 
 En Windows el empaquetador común de [distribución portable](packaging/windows/portable.py) utiliza MinGW UCRT64, Python 3.11 o posterior y objdump. Incluye Tesseract, español, inglés, orientación, la fuente PDF y las utilidades de Poppler. El ZIP se extrae completo. El archivo SHA256SUMS.txt permite verificar los archivos originales antes del primer arranque.
 
-Para reproducir el paquete, consulta el trabajo windows de [.github/workflows/desktop.yml](.github/workflows/desktop.yml). La compilación local de 0.27.0 se verificó estáticamente. La ejecución en Windows real sigue pendiente.
+Para reproducir el paquete, consulta el trabajo windows de [.github/workflows/desktop.yml](.github/workflows/desktop.yml).
 
 
 En Linux, instala `pulseaudio-utils` para capturar la salida de sonido. La edición multipista dentro de Studio queda pendiente. Android se mantiene como proyecto independiente.

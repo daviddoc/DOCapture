@@ -60,7 +60,7 @@ public:
 class Choice final:public QAbstractButton {
   int mode;
 public:
-  QSize sizeHint()const override{return {qMax(186,fontMetrics().horizontalAdvance(text())+48),142};}
+  QSize sizeHint()const override{return {qMax(186,fontMetrics().horizontalAdvance(text())+48),qMax(142,100+2*fontMetrics().height())};}
   QSize minimumSizeHint()const override{return sizeHint();}
   Choice(int k,QString name):mode(k){
     setText(name);setFocusPolicy(Qt::StrongFocus);
@@ -99,7 +99,13 @@ public:
     }
     p.restore();p.setPen(QColor(day?"#153357":"#e7eef9"));
     auto f=font();f.setWeight(QFont::DemiBold);p.setFont(f);
-    p.drawText(rect().adjusted(0,88,0,-10),Qt::AlignCenter,text());
+    const int h=fontMetrics().height();
+    p.drawText(QRect(0,86,width(),h+4),Qt::AlignCenter,text());
+    p.setFont(font());
+    p.setPen(QColor(day?"#405978":"#b3c5dc"));
+    const QString detail=mode==0?"Marca una zona":mode==1?"Elige una ventana":"Todas las pantallas";
+    p.drawText(QRect(4,91+h,width()-8,h+2),Qt::AlignCenter,
+               fontMetrics().elidedText(detail,Qt::ElideRight,width()-8));
   }
 };
 }

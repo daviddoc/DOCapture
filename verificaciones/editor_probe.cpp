@@ -1,7 +1,5 @@
 // Adaptador de prueba. Compila el Editor real sin arrancar el servicio de instancia única.
-#define main docapture_entry
-#include "main.cpp"
-#undef main
+#include "editor.h"
 #include <QtTest>
 #include <random>
 #include <iostream>

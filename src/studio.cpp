@@ -1,3 +1,4 @@
+#include "portable.h"
 #include "studio.h"
 #include "workspace.h"
 #include "tutorial.h"
@@ -448,7 +449,7 @@ class Panel : public QDialog {
   }
 
   Preview preview;
-  QLabel status{"Configura las fuentes y pulsa Vista previa."};
+  QLabel status{"Elige las fuentes, comprueba la vista previa y pulsa Grabar."};
 
   QComboBox source, audio, cam, shape, corner, scale, fps, format;
   QSpinBox countdown, percent;
@@ -471,11 +472,7 @@ class Panel : public QDialog {
   QLineEdit caption;
   qint64 lastView=-100;
   void profile(bool save) {
-#ifdef Q_OS_WIN
-    auto dir=QCoreApplication::applicationDirPath()+"/config";
-#else
-    auto dir=QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-#endif
+    auto dir=Portable::config();
     QSettings cfg(dir+"/studio.ini",QSettings::IniFormat);
     cfg.beginGroup(QString::number(preset.currentIndex()));
     if(!save && !cfg.contains("v")) {
@@ -681,6 +678,10 @@ class Panel : public QDialog {
     if (stage != Finishing)
       finish();
   }
+  bool cameraAvailable() const {
+    const auto selected=cameras.value(cam.currentIndex()-1);
+    return !selected.isNull() && QMediaDevices::videoInputs().contains(selected);
+  }
   void beginPreview() {
     failed = false;
     output.clear();
@@ -690,9 +691,11 @@ class Panel : public QDialog {
     status.setText("Esperando permiso y fotogramas…");
     refresh();
     QAudioDevice device;
-    if (audio.currentIndex()) {
-      device = devices.at(audio.currentIndex() - 1);
-      if (!QMediaDevices::audioInputs().contains(device))
+    if(!soundOnly && cam.currentIndex()!=0 && !cameraAvailable())
+      return fail("La cámara ya no está disponible. Elige otra o selecciona Sin cámara.");
+    if (audio.currentIndex()!=0) {
+      device = devices.value(audio.currentIndex() - 1);
+      if (device.isNull() || !QMediaDevices::audioInputs().contains(device))
         return fail("La entrada de voz ya no está disponible.");
     }
     if (soundOnly && device.isNull() && !computer.isChecked())
@@ -706,7 +709,7 @@ class Panel : public QDialog {
       pump.start(10);
     if (soundOnly) {
       preview.setText("Solo audio · Comprueba los niveles antes de grabar");
-      status.setText("Escucha local desactivada para evitar acoples.");
+      status.setText("Comprueba los niveles y pulsa Grabar. Escucha local desactivada.");
       refresh();
       tryQuick();
       return;
@@ -722,7 +725,7 @@ class Panel : public QDialog {
         return;
     }
     if (usingWindow) {
-      auto item = windows.at(idx - screens.size());
+      auto item = windows.value(idx - screens.size());
       if (!item.isValid())
         return fail("La ventana ya no está disponible.");
       grab.setScreenCapture(nullptr);
@@ -853,8 +856,7 @@ class Panel : public QDialog {
           cam.currentIndex() && !cameraOff && !webFrame.isValid() ? "Esperando cámara…"
           : crop.isChecked()
               ? "Marca la región. La cámara se añade al recorte al grabar."
-              : "Vista previa · La cámara quedará integrada en el vídeo si "
-                "está activa.");
+              : "Pulsa Grabar para elegir el archivo. La cámara activa se incluirá en el vídeo.");
       refresh();
       tryQuick();
       return;
@@ -942,12 +944,15 @@ public:
     counter.setObjectName("clock");
     bar->addWidget(&counter);
     start.setObjectName("primary");
+    start.setToolTip("Comprueba las fuentes antes de grabar. La prueba no crea un archivo.");
+    record.setToolTip("Elige dónde guardar y comienza la grabación.");
+    status.setAccessibleName("Estado de la grabación");
     record.setObjectName("record");
     start.setFocus(Qt::OtherFocusReason);
     stop.setObjectName("stop");
     mute.setCheckable(true);
     for(auto button:{&play,&start,&record,&pause,&micToggle,&mute,&webToggle,&annotate,&stop,&compact}){
-      button->setAutoDefault(false);
+      button->setAutoDefault(false);button->setMinimumHeight(38);
       bar->addWidget(button);
     }
     bar->addSpacing(8);
@@ -1172,7 +1177,11 @@ public:
     connect(&webToggle,&QPushButton::clicked,this,[this]{
       cameraOff=!cameraOff;
       if(cameraOff){camera.stop();webFrame={};}
-      else camera.start();
+      else if(cameraAvailable())camera.start();
+      else {
+        cameraOff=true;
+        status.setText("La cámara ya no está disponible. Se mantiene la sesión sin cámara.");
+      }
       refresh();
     });
     connect(&cam,&QComboBox::currentIndexChanged,this,[this]{refresh();});
@@ -1317,6 +1326,19 @@ int checkInterface(){
   camera.fill(QColor("#116d88"));
   panel.cam.addItem("Cámara de prueba");
   panel.cam.setCurrentIndex(panel.cam.count()-1);
+  // Simulate a vanished device without opening any real input.
+  panel.beginPreview();
+  if(panel.stage!=Panel::Idle || !panel.failed || !panel.start.isEnabled() ||
+     !panel.status.text().contains("cámara"))return 10;
+  panel.cam.setCurrentIndex(0);
+  panel.audio.addItem("Entrada retirada");
+  panel.audio.setCurrentIndex(panel.audio.count()-1);
+  panel.beginPreview();
+  if(panel.stage!=Panel::Idle || !panel.failed || !panel.start.isEnabled() ||
+     !panel.status.text().contains("voz"))return 11;
+  panel.audio.setCurrentIndex(0);
+  panel.cam.setCurrentIndex(panel.cam.count()-1);
+  panel.failed=false;
   panel.latest=QVideoFrame(bg);
   panel.webFrame=QVideoFrame(camera);
   panel.stage=Panel::Previewing;

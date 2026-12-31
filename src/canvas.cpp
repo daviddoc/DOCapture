@@ -137,11 +137,12 @@ void Canvas::use(int t) {
   emit picked();
 }
 void Canvas::select(int i) {
-  use(Move);
+  // Notify observers once, with the final selection and style.
+  { QSignalBlocker block(this);use(Move); }
   if (i >= 0 && i < page.marks.size()) {
     selected = i;
-    ink = page.marks[i].color;
-    widthPx = page.marks[i].width;
+    ink = page.marks.at(i).color;
+    widthPx = page.marks.at(i).width;
   }
   update();
   emit picked();
@@ -456,9 +457,8 @@ void Canvas::paintAnnotation(QPainter &p,const Mark &m,int n,const QImage &bg) c
       p.save();
       p.setClipPath(circle, Qt::IntersectClip);
       p.fillRect(dest, QColor("#131b25"));
-      p.drawImage(
-          dest, bg,
-          QRectF(m.a.x() - small, m.a.y() - small, small * 2, small * 2));
+      const auto sample=m.lensSource();
+      p.drawImage(dest,bg,sample.translated(-sample.toAlignedRect().topLeft()));
       p.restore();
       p.drawEllipse(dest);
       break;

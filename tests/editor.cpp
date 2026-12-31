@@ -69,6 +69,30 @@ private slots:
     QTest::mouseRelease(&picker,Qt::LeftButton,{},QPoint(140,90));
     QCOMPARE(picker.selection(),QRect(30,40,110,50));
   }
+  void largeTutorialRoundtrip(){
+    QImage bg(3840,2160,QImage::Format_RGB32);bg.fill(Qt::white);
+    Page doc{bg,{}};
+    QImage badge(96,64,QImage::Format_RGB32);badge.fill(Qt::green);
+    for(int n=0;n<200;++n){
+      QPointF origin((n%20)*180+20,(n/20)*190+20);
+      Mark mark{n%2?Arrow:Picture,origin,origin+QPointF(120,80),Qt::blue,4};
+      if(mark.type==Picture)mark.asset=badge;
+      doc.marks.append(mark);
+    }
+    c.load(doc);c.select(1);c.duplicate();c.undo();
+    QVERIFY(c.canRedo());
+    auto data=c.project();QVERIFY(!data.isEmpty());
+    Canvas reopened;QVERIFY(reopened.restore(data));
+    QCOMPARE(reopened.doc().marks.size(),200);
+    QCOMPARE(reopened.doc().marks.at(0).asset.cacheKey(),reopened.doc().marks.at(198).asset.cacheKey());
+    const auto output=reopened.renderImage();
+    QCOMPARE(output.size(),bg.size());
+    QVERIFY(output==c.renderImage());
+    QVERIFY(!reopened.restore(data.left(data.size()/2)));
+    QCOMPARE(reopened.doc().marks.size(),200);
+    QVERIFY(reopened.renderImage()==output);
+    c.undo(true);QCOMPARE(c.doc().marks.size(),201);
+  }
   void snapshots(){
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
@@ -76,9 +100,16 @@ private slots:
     auto files=[&]{return dir.entryList({"recovery-*.docap"},QDir::Files);};
     {
       Recovery writer(tmp.path());
+      QString error;
+      writer.warning=[&](QString message){error=message;};
       for(int i=1;i<=4;++i){
         Page doc=c.doc();doc.revision=i;doc.first=i;
         writer.snapshot(doc);
+        // An open reader can prevent QSaveFile replacing the oldest slot on Windows.
+        // Wait for this write to finish, then inspect all persisted revisions.
+        QTRY_VERIFY_WITH_TIMEOUT(!writer.writing(),5000);
+        QCoreApplication::processEvents();
+        QVERIFY2(error.isEmpty(),qPrintable(error));
         auto present=[&]{
           for(auto f:files()){
             QFile file(dir.filePath(f));if(!file.open(QIODevice::ReadOnly))continue;
@@ -87,7 +118,7 @@ private slots:
           }
           return false;
         };
-        QTRY_VERIFY_WITH_TIMEOUT(present(),5000);
+        QVERIFY2(present(),qPrintable(QString("Missing revision %1 in %2").arg(i).arg(files().join(", "))));
         QCoreApplication::processEvents();
       }
       QCOMPARE(files().size(),3);
@@ -122,6 +153,75 @@ private slots:
     QCOMPARE(panels.dockWidgetArea(rail),Qt::LeftDockWidgetArea);
     QCOMPARE(panels.dockWidgetArea(side),Qt::RightDockWidgetArea);
     panels.remember();QVERIFY(!cfg.value("panelState").toByteArray().isEmpty());
+  }
+  void compactInspector(){
+    QTemporaryDir tmp;
+    QSettings cfg(tmp.filePath("layout.ini"),QSettings::IniFormat);
+    QMenu menu;
+    auto tools=new QWidget;tools->setFixedWidth(90);
+    auto panel=new QWidget;panel->setMinimumWidth(300);
+    EditorPanels panels(cfg,tools,new QWidget,panel);
+    panels.setup(&menu,true);
+    QPushButton toggle;
+    panels.bindInspector(&toggle);
+    panels.resize(790,600);panels.show();
+    auto side=panels.findChild<QDockWidget*>("inspectorDock");
+    auto automatic=menu.findChild<QAction*>("autoInspector");
+    QVERIFY(side && automatic);
+    QTRY_VERIFY(side->isHidden());
+    QTRY_VERIFY(panels.centralWidget()->width()>640);
+    panels.resize(1100,600);
+    QTRY_VERIFY(side->isVisible());
+    panels.resize(790,600);
+    QTRY_VERIFY(side->isHidden());
+    toggle.click();
+    QTRY_VERIFY(side->isVisible());
+    QVERIFY(!automatic->isChecked());
+    panels.resize(785,600);qApp->processEvents();
+    QVERIFY(side->isVisible());
+    automatic->setChecked(true);
+    QTRY_VERIFY(side->isHidden());
+    side->setFloating(true);
+    QTRY_VERIFY(side->isVisible());
+    panels.resetLayout();
+    QTRY_VERIFY(side->isHidden());
+  }
+  void coveredEffects(){
+    Canvas canvas;
+    QImage bg(400,200,QImage::Format_ARGB32_Premultiplied);
+    bg.fill(Qt::black);
+    Mark cover{Cover,{76,76},{104,104},Qt::black,4};
+    Mark picture{Picture,{76,76},{104,104},Qt::black,4};
+    picture.asset=QImage(28,28,bg.format());
+    picture.asset.fill(Qt::red);
+
+    for(int type:{int(Lens),int(Mosaic),int(Blur)}){
+      Mark effect{type,{0,0},{180,180},Qt::black,9};
+      if(type==Lens){effect.a={90,90};effect.b={290,100};effect.width=4;}
+      for(bool layer:{false,true}){
+        Page page{bg,{}};
+        if(layer)page.marks.append(picture);
+        else {QPainter painter(&page.image);painter.fillRect(76,76,28,28,Qt::red);}
+        page.marks.append(effect);
+        auto red=[&](const Page &test){
+          canvas.load(test);
+          QImage output=canvas.renderImage();
+          if(output.size()!=bg.size())return -1;
+          int maximum=0;
+          for(int y=0;y<output.height();++y)for(int x=0;x<output.width();++x)
+            maximum=qMax(maximum,qRed(output.pixel(x,y)));
+          return maximum;
+        };
+        int open=red(page);
+        page.marks.append(cover);
+        int masked=red(page);
+        page.marks.move(page.marks.size()-1,0);
+        int first=red(page);
+        QVERIFY(open>0);
+        QCOMPARE(masked,0);
+        QCOMPARE(first,0);
+      }
+    }
   }
   void profileSchema(){
     QTemporaryDir tmp;
@@ -640,6 +740,24 @@ private slots:
       linear->click();
       QCOMPARE(sweep({21,26},{140,26}),QString("Archivos Notas"));
       QCOMPARE(sweep({8,13},{110,58},Qt::ShiftModifier),QString("Archivos recientes"));
+      auto copy=dlg->findChild<QPushButton*>("primary");
+      QVERIFY(copy);
+      auto cursor=preview->textCursor();
+      cursor.setPosition(0);
+      cursor.setPosition(8,QTextCursor::KeepAnchor);
+      preview->setTextCursor(cursor);
+      QCOMPARE(copy->text(),QString("Copiar fragmento"));
+      if(qApp->platformName()=="offscreen"){
+        copy->click();
+        QCOMPARE(qApp->clipboard()->text(),QString("Archivos"));
+      }
+      cursor.clearSelection();
+      preview->setTextCursor(cursor);
+      QCOMPARE(copy->text(),QString("Copiar texto"));
+      if(qApp->platformName()=="offscreen"){
+        copy->click();
+        QCOMPARE(qApp->clipboard()->text(),preview->toPlainText());
+      }
       ran = true;
     });
     OcrLens::show(&c,bg,data,cfg);

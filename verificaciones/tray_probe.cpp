@@ -1,6 +1,4 @@
-#define main docapture_entry
-#include "main.cpp"
-#undef main
+#include "resident.h"
 #include <QtTest>
 #define CHECK(x) if(!(x)){qWarning()<<"FAIL"<<#x;return 1;}
 void metrics(QString name){
@@ -74,7 +72,16 @@ int main(int argc,char **argv){
    CHECK(probe.future.at(0).image.cacheKey()==probe.page.image.cacheKey());
    CHECK(hash(probe.page.marks.at(0).asset)==h3);
    CHECK(probe.past.at(0).marks.at(0).asset.cacheKey()==probe.page.marks.at(0).asset.cacheKey());
-   test.store(probe);CHECK(test.restore(probe));CHECK(hash(probe.page.image)==h1);
+   for(int i=0;i<5;++i){
+     test.store(probe);CHECK(test.restore(probe));
+   }
+   CHECK(hash(probe.page.image)==h1);
+   // Delayed results from those sessions must never populate the next one.
+   QImage replacement(800,600,QImage::Format_RGB32);replacement.fill(Qt::cyan);
+   probe.load({replacement,{}});test.store(probe);
+   for(int i=0;i<100 && !test.compressed();++i)QTest::qWait(50);
+   CHECK(test.rasterCount()==1 && test.restore(probe));
+   CHECK(probe.doc().image==replacement && !probe.canUndo() && !probe.canRedo());
  }
  auto answer=[&](QMessageBox::StandardButton b){
     QTimer::singleShot(40,[b]{

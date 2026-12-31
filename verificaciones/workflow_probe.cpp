@@ -1,6 +1,4 @@
-#define main docapture_entry
-#include "main.cpp"
-#undef main
+#include "editor.h"
 #include <QtTest>
 #define CHECK(x) if(!(x)){qWarning()<<"FAIL"<<#x;return 1;}
 int main(int argc,char **argv){
@@ -20,6 +18,15 @@ int main(int argc,char **argv){
   };
   CHECK(home && home->isVisible());
   capture("inicio",&editor);
+  editor.resize(800,600);
+  QTest::qWait(50);
+  auto hint=home->findChild<QLabel*>("hint");
+  CHECK(hint && hint->isVisible());
+  app.clipboard()->setText("solo texto");
+  QTest::keyClick(&editor,Qt::Key_V,Qt::ControlModifier);
+  CHECK(home->isVisible() && hint->text().contains("portapapeles"));
+  editor.resize(1280,740);
+  QTest::qWait(50);
   QTest::keyClick(&editor,Qt::Key_F10);QTest::qWait(60);
   auto menu=qobject_cast<QMenu*>(app.activePopupWidget());
   CHECK(menu && menu->actions().size()>=6);menu->hide();
@@ -69,5 +76,25 @@ int main(int argc,char **argv){
   auto w=shot.width();
   c->load({shot,{{Arrow,{w*.43,175},{w*.68,44},QColor("#ffc857"),7}}});c->select(0);
   capture("editor",&editor);
+  auto layers=editor.findChild<QListWidget*>("documentLayers");
+  CHECK(layers && layers->count()==1 && layers->currentRow()==0);
+  c->load({shot,{{Step,{40,40},{40,40},Qt::blue,4},
+                 {Step,{90,40},{90,40},Qt::blue,4}}});
+  CHECK(layers->count()==2 && layers->item(0)->text()=="Paso 2");
+  QSignalSpy picked(c,&Canvas::picked);
+  QSignalSpy updates(layers->model(),&QAbstractItemModel::dataChanged);
+  for(int i=0;i<100;++i)c->select(i%2);
+  CHECK(picked.count()==100 && updates.isEmpty() && layers->currentRow()==0);
+  CHECK(c->layer(1,true,false,70,"Ejemplo"));
+  CHECK(layers->item(0)->text()=="Ejemplo · 70%" && layers->item(0)->toolTip()==layers->item(0)->text());
+  c->reorder(-1);
+  CHECK(layers->item(1)->text()=="Ejemplo · 70%" && layers->currentRow()==1);
+  c->undo();c->undo();
+  CHECK(layers->item(0)->text()=="Paso 2" && layers->currentRow()==-1);
+  c->undo(true);
+  CHECK(layers->item(0)->text()=="Ejemplo · 70%");
+  c->load({shot,{}});
+  CHECK(layers->count()==0);
+  qInfo()<<"OK selection notifications, layer labels, reordering, undo/redo and replacement";
   qInfo()<<"OK menu, command finder, Studio maximized, return, local drag and drop, editing";
 }

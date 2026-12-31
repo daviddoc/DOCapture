@@ -1,5 +1,6 @@
 #include "canvas.h"
 #include <cmath>
+#include <utility>
 
 QString Page::label(int index) const {
   int n = first + index;
@@ -190,14 +191,16 @@ static void soften(QImage &im, int rad) {
 QImage Canvas::composite() const {
   QImage result=adjusted().convertToFormat(QImage::Format_ARGB32_Premultiplied);
   if(result.isNull() || page.marks.isEmpty())return result;
-  // Masks are unconditional, including when a lens samples an earlier layer.
-  auto protect=[&]{
-    for(const auto &m:page.marks)if(m.type==Cover){
-      QPainter mask(&result);
-      mask.fillRect(m.bounds().toAlignedRect(),Qt::black);
-    }
+  // Later pictures can reintroduce content below a cover. Mask each
+  // sampled patch before a filter can spread it past the edges.
+  QList<QRect> covers;
+  for(const auto &m:page.marks)
+    if(m.type==Cover)covers.append(m.bounds().toAlignedRect());
+  auto protect=[&](QImage &image,QPoint origin){
+    if(covers.isEmpty() || image.isNull())return;
+    QPainter mask(&image);
+    for(const auto &area:std::as_const(covers))mask.fillRect(area.translated(-origin),Qt::black);
   };
-  protect();
   QPainterPath holes;
   holes.setFillRule(Qt::WindingFill);
   const Mark *lastFocus=nullptr;
@@ -222,7 +225,12 @@ QImage Canvas::composite() const {
     }
     if(m.type!=Picture && m.type!=Blur && m.type!=Mosaic){
       QImage source;
-      if(m.type==Lens){protect();source=result;}
+      if(m.type==Lens){
+        // Avoid detaching the full image for each lens.
+        const QRect sample=m.lensSource().toAlignedRect();
+        source=result.copy(sample);
+        protect(source,sample.topLeft());
+      }
       QPainter painter(&result);
       painter.setRenderHint(QPainter::Antialiasing);
       paintAnnotation(painter,m,n,source);
@@ -259,6 +267,7 @@ QImage Canvas::composite() const {
       continue;
     }
     auto patch = result.copy(clip);
+    protect(patch,clip.topLeft());
     if (m.type == Blur)
       soften(patch, m.width);
     else
@@ -275,7 +284,7 @@ QImage Canvas::composite() const {
     }
     p.drawImage(clip, patch);
   }
-  protect();
+  protect(result,{});
   return result;
 }
 

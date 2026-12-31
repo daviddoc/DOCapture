@@ -1,4 +1,16 @@
 #pragma once
+#include "editor.h"
+#include "standby.h"
+#include <utility>
+
+inline QByteArray launchCommand(const QStringList &args,bool running){
+  for(const auto &name:{"editor","show","studio","record","ocr","region","repeat",
+                        "element","menu","window","active-window","capture","desktop","tray"})
+    if(args.contains(QStringLiteral("--")+QLatin1String(name)))
+      return QByteArray(name)=="editor"?QByteArray("show"):QByteArray(name);
+  return running?"show":"tray";
+}
+
 // The tray, native key registration and single-instance server remain available
 // without keeping the widget tree or any render surfaces alive.
 class Resident final:public QObject {
@@ -69,7 +81,7 @@ class Resident final:public QObject {
   bool wake(){
     if(editor)return true;
     prepareEditor();
-    if(!recovery)recovery=std::make_shared<Recovery>(folder()+"/recovery");
+    if(!recovery)recovery=std::make_shared<Recovery>(Portable::recovery());
     editor=std::make_unique<Editor>(false,&keys,recovery);
     auto &e=*editor;
     tray.setToolTip("DOCapture");
@@ -143,8 +155,8 @@ public:
       if(simulation)return;
       if(!Capture::portal()){
         QSettings cfg(folder()+"/capture.ini",QSettings::IniFormat);
-        if(cfg.value("hotkey",true).toBool() &&
-           !keys.hotkey(true,qBound(0,cfg.value("keyIndex",0).toInt(),4)))
+        if(Portable::get(cfg,"hotkey",true).toBool() &&
+           !keys.hotkey(true,qBound(0,Portable::get(cfg,"keyIndex",0).toInt(),4)))
           tray.setToolTip("DOCapture · Atajo ocupado. Revisa las opciones de captura.");
       }
       if(!QSystemTrayIcon::isSystemTrayAvailable() && !trayPoll.isActive()){

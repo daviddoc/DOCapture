@@ -41,7 +41,9 @@ inline void editTable(QWidget *owner,const QList<Word> &words,const Rows &rows){
   auto footer=new QHBoxLayout;root->addLayout(footer);
   QPushButton copy("Copiar para Excel"),save("Guardar…"),close("Cerrar");
   copy.setObjectName("primary");
-  for(auto b:{&copy,&save,&close})b->setAutoDefault(false);
+  save.setToolTip("Guarda todas las celdas. CSV conserva saltos de línea y tabulaciones.");
+  copy.setToolTip("Copia toda la tabla. Los saltos y tabulaciones dentro de una celda se sustituyen por espacios.");
+  for(auto b:{&copy,&save,&close}){b->setAutoDefault(false);b->setMinimumHeight(38);}
   footer->addWidget(&copy);footer->addWidget(&save);footer->addStretch();footer->addWidget(&close);
   bool &changed=d.changed;
   int current=1;
