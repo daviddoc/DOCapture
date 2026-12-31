@@ -123,6 +123,75 @@ private slots:
     QCOMPARE(panels.dockWidgetArea(side),Qt::RightDockWidgetArea);
     panels.remember();QVERIFY(!cfg.value("panelState").toByteArray().isEmpty());
   }
+  void compactInspector(){
+    QTemporaryDir tmp;
+    QSettings cfg(tmp.filePath("layout.ini"),QSettings::IniFormat);
+    QMenu menu;
+    auto tools=new QWidget;tools->setFixedWidth(90);
+    auto panel=new QWidget;panel->setMinimumWidth(300);
+    EditorPanels panels(cfg,tools,new QWidget,panel);
+    panels.setup(&menu,true);
+    QPushButton toggle;
+    panels.bindInspector(&toggle);
+    panels.resize(790,600);panels.show();
+    auto side=panels.findChild<QDockWidget*>("inspectorDock");
+    auto automatic=menu.findChild<QAction*>("autoInspector");
+    QVERIFY(side && automatic);
+    QTRY_VERIFY(side->isHidden());
+    QTRY_VERIFY(panels.centralWidget()->width()>640);
+    panels.resize(1100,600);
+    QTRY_VERIFY(side->isVisible());
+    panels.resize(790,600);
+    QTRY_VERIFY(side->isHidden());
+    toggle.click();
+    QTRY_VERIFY(side->isVisible());
+    QVERIFY(!automatic->isChecked());
+    panels.resize(785,600);qApp->processEvents();
+    QVERIFY(side->isVisible());
+    automatic->setChecked(true);
+    QTRY_VERIFY(side->isHidden());
+    side->setFloating(true);
+    QTRY_VERIFY(side->isVisible());
+    panels.resetLayout();
+    QTRY_VERIFY(side->isHidden());
+  }
+  void coveredEffects(){
+    Canvas canvas;
+    QImage bg(400,200,QImage::Format_ARGB32_Premultiplied);
+    bg.fill(Qt::black);
+    Mark cover{Cover,{76,76},{104,104},Qt::black,4};
+    Mark picture{Picture,{76,76},{104,104},Qt::black,4};
+    picture.asset=QImage(28,28,bg.format());
+    picture.asset.fill(Qt::red);
+
+    for(int type:{int(Lens),int(Mosaic),int(Blur)}){
+      Mark effect{type,{0,0},{180,180},Qt::black,9};
+      if(type==Lens){effect.a={90,90};effect.b={290,100};effect.width=4;}
+      for(bool layer:{false,true}){
+        Page page{bg,{}};
+        if(layer)page.marks.append(picture);
+        else {QPainter painter(&page.image);painter.fillRect(76,76,28,28,Qt::red);}
+        page.marks.append(effect);
+        auto red=[&](const Page &test){
+          canvas.load(test);
+          QImage output=canvas.renderImage();
+          if(output.size()!=bg.size())return -1;
+          int maximum=0;
+          for(int y=0;y<output.height();++y)for(int x=0;x<output.width();++x)
+            maximum=qMax(maximum,qRed(output.pixel(x,y)));
+          return maximum;
+        };
+        int open=red(page);
+        page.marks.append(cover);
+        int masked=red(page);
+        page.marks.move(page.marks.size()-1,0);
+        int first=red(page);
+        QVERIFY(open>0);
+        QCOMPARE(masked,0);
+        QCOMPARE(first,0);
+      }
+    }
+  }
   void profileSchema(){
     QTemporaryDir tmp;
     QSettings cfg(tmp.filePath("capture.ini"),QSettings::IniFormat);

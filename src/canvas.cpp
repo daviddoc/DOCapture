@@ -456,9 +456,8 @@ void Canvas::paintAnnotation(QPainter &p,const Mark &m,int n,const QImage &bg) c
       p.save();
       p.setClipPath(circle, Qt::IntersectClip);
       p.fillRect(dest, QColor("#131b25"));
-      p.drawImage(
-          dest, bg,
-          QRectF(m.a.x() - small, m.a.y() - small, small * 2, small * 2));
+      const auto sample=m.lensSource();
+      p.drawImage(dest,bg,sample.translated(-sample.toAlignedRect().topLeft()));
       p.restore();
       p.drawEllipse(dest);
       break;

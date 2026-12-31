@@ -59,6 +59,10 @@ struct Mark {
   QPainterPath curve() const;
   bool hit(QPointF pos,double pad) const;
   static bool canShadow(int t){return t==Arrow || t==Box || t==Oval || t==Text || t==Step || t==Bubble || t==Pen || t==Picture || t==TutorialMark || t==StrokeMark;}
+  QRectF lensSource() const {
+    const double r=width*12./(2+variant);
+    return QRectF(a.x()-r,a.y()-r,2*r,2*r);
+  }
   QRectF bounds() const;
   QTransform transform() const;
   QRectF extent() const;

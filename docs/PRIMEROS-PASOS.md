@@ -1,4 +1,4 @@
-# DOCapture 0.27.0 · Primeros pasos
+# DOCapture 0.28.0 · Primeros pasos
 
 ## Preparar una fotografía de un documento
 
@@ -98,8 +98,8 @@ Binario ELF dinámico compilado en Debian 13 con Qt 6.8.2. Requiere bibliotecas 
 
 ```bash
 sudo apt install libqt6pdf6 libqt6multimedia6 qt6-qpa-plugins qt6-wayland qt6-image-formats-plugins libheif1 tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils pulseaudio-utils
-chmod +x DOCapture-0.27.0-linux-x86_64
-./DOCapture-0.27.0-linux-x86_64
+chmod +x DOCapture-0.28.0-linux-x86_64
+./DOCapture-0.28.0-linux-x86_64
 ```
 
 Para registrar opcionalmente el lanzador en Plasma, sitúa primero el ejecutable en su ubicación definitiva y ejecútalo con `--install-desktop`. Escribe o reemplaza la entrada `applications/docapture.desktop` y el icono `icons/hicolor/scalable/apps/docapture.svg` en la carpeta de datos del usuario, normalmente `~/.local/share`. Repite la orden si cambias la ruta. El lanzador declara la interfaz de captura de KWin. La autorización depende del escritorio.
@@ -144,7 +144,9 @@ También puedes asignar `DOCapture --window`, `DOCapture --active-window`, `DOCa
 - En **Ver → Tema** elige Oscuro, Claro o Automático. Oscuro sigue siendo el predeterminado. Automático utiliza el esquema que comunica Qt y mantiene el oscuro si el sistema no indica su preferencia.
 - Usa **Ver → Separar herramientas** o **Separar inspector** para colocar los paneles en otra pantalla. Puedes volver a acoplarlos a cualquiera de los lados. **Ver → Restablecer paneles** devuelve la disposición inicial. La posición se guarda al cerrar normalmente.
 - En **Ver → Barra superior** y **Barra de herramientas** puedes ocultar botones individualmente. Capturar, sus opciones y Mover permanecen accesibles. Los comandos ocultos mantienen sus atajos y se pueden localizar con **Ctrl + K**.
-- **F6** muestra u oculta los paneles. **F7** devuelve el foco al lienzo. **F8** pasa a las propiedades.
+- **F6** muestra u oculta los paneles. **F7** devuelve el foco al lienzo. **F8** abre las propiedades.
+- En ventanas estrechas el inspector se pliega para dejar espacio al lienzo. Al ampliar la ventana vuelve a aparecer. Pulsa **Inspector** para fijar su visibilidad durante la sesión. Para recuperar el ajuste automático, activa **Ver → Ajustar inspector al espacio disponible**.
+- Para ocultar información usa **Cubrir** y revisa el PNG exportado antes de compartirlo. El proyecto editable `.docap` conserva la imagen original. Si usaste pixelado o desenfoque sobre imágenes insertadas con coberturas en versiones anteriores, vuelve a exportar y revisa el resultado.
 - En **Archivo → Recuperación automática** configura el intervalo de 15, 30, 60, 120 o 300 segundos, o desactívala. Cada 30 segundos por defecto, el editor comprueba si hay cambios pendientes y conserva hasta tres copias por sesión en la subcarpeta local recovery. Los cambios posteriores a la última copia pueden perderse. Esta opción no recupera grabaciones de Studio ni revisiones de OCR.
 - Las copias editables incluyen los originales, incluso zonas cubiertas. Al guardar, cambiar de documento, desactivar la recuperación o cerrar normalmente se eliminan las copias de la sesión actual. Tras un cierre inesperado, abre una revisión desde el diálogo inicial o desde **Archivo → Recuperar trabajo**. Guarda el resultado con Ctrl + S. Las revisiones aplazadas de otras sesiones se conservan hasta que las recuperes y guardes o las elimines.
 

@@ -1,8 +1,15 @@
 # DOCapture · Estado del proyecto
 
-**30 de diciembre de 2026 · Escritorio 0.27.0 · Android 0.12.0 en pausa**
+**31 de diciembre de 2026 · Escritorio 0.28.0 en pruebas**
 
-Actualizar este archivo en cada versión junto con CMakeLists.txt y la guía de uso. Al retomar, contrastar las ramas, los cambios y las pruebas con este documento. La rama de trabajo desktop/0.27.0 parte de desktop/0.26.1, commit 61e7596c7ba414b259fc4eec6c30176eaee6f915, PR #7. Al iniciar esta fase, main estaba en 0.19.1, sin cambios exclusivos respecto a la rama de trabajo. Las siete PR anteriores son borradores encadenados. Revisar la propuesta acumulada contra main antes de fusionar o cerrar solicitudes.
+Actualizar este archivo en cada versión. Antes de continuar, contrastar ramas, PR, biblioteca y resultados de Actions. La rama desktop/0.28.0 parte de main en 9d01a0a (PR #8 integrada, escritorio 0.27.0). Android 0.13.3 se desarrolla por separado y sus fuentes recientes no se incluyen en esta actualización.
+
+## Escritorio 0.28.0
+
+- El desenfoque y el pixelado podían extender el color de una imagen insertada bajo Cubrir. Cada efecto aplica las coberturas a su área de muestreo. La lupa copia solo el recorte necesario. El archivo editable conserva los originales. Revisar y volver a exportar imágenes afectadas.
+- El inspector acoplado se pliega por debajo de 420 píxeles lógicos útiles de lienzo y vuelve cuando quedarían al menos 460. El botón Inspector y F8 permiten control manual. Ver → Ajustar inspector al espacio disponible recupera el automatismo. F6 alterna los paneles.
+- Pruebas nuevas en tests/editor.cpp, compactInspector y coveredEffects. En Qt local, los seis casos de efectos con cobertura al principio o al final conservan el fondo negro. A 800 × 600 el lienzo mide 694 píxeles de ancho. Comprobar Actions para Linux y Windows antes de integrar. Falta validar en sesiones físicas de Plasma Wayland y Windows con varios monitores.
+- Se mantiene la pausa de nuevas funciones. Priorizar estabilidad y usabilidad antes de 1.0.
 
 ## Distribución 0.27.0
 

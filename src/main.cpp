@@ -1812,14 +1812,17 @@ public:
 
     view->addAction("Foco en el lienzo",QKeySequence("F7"),this,[this]{canvas->setFocus(Qt::ShortcutFocusReason);});
     view->addAction("Foco en las propiedades",QKeySequence("F8"),this,[this]{
-      auto dock=panels->findChild<QDockWidget*>("inspectorDock");
-      dock->show();dock->raise();if(dock->isFloating())dock->activateWindow();
+      panels->setInspector(true);
       tabs->setCurrentIndex(0);tabs->tabBar()->setFocus(Qt::ShortcutFocusReason);
     });
     auto zoom=new QWidget;
     auto zoomBar=new QHBoxLayout(zoom);
     zoomBar->setContentsMargins(0,0,0,0);
     zoomBar->setSpacing(0);
+    auto inspectorToggle=new QPushButton("Inspector");
+    inspectorToggle->setObjectName("inspectorToggle");
+    panels->bindInspector(inspectorToggle);
+    zoomBar->addWidget(inspectorToggle);
     auto percent=flat(button(zoomBar,"100 %",[scroll]{scroll->scale(-1);}));
     percent->setAccessibleName("Tamaño real");
     percent->setToolTip("Tamaño real · Ctrl+1");
@@ -1991,11 +1994,12 @@ public:
       resize(size);
       qApp->processEvents();
       qApp->processEvents();
-      if(qEnvironmentVariableIsSet("DOCAPTURE_UI_PREVIEW") && size.width()==1024)
-        grab().save("editor.png");
+      if(qEnvironmentVariableIsSet("DOCAPTURE_UI_PREVIEW"))
+        grab().save(size.width()==1024?"editor.png":QString("editor-%1.png").arg(size.width()));
       log<<"Window "<<width()<<" x "<<height()<<" overflow "
          <<inspector->horizontalScrollBar()->maximum()<<" / "<<toolArea->horizontalScrollBar()->maximum()
-         <<" panels "<<inspector->width()<<" / "<<toolArea->width()<<Qt::endl;
+         <<" panels "<<inspector->width()<<" / "<<toolArea->width()
+         <<" canvas "<<viewPort->width()<<" inspector "<<inspector->isVisible()<<Qt::endl;
       for(auto b:findChildren<QPushButton*>()) {
         if(b->isVisible() && b->parentWidget()==centralWidget() && !centralWidget()->rect().contains(b->geometry())) {log<<"Outside bar "<<b->text()<<Qt::endl;return false;}
         if(b->isVisible() && b->width()<b->sizeHint().width()){
@@ -2003,7 +2007,7 @@ public:
           return false;
         }
       }
-      if(inspector->horizontalScrollBar()->maximum() || toolArea->horizontalScrollBar()->maximum())
+      if((inspector->isVisible() && inspector->horizontalScrollBar()->maximum()) || toolArea->horizontalScrollBar()->maximum())
         return false;
     }
     auto initial=cfg.value("appearance/theme",0).toInt();

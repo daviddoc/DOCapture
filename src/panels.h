@@ -4,6 +4,36 @@ class EditorPanels final: public QMainWindow {
   QSettings &settings;
   QDockWidget *rail,*inspector;
   QWidget *properties;
+  QAction *automatic=nullptr;
+  bool focusMode=false,folded=false,manualOpen=true,queued=false;
+  int lastWidth=0;
+  void scheduleFit(){
+    if(queued)return;
+    queued=true;
+    QTimer::singleShot(0,this,[this]{queued=false;fitInspector();});
+  }
+  void fitInspector(){
+    if(!automatic || !isVisible() || focusMode)return;
+    // Include the hidden dock's previous width. Separate thresholds prevent
+    // repeated folding when a splitter or a scrollbar changes by a few pixels.
+    if(!inspector->isHidden() && !inspector->isFloating())
+      lastWidth=qMax(properties->minimumWidth(),inspector->width());
+    const int available=inspector->isHidden()?
+      centralWidget()->width()-qMax(lastWidth,properties->minimumWidth())-
+        style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent):
+      centralWidget()->width();
+    if(automatic->isChecked()){
+      if(inspector->isFloating())folded=false;
+      else if(!folded && available<420)folded=true;
+      else if(folded && available>=460)folded=false;
+    }
+    const bool show=automatic->isChecked()?!folded:manualOpen;
+    if(inspector->isHidden()==show)inspector->setVisible(show);
+  }
+  bool eventFilter(QObject *watched,QEvent *event) override {
+    if(event->type()==QEvent::Resize || event->type()==QEvent::Show)scheduleFit();
+    return QMainWindow::eventFilter(watched,event);
+  }
   QDockWidget *dock(QString name,QString id,QWidget *content,Qt::DockWidgetArea side){
     auto d=new QDockWidget(name,this);
     d->setObjectName(id);d->setAccessibleName(name);
@@ -29,13 +59,31 @@ public:
     rail=dock("Útiles","rail",tools,Qt::LeftDockWidgetArea);
     inspector=dock("Inspector","inspectorDock",panel,Qt::RightDockWidgetArea);
   }
+  void setInspector(bool visible){
+    if(visible && focusMode){focusMode=false;rail->show();}
+    if(automatic)automatic->setChecked(false);
+    manualOpen=visible;
+    inspector->setVisible(visible);
+    if(visible){inspector->raise();if(inspector->isFloating())inspector->activateWindow();}
+  }
+  void bindInspector(QPushButton *button){
+    button->setCheckable(true);
+    button->setChecked(!inspector->isHidden());
+    button->setToolTip("Mostrar u ocultar el inspector · F8 abre las propiedades");
+    button->setAccessibleName("Inspector de propiedades");
+    connect(button,&QPushButton::clicked,this,[this](bool show){setInspector(show);});
+    connect(inspector,&QDockWidget::visibilityChanged,button,[button](bool show){button->setChecked(show);});
+  }
   void widthFromProfile(){
     int minimum=properties->minimumWidth();
     int width=qBound(minimum,settings.value("inspectorWidth").toInt(),qMax(680,minimum));
+    lastWidth=width;
     if(inspector->isFloating())inspector->resize(width,inspector->height());
     else resizeDocks({inspector},{width},Qt::Horizontal);
   }
   void resetLayout(){
+    focusMode=false;folded=false;manualOpen=true;
+    if(automatic)automatic->setChecked(true);
     for(auto d:{rail,inspector}){
       d->setFloating(false);
       addDockWidget(d==rail?Qt::LeftDockWidgetArea:Qt::RightDockWidgetArea,d);
@@ -49,18 +97,35 @@ public:
       if(d->isFloating() && !QGuiApplication::screenAt(d->frameGeometry().center()))d->setFloating(false);
       auto action=view->addAction(d==rail?"Separar herramientas":"Separar inspector");
       action->setCheckable(true);action->setChecked(d->isFloating());
-      connect(action,&QAction::triggered,d,[d](bool on){d->setFloating(on);d->show();});
+      connect(action,&QAction::triggered,this,[this,d](bool on){
+        if(focusMode){focusMode=false;rail->show();}
+        d->setFloating(on);
+        if(d==inspector)manualOpen=true;
+        d->show();scheduleFit();
+      });
       connect(d,&QDockWidget::topLevelChanged,action,&QAction::setChecked);
       d->show();
     }
+    automatic=view->addAction("Ajustar inspector al espacio disponible");
+    automatic->setObjectName("autoInspector");automatic->setCheckable(true);automatic->setChecked(true);
+    connect(automatic,&QAction::toggled,this,[this](bool enabled){
+      if(enabled){folded=false;scheduleFit();}
+      else manualOpen=!inspector->isHidden();
+    });
+    centralWidget()->installEventFilter(this);
+    connect(inspector,&QDockWidget::topLevelChanged,this,[this]{scheduleFit();});
+    scheduleFit();
     view->addAction("Restablecer paneles",this,[this]{resetLayout();});
     view->addAction("Mostrar u ocultar paneles",QKeySequence("F6"),this,[this]{
-      bool show=inspector->isHidden()||rail->isHidden();
-      rail->setVisible(show);inspector->setVisible(show);
+      focusMode=!focusMode;
+      rail->setVisible(!focusMode);
+      inspector->setVisible(!focusMode && (automatic->isChecked()?!folded:manualOpen));
+      if(!focusMode)scheduleFit();
     });
   }
   void remember(){
     settings.setValue("panelState",saveState(1));
-    if(properties->width()>=properties->minimumWidth())settings.setValue("inspectorWidth",properties->width());
+    if(!inspector->isHidden() && properties->width()>=properties->minimumWidth())
+      settings.setValue("inspectorWidth",properties->width());
   }
 };
