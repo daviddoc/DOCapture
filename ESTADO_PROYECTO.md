@@ -8,6 +8,7 @@ Actualizar este archivo en cada versión. Antes de continuar, contrastar ramas, 
 
 - El desenfoque y el pixelado podían extender el color de una imagen insertada bajo Cubrir. Cada efecto aplica las coberturas a su área de muestreo. La lupa copia solo el recorte necesario. El archivo editable conserva los originales. Revisar y volver a exportar imágenes afectadas.
 - El inspector acoplado se pliega por debajo de 420 píxeles lógicos útiles de lienzo y vuelve cuando quedarían al menos 460. El botón Inspector y F8 permiten control manual. Ver → Ajustar inspector al espacio disponible recupera el automatismo. F6 alterna los paneles.
+- En Linux con glibc, tras 100 ms sin cambios en una imagen de 16 MiB o más, el editor devuelve memoria libre si no hay un gesto activo. La primera comprobación 4K de la corrección bajó de 102,8 a 71,2 MiB RSS. El ensayo local de cinco lupas 4K pasó de 73,2 a 51,1 ms de mediana con idéntico PNG.
 - Pruebas nuevas en tests/editor.cpp, compactInspector y coveredEffects. En Qt local, los seis casos de efectos con cobertura al principio o al final conservan el fondo negro. A 800 × 600 el lienzo mide 694 píxeles de ancho. Comprobar Actions para Linux y Windows antes de integrar. Falta validar en sesiones físicas de Plasma Wayland y Windows con varios monitores.
 - Se mantiene la pausa de nuevas funciones. Priorizar estabilidad y usabilidad antes de 1.0.
 

@@ -1836,6 +1836,19 @@ public:
     flat(button(zoomBar,"Ajustar",[scroll]{scroll->scale(0);},"Ctrl+0"));
     flat(button(zoomBar,"+",[scroll]{scroll->scale(1.25);},"Ctrl++"));
     statusBar()->addPermanentWidget(zoom);
+#ifdef __GLIBC__
+    // A second 4K repaint can leave a freed composite in the allocator.
+    // Coalesce edits and return spare pages only after the user pauses.
+    auto reclaim=new QTimer(this);
+    reclaim->setSingleShot(true);
+    connect(canvas,&Canvas::changed,reclaim,[this,reclaim]{
+      if(canvas->doc().image.sizeInBytes()>=16*1024*1024)reclaim->start(100);
+      else reclaim->stop();
+    });
+    connect(reclaim,&QTimer::timeout,this,[this]{
+      if(!canvas->inGesture())returnUnusedMemory();
+    });
+#endif
     connect(canvas, &Canvas::changed, this, [this] {
       dirty = canvas->doc().revision!=savedRevision;
       if(!dirty)discardSnapshots();
