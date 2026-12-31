@@ -1,6 +1,10 @@
 # DOCapture · Estado del proyecto
 
-**31 de diciembre de 2026 · Escritorio 0.33.2 · Interfaz y portable automático**
+**31 de diciembre de 2026 · Escritorio 0.33.3 · Selección de región**
+
+## Escritorio 0.33.3
+
+Guías discontinuas antes y después de seleccionar, resaltado de controles y actualización del cursor en varias pantallas. Prueba regionGuides en tests/editor.cpp.
 
 ## Escritorio 0.33.2
 

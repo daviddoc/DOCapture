@@ -973,6 +973,39 @@ private slots:
     QVERIFY(copy.restore(bytes));
     QCOMPARE(copy.renderImage(), c.renderImage());
   }
+  void regionGuides(){
+    QImage img(800,600,QImage::Format_RGB32);img.fill(Qt::white);
+    Region r(img);r.resize(img.size());r.show();qApp->processEvents();
+    auto move=[&](int x,int y,Qt::CursorShape expected){
+      QPointF pt(x,y);
+      QMouseEvent ev(QEvent::MouseMove,pt,r.mapToGlobal(pt),Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+      QApplication::sendEvent(&r,&ev);
+      QCOMPARE(r.cursor().shape(),expected);
+    };
+    move(200,150,Qt::CrossCursor);
+    auto before=r.grab().toImage();before.setDevicePixelRatio(1);
+    QTest::mousePress(&r,Qt::LeftButton,{},QPoint(200,150));
+    QTest::mouseRelease(&r,Qt::LeftButton,{},QPoint(600,450));
+    QCOMPARE(r.cursor().shape(),Qt::SizeFDiagCursor);
+    for(int y:{150,450}){
+      move(200,y,y==150?Qt::SizeFDiagCursor:Qt::SizeBDiagCursor);
+      move(600,y,y==150?Qt::SizeBDiagCursor:Qt::SizeFDiagCursor);
+      move(400,y,Qt::SizeVerCursor);
+    }
+    for(int x:{200,600})move(x,300,Qt::SizeHorCursor);
+    move(400,300,Qt::SizeAllCursor);
+    move(100,300,Qt::CrossCursor);
+    auto after=r.grab().toImage();
+    if(after.size()==img.size()){
+      for(int y:{150,450})for(int x:{30,720})
+        QVERIFY(after.copy(x,y-1,36,3)!=after.copy(x,y+5,36,3));
+      for(int x:{200,600})for(int y:{65,545})
+        QVERIFY(after.copy(x-1,y,3,36)!=after.copy(x+5,y,3,36));
+      QVERIFY(before.copy(30,149,36,3)!=before.copy(30,155,36,3));
+      QVERIFY(before.copy(199,65,3,36)!=before.copy(205,65,3,36));
+    }
+    QCOMPARE(r.resultImage(),img.copy(200,150,400,300));
+  }
   void selectReverseAndScale() {
     QImage img(1600, 800, QImage::Format_RGB32);
     img.fill(Qt::red);

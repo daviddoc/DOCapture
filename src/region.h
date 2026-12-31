@@ -36,7 +36,9 @@ private:
   void share();
   QImage source;
   QRect area, previous, original;
-  QPoint anchor, hover;
+  QPoint anchor, hover{-1,-1};
+  int highlighted=0;
+  void updatePointer(QPointF p);
   QWidget *bar;
   bool loupe = true;
   int marker = Cross;

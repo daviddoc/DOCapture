@@ -155,6 +155,8 @@ void Region::share(){
     v->proposal=proposal;
     v->area=area;
     v->active=false;
+    v->highlighted=0;
+    v->hover=v->mapFromGlobal(mapToGlobal(hover));
     v->bar->hide();
     v->update();
   }
@@ -179,18 +181,27 @@ QRectF Region::displayArea() const {
 }
 int Region::hit(QPointF p) const {
   auto r = displayArea();
-  if (area.isEmpty() || !r.adjusted(-7, -7, 7, 7).contains(p))
-    return NewArea;
-  int edge = 0;
-  if (qAbs(r.left() - p.x()) <= 6)
-    edge |= Left;
-  else if (qAbs(r.right() - p.x()) <= 6)
-    edge |= Right;
-  if (qAbs(r.top() - p.y()) <= 6)
-    edge |= Top;
-  else if (qAbs(r.bottom() - p.y()) <= 6)
-    edge |= Bottom;
-  return edge ? edge : MoveArea;
+  if(area.isEmpty())return NewArea;
+  auto axis=[](double pos,double lo,double hi,int first,int last){
+    const auto a=qAbs(pos-lo),b=qAbs(pos-hi);
+    if(qMin(a,b)>8)return 0;
+    if(hi-lo<16 && qAbs(pos-(lo+hi)/2)<qMin(a,b))return 0;
+    return a<=b?first:last;
+  };
+  if(!r.adjusted(-8,-8,8,8).contains(p))return NewArea;
+  int edge=axis(p.x(),r.left(),r.right(),Left,Right) |
+           axis(p.y(),r.top(),r.bottom(),Top,Bottom);
+  return edge?edge:(r.contains(p)?MoveArea:NewArea);
+}
+void Region::updatePointer(QPointF p){
+  int h=drag?drag:hit(p);
+  auto shape=h==MoveArea?Qt::SizeAllCursor:
+             h==NewArea?Qt::CrossCursor:
+             h==Left || h==Right?Qt::SizeHorCursor:
+             h==Top || h==Bottom?Qt::SizeVerCursor:
+             h==(Left|Top) || h==(Right|Bottom)?Qt::SizeFDiagCursor:Qt::SizeBDiagCursor;
+  if(cursor().shape()!=shape)setCursor(shape);
+  highlighted=h;
 }
 void Region::layoutBar() {
   if(!peers.isEmpty() && !drag && !area.isEmpty()){
@@ -267,6 +278,24 @@ void Region::paintEvent(QPaintEvent *) {
   }
   if (!area.isEmpty() || preview) shade.addRect(r);
   p.fillPath(shade, QColor(3, 10, 19, 139));
+  if(!elements){
+    p.save();
+    p.setClipRect(frame());
+    QPen guide(QColor(160,220,255,215),1,Qt::DashLine,Qt::FlatCap);
+    guide.setDashPattern({5,4});
+    p.setPen(guide);
+    if(area.isEmpty()){
+      if(frame().contains(hover)){
+        p.drawLine(0,hover.y(),width(),hover.y());
+        p.drawLine(hover.x(),0,hover.x(),height());
+      }
+    }else{
+      p.setClipPath(shade,Qt::IntersectClip);
+      for(double x:{r.left(),r.right()})p.drawLine(QLineF(x,0,x,height()));
+      for(double y:{r.top(),r.bottom()})p.drawLine(QLineF(0,y,width(),y));
+    }
+    p.restore();
+  }
   if(preview){p.setPen(QPen(QColor("#60a5fa"),2));p.drawRect(r);}
   if (!area.isEmpty()) {
     p.setPen(QPen(QColor("#60a5fa"), 2));
@@ -274,7 +303,13 @@ void Region::paintEvent(QPaintEvent *) {
     for (auto i : {r.left(), r.center().x(), r.right()})
       for (auto j : {r.top(), r.center().y(), r.bottom()})
         if (i != r.center().x() || j != r.center().y())
-          p.fillRect(QRectF(i - 4, j - 4, 8, 8), Qt::white);
+        {
+          int id=(i==r.left()?Left:i==r.right()?Right:0) |
+                 (j==r.top()?Top:j==r.bottom()?Bottom:0);
+          bool hot=id==highlighted;
+          if(hot)p.fillRect(QRectF(i-6,j-6,12,12),QColor("#082f49"));
+          p.fillRect(QRectF(i-4,j-4,8,8),hot?QColor("#38bdf8"):QColor(Qt::white));
+        }
   }
   auto badge = [&](QRect box, QString s) {
     p.setPen(Qt::NoPen);
@@ -344,7 +379,8 @@ void Region::mousePressEvent(QMouseEvent *e) {
   track(e->position());
 }
 void Region::track(QPointF p) {
-  if(!drag && !area.isEmpty() && !peers.isEmpty()){hover=p.toPoint();return;}
+  updatePointer(p);
+  if(!drag && !area.isEmpty() && !peers.isEmpty()){hover=p.toPoint();update();return;}
   active=true;
   hover = p.toPoint();
   auto q = pixel(p);
@@ -356,13 +392,6 @@ void Region::track(QPointF p) {
       choices=found;
       proposal=choices.value(level);
     }
-    int h = hit(p);
-    setCursor(h == MoveArea             ? Qt::SizeAllCursor
-              : h == NewArea            ? Qt::CrossCursor
-              : h <= 2                  ? Qt::SizeHorCursor
-              : h == Top || h == Bottom ? Qt::SizeVerCursor
-              : h == 5 || h == 10       ? Qt::SizeFDiagCursor
-                                        : Qt::SizeBDiagCursor);
   } else if (drag == MoveArea)
     area = bounded(original.translated(d), source.size());
   else if (drag == NewArea)
@@ -393,6 +422,8 @@ void Region::mouseReleaseEvent(QMouseEvent *e) {
       share();
     }
     drag = 0;
+    updatePointer(e->position());
+    update();
     layoutBar();
   }
 }
@@ -411,7 +442,7 @@ void Region::finish(int code) {
     done(code);
 }
 void Region::keyPressEvent(QKeyEvent *e) {
-  auto propagate=qScopeGuard([this]{share();if(!area.isEmpty() && !drag) layoutBar();});
+  auto propagate=qScopeGuard([this]{updatePointer(hover);share();if(!area.isEmpty() && !drag) layoutBar();});
   if (e->key() == Qt::Key_Escape) {
     reject();
     return;
