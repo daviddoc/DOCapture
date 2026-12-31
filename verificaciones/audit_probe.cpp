@@ -1,6 +1,4 @@
-#define main docapture_entry
-#include "main.cpp"
-#undef main
+#include "editor.h"
 #include "lenstable.h"
 #include <QtTest>
 #define CHECK(x) if(!(x)){qWarning()<<"FAIL"<<#x;return 1;}

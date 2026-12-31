@@ -1,6 +1,15 @@
 # DOCapture · Estado del proyecto
 
-**31 de diciembre de 2026 · Escritorio 0.30.0 en pruebas**
+**31 de diciembre de 2026 · Escritorio 0.31.0 en pruebas**
+
+## Escritorio 0.31.0
+
+Rama desktop/0.31.0 sobre a70de54 de desktop/0.30.0. La ejecución 52 validó la base en Linux y Windows. Main continúa en 0.27.0. Android se mantiene separado. Consultar Actions, ramas, solicitudes abiertas y archivos recientes antes de continuar.
+
+- Se separaron el arranque, las operaciones de documento, las herramientas y el flujo de captura. Las pruebas usan el editor de producción sin incluir main.cpp. Véase [arquitectura](docs/ARQUITECTURA.md).
+- Una selección avisa una sola vez. Las etiquetas de las capas se sincronizan al cambiar la revisión del documento. Los resultados de compresión de sesiones caducadas se descartan en segundo plano.
+- Verificar editor-workflow, resident y el resto de CTest en cada integración. Mantener el formato .docap, la carga diferida y las advertencias de privacidad. Antes de la beta, revisar manualmente el portal de Plasma Wayland, multimonitor, cambios de dispositivo en Studio y las dos plataformas de distribución.
+- Siguiente fase prevista, consolidar la historia y la distribución de escritorio. Las ramas desde 0.28.0 se encadenan, por lo que hay que comparar la última contra main antes de integrar.
 
 ## Escritorio 0.30.0
 

@@ -1,6 +1,6 @@
-#define main docapture_entry
-#include "main.cpp"
-#undef main
+#include "editor.h"
+#include "theme.h"
+#include "region.h"
 #include <QtTest>
 #define CHECK(x) if(!(x)){qWarning()<<"FAIL"<<#x;return 1;}
 int main(int argc,char **argv){

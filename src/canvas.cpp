@@ -137,11 +137,12 @@ void Canvas::use(int t) {
   emit picked();
 }
 void Canvas::select(int i) {
-  use(Move);
+  // Notify observers once, with the final selection and style.
+  { QSignalBlocker block(this);use(Move); }
   if (i >= 0 && i < page.marks.size()) {
     selected = i;
-    ink = page.marks[i].color;
-    widthPx = page.marks[i].width;
+    ink = page.marks.at(i).color;
+    widthPx = page.marks.at(i).width;
   }
   update();
   emit picked();

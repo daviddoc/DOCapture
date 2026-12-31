@@ -1,0 +1,41 @@
+# Arquitectura de escritorio · 0.31.0
+
+## Inicio y ciclo de vida
+
+El punto de entrada en main.cpp configura la instancia única y las órdenes del proceso. Resident conserva la bandeja y los atajos. El primer acceso al editor ejecuta prepareEditor y construye los widgets. Al cerrar la ventana, Resident conserva el estado editable si se puede usar la bandeja. La salida completa sigue pasando por la confirmación del proyecto.
+
+| Archivo de src | Responsabilidad |
+|---|---|
+| main.cpp | Arranque, opciones de línea de órdenes, comprobaciones e instancia única |
+| resident.h | Bandeja, entrega de órdenes y suspensión del editor |
+| editor.h | Declaración y estado de Editor |
+| editor.cpp | Construcción de la ventana, conexiones, controles y sincronización |
+| editor_tools.cpp | Iconos, herramientas, propiedades, apariencia y diálogos de edición |
+| editor_document.cpp | Apertura, confirmación, guardado, recuperación, exportación y copia |
+| editor_capture.cpp | Monitores, series, entrega de capturas, Studio y cierre |
+| canvas.cpp y effects.cpp | Documento, historial, gestos y composición |
+| standby.h y recovery.h | Compresión en memoria y copias persistentes, respectivamente |
+
+## Invariantes de mantenimiento
+
+- Las modificaciones persistentes pasan por commit o load. Cada revisión identifica el contenido de la página en la sesión. Deshacer y rehacer recuperan sus revisiones anteriores. No modificar una marca en silencio y volver a usar la misma revisión para datos diferentes.
+- La selección actualiza la fila del inspector incluso cuando no se regeneran las etiquetas. Las etiquetas se invalidan al sustituir el documento. No se almacenan etiquetas provisionales durante un arrastre.
+- Standby solo modifica el documento en el hilo de interfaz. El trabajador consulta un contador atómico antes y después de comprimir. Si la sesión cambió, descarta el resultado. La entrega vuelve a comprobar el contador en el hilo de interfaz. Una compresión en curso puede terminar después de reabrir el editor.
+- La recuperación automática escribe revisiones independientes. Las copias y los proyectos conservan originales. Para distribuir documentos anonimizados hay que comprobar una imagen exportada.
+- El editor de producción se compila en docapture-editor y sus objetos se enlazan con la aplicación y las pruebas que lo utilizan. No incluir archivos .cpp desde una prueba. Las instrucciones históricas de 0.19 se refieren a una organización anterior.
+
+## Cómo verificar
+
+Con las dependencias de Linux indicadas en el flujo de escritorio, ejecutar desde la raíz de las fuentes.
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+cmake --build build --target bench-selection
+QT_QPA_PLATFORM=offscreen ./build/bench-selection
+```
+
+El ensayo opcional mide 100 cambios de selección síncronos con 20, 200 y 1000 pasos numerados. Descarta una tanda inicial y devuelve la mediana de siete. El repintado pendiente se procesa fuera del cronómetro. No fija un umbral de aprobación. Con DOCAPTURE_UI_PREVIEW=1 escribe selection.png en el directorio actual. Comparar máquinas, configuración y carga equivalentes.
+
+La construcción de la ventana sigue siendo extensa. Si se divide, conservar el orden de inicialización de menús, accesos directos y controles y verificar las señales antes de cambiar el comportamiento.

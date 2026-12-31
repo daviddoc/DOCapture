@@ -1,7 +1,5 @@
 // Linux only. Dedicated sandbox for the two test processes.
-#define main docapture_entry
-#include "main.cpp"
-#undef main
+#include "editor.h"
 #include <QtTest>
 #include <cstdlib>
 int main(int argc,char **argv){

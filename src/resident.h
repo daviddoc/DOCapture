@@ -1,4 +1,16 @@
 #pragma once
+#include "editor.h"
+#include "standby.h"
+#include <utility>
+
+inline QByteArray launchCommand(const QStringList &args,bool running){
+  for(const auto &name:{"editor","show","studio","record","ocr","region","repeat",
+                        "element","menu","window","active-window","capture","desktop","tray"})
+    if(args.contains(QStringLiteral("--")+QLatin1String(name)))
+      return QByteArray(name)=="editor"?QByteArray("show"):QByteArray(name);
+  return running?"show":"tray";
+}
+
 // The tray, native key registration and single-instance server remain available
 // without keeping the widget tree or any render surfaces alive.
 class Resident final:public QObject {
