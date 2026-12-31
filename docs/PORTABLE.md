@@ -1,14 +1,14 @@
-# DOCapture 0.33.1 · Una carpeta para dos sistemas
+# DOCapture 0.33.2 · Una carpeta para dos sistemas
 
 1. Extrae el ZIP conjunto en una carpeta de confianza con permiso de escritura. Si ya tenías la carpeta de Windows, conserva config, projects y captures. Cierra DOCapture desde la bandeja antes de actualizar.
-2. En Windows abre DOCapture.exe. En Linux concede permiso de ejecución al binario DOCapture-0.33.1-linux-x86_64 y ábrelo. Necesitas las bibliotecas Qt 6 y los motores Linux correspondientes. El disco debe permitir ejecutar programas.
+2. En Windows abre DOCapture.exe. En Linux concede permiso de ejecución al binario DOCapture-0.33.2-linux-x86_64 y ábrelo. Necesitas las bibliotecas Qt 6 y los motores Linux correspondientes. El disco debe permitir ejecutar programas.
 3. En el primer inicio se importan los ajustes de Windows que ya haya en config. Si hay un perfil personal de Linux, se pregunta antes de copiarlo. Se añaden valores ausentes y perfiles de Studio completos sin sustituir el destino. Windows tiene prioridad inicial cuando ambos aportan la misma clave. Después se usa el último valor guardado desde cualquiera de los sistemas.
 4. Guarda los proyectos en projects y exporta las imágenes a captures. Archivo → Recientes de la carpeta portable muestra hasta ocho archivos internos por ruta relativa. Permite borrar la lista. Si cambias la letra o el punto de montaje siguen disponibles.
 5. Sal desde la bandeja antes de desmontar o cambiar de equipo. Utiliza una sola sesión por carpeta. La sincronización simultánea entre equipos no está soportada.
 
 ## Cómo se activa
 
-Basta un archivo normal llamado portable.ini, incluso vacío, junto a ambos ejecutables. En las descargas individuales puedes crearlo manualmente. El paquete conjunto ya lo incluye. Sin él se conserva el comportamiento anterior de cada sistema. Para volver al perfil anterior cierra la aplicación y renombra el marcador. Los cambios nuevos quedan en config/shared. Los perfiles originales se conservan.
+El modo portable se activa automáticamente al ejecutar DOCapture en una carpeta con permiso de escritura. Windows conserva siempre la carpeta del lanzador. Ya no necesitas portable.ini: puedes dejar el marcador anterior o quitarlo con la aplicación cerrada. Los nuevos paquetes no lo incluyen. Los cambios quedan en config/shared. Si instalas el binario Linux en una ubicación del sistema sin permiso de escritura y no hay un perfil portable anterior, se utiliza la configuración personal. Para usar deliberadamente el perfil personal de Linux, inicia el binario con --system-profile (usa ese argumento también en los atajos). Los perfiles existentes y las recuperaciones originales se conservan.
 
 ## Qué viaja
 

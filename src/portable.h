@@ -18,11 +18,24 @@ inline QString home(){
 #endif
   return dir.absolutePath();
 }
+// Only the application entry point enables automatic mode; unit tests and
+// auxiliary executables keep their isolated profiles.
+inline bool automaticMode=false,systemProfile=false;
+inline void configure(bool automatic,bool system=false){
+  automaticMode=automatic;systemProfile=system;
+}
 // Freeze the choice for the lifetime of the process, even if the drive disappears.
 inline QString root(){
   static const QString path=[]{
     auto dir=home();
-    return QFileInfo(dir+"/portable.ini").isFile()?dir:QString();
+    if(systemProfile)return QString();
+    if(QFileInfo(dir+"/portable.ini").isFile() || (automaticMode && QFileInfo(dir+"/config/shared").isDir()))return dir;
+#ifdef Q_OS_WIN
+    if(automaticMode)return dir;
+#else
+    if(automaticMode && QFileInfo(dir).isWritable())return dir;
+#endif
+    return QString();
   }();
   return path;
 }

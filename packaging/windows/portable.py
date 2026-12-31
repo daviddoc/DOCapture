@@ -46,7 +46,6 @@ def assemble(args, root):
         for dep in re.findall(r"DLL Name:\s+(\S+)", info)
     ):
         raise ValueError("Launcher must only import Windows system libraries")
-    (root / "portable.ini").write_text("[DOCapture]\n", encoding="ascii")
     for name in DATA:
         if digest(args.data / name) != DATA[name]:
             raise ValueError(f"OCR data mismatch: {name}")

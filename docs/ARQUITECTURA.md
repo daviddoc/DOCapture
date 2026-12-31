@@ -54,3 +54,5 @@ python3 packaging/combined.py linux windows dist
 ```
 
 El ejecutable Linux usa las bibliotecas de Qt del sistema. Qt PDF se utiliza en la vista y validación de documentos, Multimedia en Studio y las capturas, Network en las descargas y la instancia única, DBus en los portales, X11 y XFixes en la ruta nativa. Los motores externos se ejecutan bajo demanda. La distribución Windows incluye los complementos de Qt, las dependencias transitivas detectadas por objdump, OCR y herramientas PDF.
+
+Desde 0.33.2 el punto de entrada habilita el perfil portable automáticamente en carpetas escribibles y los paquetes ya no incluyen el marcador. Los programas auxiliares de prueba mantienen la configuración aislada. El buscador Commands::open separa los campos en tres columnas de un QTreeWidget. La misma función conserva la puntuación y los recientes.

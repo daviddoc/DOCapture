@@ -8,6 +8,7 @@ int main(int argc, char **argv) {
   app.setQuitOnLastWindowClosed(false);
   app.setApplicationName("DOCapture");
   app.setDesktopFileName("docapture");
+  Portable::configure(true,app.arguments().contains("--system-profile"));
 #ifndef Q_OS_WIN
   if(app.arguments().contains("--install-desktop")){
     const auto root=QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
@@ -38,6 +39,39 @@ int main(int argc, char **argv) {
   }
 #endif
   const auto args = app.arguments();
+  if(args.contains("--check-portable-init")){
+    const auto root=Portable::root();
+    if(root.isEmpty() || !Portable::prepare())return 24;
+    return QFileInfo(root+"/captures").isDir() && QFileInfo(root+"/projects").isDir() &&
+      QFileInfo(root+"/config/shared").isDir() && !QFileInfo(root+"/portable.ini").exists()?0:25;
+  }
+  if(args.contains("--check-command-palette")){
+    prepareEditor();
+    Editor w(true);
+    w.resize(1200,760);
+    auto canvas=w.findChild<Canvas*>();
+    QImage background(800,450,QImage::Format_RGB32);background.fill(Qt::white);
+    canvas->load({background,{}});
+    w.show();app.processEvents();
+    auto action=w.findChild<QAction*>("searchCommands");
+    if(!action)return 26;
+    int result=27;
+    QTimer::singleShot(0,&w,[&]{
+      auto dialog=qobject_cast<QDialog*>(app.activeModalWidget());
+      if(!dialog)return;
+      auto list=dialog->findChild<QTreeWidget*>("commandResults");
+      if(list && list->columnCount()==3 && list->topLevelItemCount()>20 &&
+         list->header()->sectionSize(0)>0 && list->header()->sectionSize(1)>0 &&
+         list->header()->sectionSize(2)>0){
+        result=0;
+        if(qEnvironmentVariableIsSet("DOCAPTURE_UI_PREVIEW"))
+          dialog->grab().save("DOCapture-Comandos-"+QString(DOCAPTURE_VERSION)+".png");
+      }
+      dialog->reject();
+    });
+    action->trigger();
+    return result;
+  }
   if(args.contains("--check-portable-layout")){
     const auto root=Portable::root();
     if(root.isEmpty() || !QFileInfo(root+"/runtime/tessdata/spa.traineddata").isFile() ||

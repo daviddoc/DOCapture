@@ -40,7 +40,7 @@ def build(linux, windows, output):
         if (len(set(n.casefold() for n in names)) != len(names) or len(expected) != len(rows)
                 or set(names) != set(expected) | {"runtime/SHA256SUMS.txt"}):
             raise ValueError("Duplicate or unexpected Windows archive members")
-        required = {"DOCapture.exe", "portable.ini"} | {"runtime/" + name for name in (
+        required = {"DOCapture.exe"} | {"runtime/" + name for name in (
             "DOCapture-core.exe", "platforms/qwindows.dll", "tesseract.exe", "pdftotext.exe",
             "pdfimages.exe", "pdftoppm.exe", "tessdata/spa.traineddata", "tessdata/eng.traineddata")}
         if not required <= set(expected):

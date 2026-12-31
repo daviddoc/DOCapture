@@ -253,7 +253,19 @@ private slots:
       if(!d)return;
       auto search=d->findChild<QLineEdit*>();
       if(!search){d->close();return;}
+      auto tree=d->findChild<QTreeWidget*>("commandResults");
+      if(!tree || tree->columnCount()!=3 || tree->topLevelItemCount()!=2 ||
+         tree->headerItem()->text(0)!="Comando" ||
+         tree->headerItem()->text(1)!="Categoría" ||
+         tree->headerItem()->text(2)!="Atajo"){
+        d->reject();return;
+      }
       search->setText("elipse");
+      if(tree->topLevelItemCount()!=1 || tree->topLevelItem(0)->text(0)!="Elipse" ||
+         tree->topLevelItem(0)->text(1)!="Formas" ||
+         tree->topLevelItem(0)->text(2)!="E"){
+        d->reject();return;
+      }
       QTest::keyClick(search,Qt::Key_Return);
     });
     Commands::open(&c,{item,{"Formas","Elipse","E",[&]{++hit;}}},settings);

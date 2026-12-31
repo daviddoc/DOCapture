@@ -1,6 +1,12 @@
 # DOCapture · Estado del proyecto
 
-**31 de diciembre de 2026 · Escritorio 0.33.1 · Distribución organizada**
+**31 de diciembre de 2026 · Escritorio 0.33.2 · Interfaz y portable automático**
+
+## Escritorio 0.33.2
+
+- Buscador de comandos en tres columnas alineadas y tipografía proporcional. Se conservan búsqueda, selección, filtros y recientes. La comprobación de interfaz valida la ventana de producción.
+- Portable automático junto al ejecutable, sin portable.ini. El marcador anterior sigue reconocido. Linux admite --system-profile para mantener un perfil personal y lo usa por defecto en directorios del sistema no escribibles. Los paquetes nuevos no incluyen marcador.
+- Próximo trabajo 0.34 de interfaz. Android separado.
 
 ## Escritorio 0.33.1
 
