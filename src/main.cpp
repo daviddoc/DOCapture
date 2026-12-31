@@ -310,6 +310,24 @@ class Editor : public QMainWindow {
     refresh();Dialogs::footer(d,root,"Aplicar");
     if(d.exec())canvas->changeShadow(value);
   }
+  bool readyForOutput(){
+    if(canvas->inGesture()){
+      info("Termina el arrastre o pulsa Esc antes de continuar.");
+      return false;
+    }
+    if(canvas->doc().image.isNull()){
+      info("Captura, abre o pega una imagen antes de continuar.");
+      return false;
+    }
+    return true;
+  }
+  void copyImage(){
+    if(!readyForOutput())return;
+    const auto image=canvas->renderImage();
+    if(image.isNull()){info("No se pudo preparar la imagen. Se conserva el portapapeles.");return;}
+    qApp->clipboard()->setImage(image);
+    info("Imagen copiada");
+  }
   void contextAt(QPoint global){
     QMenu menu;
     int i=canvas->selected;
@@ -330,7 +348,7 @@ class Editor : public QMainWindow {
     }
     menu.addAction("Deshacer",this,[this]{canvas->undo();})->setEnabled(canvas->canUndo());
     menu.addAction("Rehacer",this,[this]{canvas->undo(true);})->setEnabled(canvas->canRedo());
-    menu.addAction("Copiar imagen",this,[this]{qApp->clipboard()->setImage(canvas->renderImage());});
+    menu.addAction("Copiar imagen",this,&Editor::copyImage);
     menu.addAction("Exportar…",this,[this]{save(false);});
     menu.exec(global);
   }
@@ -1394,14 +1412,10 @@ public:
     search->setProperty("permanent",true);
     connect(search,&QPushButton::clicked,this,[this]{paletteDialog();});
     top->addStretch(1);top->addWidget(search,8);top->addStretch(1);
-    auto lens=Header::decorate(flat(button(top,"Lens",[this]{TextTools::recognize(this,cfg,canvas->renderImage(),true);})),Header::Text,true);
+    auto lens=Header::decorate(flat(button(top,"Lens",[this]{if(readyForOutput())TextTools::recognize(this,cfg,canvas->renderImage(),true);})),Header::Text,true);
     lens->setToolTip("Seleccionar texto con Lens · Ctrl+Mayús+T");
 
-    auto copyBtn=flat(button(top,"Copiar",[this]{
-      if(!canvas->doc().image.isNull()){
-        qApp->clipboard()->setImage(canvas->renderImage());info("Imagen copiada");
-      }
-    },"Ctrl+C"));
+    auto copyBtn=flat(button(top,"Copiar",[this]{copyImage();},"Ctrl+C"));
     file->addAction("Guardar proyecto…",QKeySequence("Ctrl+S"),this,[this]{save(true);});
     Header::decorate(copyBtn,Header::Copy,true);
     auto exportBtn=Header::decorate(button(top,"Exportar…",[this]{save(false);},"Ctrl+Shift+S"),Header::Export,true);
@@ -1756,19 +1770,20 @@ public:
     button(organize,"Organizar",[this]{arrangeDialog();});
     button(organize,"Duplicar",[this]{canvas->duplicate();});
     textMenu->addAction("Seleccionar texto con Lens",QKeySequence("Ctrl+Shift+T"),this,[this]{
-      TextTools::recognize(this,cfg,canvas->renderImage(),true);
+      if(readyForOutput())TextTools::recognize(this,cfg,canvas->renderImage(),true);
     });
-    textMenu->addAction("Reconocer imagen…",this,[this]{TextTools::recognize(this,cfg,canvas->renderImage());});
+    textMenu->addAction("Reconocer imagen…",this,[this]{if(readyForOutput())TextTools::recognize(this,cfg,canvas->renderImage());});
     textMenu->addAction("Copiar texto",QKeySequence("Ctrl+Shift+Y"),this,[this]{
-      if(TextTools::quickCopy(this,cfg,canvas->renderImage())) info("Texto copiado");
+      if(readyForOutput() && TextTools::quickCopy(this,cfg,canvas->renderImage())) info("Texto copiado");
     });
     textMenu->addAction("Leer portapapeles",QKeySequence("Ctrl+Shift+V"),this,[this]{TextTools::clipboard(this,cfg);});
     textMenu->addSeparator();
     textMenu->addAction("Extraer texto de PDF…",this,[this]{TextTools::pdf(this,cfg);});
     textMenu->addAction("Exportar PDF buscable…",this,[this]{
+      if(!readyForOutput())return;
       auto im=canvas->renderImage();
       if(!im.isNull())TextTools::searchable(this,cfg,{},1,[&](int){return im;});
-      else info("Abre una imagen para exportarla");
+      else info("No se pudo preparar la imagen para exportarla.");
     });
     textMenu->addAction("Modelos e idiomas…",this,[this]{TextTools::models(this,cfg);});
     textMenu->addAction("Motores…",this,[this]{TextTools::engines(this,cfg);});
@@ -1838,6 +1853,7 @@ public:
     });
 
     view->addAction("Fijar imagen",QKeySequence("Ctrl+Shift+F"),this,[this]{
+      if(!readyForOutput())return;
       auto im=canvas->renderImage();
       if(!im.isNull()) (new PinWindow(im))->show();
     });

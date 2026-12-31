@@ -681,6 +681,10 @@ class Panel : public QDialog {
     if (stage != Finishing)
       finish();
   }
+  bool cameraAvailable() const {
+    const auto selected=cameras.value(cam.currentIndex()-1);
+    return !selected.isNull() && QMediaDevices::videoInputs().contains(selected);
+  }
   void beginPreview() {
     failed = false;
     output.clear();
@@ -690,9 +694,11 @@ class Panel : public QDialog {
     status.setText("Esperando permiso y fotogramas…");
     refresh();
     QAudioDevice device;
-    if (audio.currentIndex()) {
-      device = devices.at(audio.currentIndex() - 1);
-      if (!QMediaDevices::audioInputs().contains(device))
+    if(!soundOnly && cam.currentIndex()!=0 && !cameraAvailable())
+      return fail("La cámara ya no está disponible. Elige otra o selecciona Sin cámara.");
+    if (audio.currentIndex()!=0) {
+      device = devices.value(audio.currentIndex() - 1);
+      if (device.isNull() || !QMediaDevices::audioInputs().contains(device))
         return fail("La entrada de voz ya no está disponible.");
     }
     if (soundOnly && device.isNull() && !computer.isChecked())
@@ -722,7 +728,7 @@ class Panel : public QDialog {
         return;
     }
     if (usingWindow) {
-      auto item = windows.at(idx - screens.size());
+      auto item = windows.value(idx - screens.size());
       if (!item.isValid())
         return fail("La ventana ya no está disponible.");
       grab.setScreenCapture(nullptr);
@@ -1174,7 +1180,11 @@ public:
     connect(&webToggle,&QPushButton::clicked,this,[this]{
       cameraOff=!cameraOff;
       if(cameraOff){camera.stop();webFrame={};}
-      else camera.start();
+      else if(cameraAvailable())camera.start();
+      else {
+        cameraOff=true;
+        status.setText("La cámara ya no está disponible. Se mantiene la sesión sin cámara.");
+      }
       refresh();
     });
     connect(&cam,&QComboBox::currentIndexChanged,this,[this]{refresh();});
@@ -1319,6 +1329,19 @@ int checkInterface(){
   camera.fill(QColor("#116d88"));
   panel.cam.addItem("Cámara de prueba");
   panel.cam.setCurrentIndex(panel.cam.count()-1);
+  // Simulate a vanished device without opening any real input.
+  panel.beginPreview();
+  if(panel.stage!=Panel::Idle || !panel.failed || !panel.start.isEnabled() ||
+     !panel.status.text().contains("cámara"))return 10;
+  panel.cam.setCurrentIndex(0);
+  panel.audio.addItem("Entrada retirada");
+  panel.audio.setCurrentIndex(panel.audio.count()-1);
+  panel.beginPreview();
+  if(panel.stage!=Panel::Idle || !panel.failed || !panel.start.isEnabled() ||
+     !panel.status.text().contains("voz"))return 11;
+  panel.audio.setCurrentIndex(0);
+  panel.cam.setCurrentIndex(panel.cam.count()-1);
+  panel.failed=false;
   panel.latest=QVideoFrame(bg);
   panel.webFrame=QVideoFrame(camera);
   panel.stage=Panel::Previewing;

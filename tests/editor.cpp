@@ -69,6 +69,30 @@ private slots:
     QTest::mouseRelease(&picker,Qt::LeftButton,{},QPoint(140,90));
     QCOMPARE(picker.selection(),QRect(30,40,110,50));
   }
+  void largeTutorialRoundtrip(){
+    QImage bg(3840,2160,QImage::Format_RGB32);bg.fill(Qt::white);
+    Page doc{bg,{}};
+    QImage badge(96,64,QImage::Format_RGB32);badge.fill(Qt::green);
+    for(int n=0;n<200;++n){
+      QPointF origin((n%20)*180+20,(n/20)*190+20);
+      Mark mark{n%2?Arrow:Picture,origin,origin+QPointF(120,80),Qt::blue,4};
+      if(mark.type==Picture)mark.asset=badge;
+      doc.marks.append(mark);
+    }
+    c.load(doc);c.select(1);c.duplicate();c.undo();
+    QVERIFY(c.canRedo());
+    auto data=c.project();QVERIFY(!data.isEmpty());
+    Canvas reopened;QVERIFY(reopened.restore(data));
+    QCOMPARE(reopened.doc().marks.size(),200);
+    QCOMPARE(reopened.doc().marks.at(0).asset.cacheKey(),reopened.doc().marks.at(198).asset.cacheKey());
+    const auto output=reopened.renderImage();
+    QCOMPARE(output.size(),bg.size());
+    QVERIFY(output==c.renderImage());
+    QVERIFY(!reopened.restore(data.left(data.size()/2)));
+    QCOMPARE(reopened.doc().marks.size(),200);
+    QVERIFY(reopened.renderImage()==output);
+    c.undo(true);QCOMPARE(c.doc().marks.size(),201);
+  }
   void snapshots(){
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());

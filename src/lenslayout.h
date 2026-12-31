@@ -66,13 +66,34 @@ inline QList<Rows> reading(const QList<Word>& words,const Rows &rows){
 }
 inline Grid grid(const QList<Word>& words,const Rows &rows,double spacing){
   if(rows.empty() || rows.size()>3000)return {};
-  auto cuts=gutters(words,rows,qMax(3.,lineHeight(words,rows)*spacing));
+  const double gap=qMax(3.,lineHeight(words,rows)*spacing);
+  auto cuts=gutters(words,rows,gap);
+  // A merged title may bridge every gutter. Require two complete body rows
+  // before inferring columns, and never split the title into different cells.
+  bool spanning=false;
+  if(cuts.isEmpty() && rows.size()>=3 && !rows.first().isEmpty()){
+    const auto body=rows.mid(1);
+    auto candidate=gutters(words,body,gap);
+    if(!candidate.isEmpty() && candidate.size()<=99 &&
+       rows.size()*(candidate.size()+1)<=40000){
+      int support=0;
+      for(const auto &row:body){
+        QSet<int> seen;
+        for(int id:row)seen.insert(columnAt(candidate,words[id].rect.center().x()));
+        if(seen.size()==candidate.size()+1 && ++support==2)break;
+      }
+      if(support>=2){
+        cuts=std::move(candidate);
+        spanning=true;
+      }
+    }
+  }
   if(cuts.size()>99 || rows.size()*(cuts.size()+1)>40000)return {};
   Grid result;
   for(const auto &row:rows){
     QStringList cells(cuts.size()+1);
     for(int id:row){
-      auto &cell=cells[columnAt(cuts,words[id].rect.center().x())];
+      auto &cell=cells[spanning && result.isEmpty()?0:columnAt(cuts,words[id].rect.center().x())];
       if(!cell.isEmpty())cell+=' ';
       cell+=words[id].text;
     }
@@ -89,7 +110,7 @@ inline QString serialize(const Grid &data,Format format,bool header=true){
       if(format==Format::Markdown){
         cell.replace("\\","\\\\").replace("|","\\|").replace("\n","<br>");
       }else{
-        cell.replace('\t',' ').replace('\r',' ').replace('\n',' ');
+        if(format==Format::TSV)cell.replace('\t',' ').replace('\r',' ').replace('\n',' ');
         auto trimmed=cell.trimmed();
         if(!trimmed.isEmpty() && QString("=+-@").contains(trimmed[0])){
           bool numeric=false;

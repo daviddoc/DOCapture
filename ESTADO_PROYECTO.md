@@ -1,6 +1,15 @@
 # DOCapture · Estado del proyecto
 
-**31 de diciembre de 2026 · Escritorio 0.29.0 en pruebas**
+**31 de diciembre de 2026 · Escritorio 0.30.0 en pruebas**
+
+## Escritorio 0.30.0
+
+Rama desktop/0.30.0 sobre 66ad497 de desktop/0.29.0. La ejecución 51 validó la base en Linux y Windows. Main continúa en 0.27.0. Android sigue separado. Antes de integrar, comprobar Actions y las pruebas manuales de la rama más reciente.
+
+- En 0.29.0 se reprodujo una copia de datos descubiertos durante el movimiento de Cubrir, aun cancelándolo después. Se bloquean copia, Lens, OCR, PDF buscable y fijación del lienzo durante un gesto. Las copias anteriores y el historial de gestores de portapapeles pueden seguir conteniendo datos. Los proyectos y recuperaciones conservan originales.
+- Se corrigió el caso de tabla con título que impide detectar todas las columnas cuando hay evidencia suficiente en el cuerpo. CSV conserva saltos y tabulaciones. TSV mantiene la estructura de filas y columnas mediante espacios.
+- Studio comprueba si siguen disponibles la entrada de voz y la cámara elegidas. Probar también el cambio físico de dispositivos, permisos Wayland y grabaciones prolongadas.
+- Nuevas pruebas de arrastre y copia, cierre inesperado de un proceso con recuperación activa, tutorial 4K de 200 objetos y archivo truncado, selección de fuentes ausentes y tablas. La recuperación protege las revisiones ya escritas. No garantiza persistir la edición en curso al finalizar el proceso.
 
 ## Escritorio 0.29.0
 

@@ -8,9 +8,46 @@ int main(int argc,char **argv){
   QApplication app(argc,argv);
   if(app.platformName()!="offscreen")return 2;
   app.setQuitOnLastWindowClosed(false);
+  // Use a real child process so no destructor can finish the interrupted write.
+  if(app.arguments().contains("--interrupt-writer")){
+    const auto dir=app.arguments().last();
+    Recovery writer(dir);
+    Page first{QImage(640,480,QImage::Format_RGB32),{}};
+    first.image.fill(Qt::white);first.first=17;first.revision=1;
+    writer.snapshot(first);
+    for(int i=0;i<500 && QDir(dir).entryList({"*.docap"},QDir::Files).isEmpty();++i)
+      QTest::qWait(10);
+    if(QDir(dir).entryList({"*.docap"},QDir::Files).isEmpty())return 4;
+    Page next{QImage(3840,2160,QImage::Format_RGB32),{}};
+    next.image.fill(Qt::blue);next.first=18;next.revision=2;
+    writer.snapshot(next);
+    QFile ready(dir+"/ready");
+    if(!ready.open(QIODevice::WriteOnly))return 5;
+    ready.close();
+    QTest::qWait(12000);
+    return 6;
+  }
   QTemporaryDir tmp;
   if(!tmp.isValid())return 3;
   qputenv("XDG_CONFIG_HOME",tmp.path().toUtf8());
+  {
+    auto dir=tmp.filePath("crash");
+    CHECK(QDir().mkpath(dir));
+    QProcess child;
+    child.start(app.applicationFilePath(),{"-platform","offscreen","--interrupt-writer",dir});
+    CHECK(child.waitForStarted(5000));
+    for(int i=0;i<800 && !QFileInfo::exists(dir+"/ready");++i)QTest::qWait(10);
+    bool ready=QFileInfo::exists(dir+"/ready");
+    child.kill();CHECK(child.waitForFinished(5000) && ready);
+    Recovery restarted(dir);bool found=false;
+    for(const auto &path:restarted.available()){
+      QFile file(path);Canvas restored;
+      CHECK(file.open(QIODevice::ReadOnly) && restored.restore(file.readAll()));
+      found |= restored.doc().first==17 && restored.doc().image.size()==QSize(640,480);
+    }
+    CHECK(found);
+    qInfo()<<"OK abrupt shutdown: committed revision readable, no partial projects";
+  }
   prepareEditor();
   Page page{QImage(1600,1200,QImage::Format_RGB32),{}};
   page.image.fill(Qt::white);page.revision=1;

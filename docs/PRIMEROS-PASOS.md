@@ -1,4 +1,4 @@
-# DOCapture 0.29.0 · Primeros pasos
+# DOCapture 0.30.0 · Primeros pasos
 
 ## Preparar una fotografía de un documento
 
@@ -98,8 +98,8 @@ Binario ELF dinámico compilado en Debian 13 con Qt 6.8.2. Requiere bibliotecas 
 
 ```bash
 sudo apt install libqt6pdf6 libqt6multimedia6 qt6-qpa-plugins qt6-wayland qt6-image-formats-plugins libheif1 tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils pulseaudio-utils
-chmod +x DOCapture-0.29.0-linux-x86_64
-./DOCapture-0.29.0-linux-x86_64
+chmod +x DOCapture-0.30.0-linux-x86_64
+./DOCapture-0.30.0-linux-x86_64
 ```
 
 Para registrar opcionalmente el lanzador en Plasma, sitúa primero el ejecutable en su ubicación definitiva y ejecútalo con `--install-desktop`. Escribe o reemplaza la entrada `applications/docapture.desktop` y el icono `icons/hicolor/scalable/apps/docapture.svg` en la carpeta de datos del usuario, normalmente `~/.local/share`. Repite la orden si cambias la ruta. El lanzador declara la interfaz de captura de KWin. La autorización depende del escritorio.
@@ -147,6 +147,8 @@ También puedes asignar `DOCapture --window`, `DOCapture --active-window`, `DOCa
 - **F6** muestra u oculta los paneles. **F7** devuelve el foco al lienzo. **F8** abre las propiedades.
 - En el inicio puedes elegir qué capturar, abrir con Ctrl+O o pegar una imagen con Ctrl+V. Si no hay imagen en el portapapeles, verás una indicación bajo las tarjetas.
 - Para retomar la edición usa **Ctrl+S**. Para compartir una imagen o un PDF usa **Ctrl+Mayús+S**. Al estrechar el editor, la barra prioriza las etiquetas de exportar y copiar.
+- Termina el arrastre o pulsa Esc antes de copiar, fijar la imagen o reconocer texto. Así evitas compartir una cobertura desplazada a medio editar. El portapapeles conserva su contenido anterior si la copia se bloquea.
+- En tablas con un título ancho, Lens puede recuperar columnas si dos filas completas permiten inferirlas. Revisa las celdas antes de exportar. Para conservar saltos de línea y tabulaciones internos usa CSV. La copia para hojas de cálculo los sustituye por espacios.
 - En Lens puedes resaltar parte del texto reconocido en la vista previa y pulsar **Copiar fragmento**. Si quitas el resaltado, **Copiar texto** copia la selección completa de la imagen.
 - En Studio, pulsa **Vista previa**, comprueba el encuadre y los niveles y pulsa **Grabar** para elegir el archivo.
 - En ventanas estrechas el inspector se pliega para dejar espacio al lienzo. Al ampliar la ventana vuelve a aparecer. Pulsa **Inspector** para fijar su visibilidad durante la sesión. Para recuperar el ajuste automático, activa **Ver → Ajustar inspector al espacio disponible**.
