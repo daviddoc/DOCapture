@@ -1,4 +1,4 @@
-# Arquitectura de escritorio · 0.31.0
+# Arquitectura de escritorio · 0.33.0
 
 ## Inicio y ciclo de vida
 
@@ -39,3 +39,18 @@ QT_QPA_PLATFORM=offscreen ./build/bench-selection
 El ensayo opcional mide 100 cambios de selección síncronos con 20, 200 y 1000 pasos numerados. Descarta una tanda inicial y devuelve la mediana de siete. El repintado pendiente se procesa fuera del cronómetro. No fija un umbral de aprobación. Con DOCAPTURE_UI_PREVIEW=1 escribe selection.png en el directorio actual. Comparar máquinas, configuración y carga equivalentes.
 
 La construcción de la ventana sigue siendo extensa. Si se divide, conservar el orden de inicialización de menús, accesos directos y controles y verificar las señales antes de cambiar el comportamiento.
+
+## Recuperación y distribución en 0.33.0
+
+Recovery utiliza un único escritor por documento y conserva la revisión más reciente que llega durante una escritura. Las copias rotan entre tres archivos. Si la plataforma impide sustituir uno de los archivos ya confirmados de esta sesión, se intenta otra posición de la rotación, como máximo una vez por posición. La serialización se reutiliza. No se repite una escritura incompleta. La generación se comprueba antes de confirmar para que un descarte no reactive una copia. Si se agotan las posiciones se mantiene el aviso de fallo.
+
+La prueba recovery-files fuerza una sustitución bloqueada con un lector de Windows o un directorio en Linux. Interrumpe además un proceso antes de confirmar QSaveFile. En Linux recovery-restart comprueba el ciclo de recuperación con el editor, el guardado y la limpieza tras finalizar de forma abrupta el proceso escritor.
+
+Portable centraliza configuración, migración y rutas relativas. El proceso de distribución conserva por separado el binario de Linux y el ZIP de Windows. packaging/combined.py exige archivos de la versión indicada en CMake, valida manifiestos y combina los paquetes con portable.ini y la guía de uso. La tarea combined usa ambos artefactos de la misma ejecución. Para reproducirla con los dos artefactos de Actions ya extraídos se necesita Python 3.11 o posterior.
+
+```bash
+python3 packaging/combined.py linux windows dist
+(cd dist && sha256sum -c SHA256SUMS-combined.txt)
+```
+
+El ejecutable Linux usa las bibliotecas de Qt del sistema. Qt PDF se utiliza en la vista y validación de documentos, Multimedia en Studio y las capturas, Network en las descargas y la instancia única, DBus en los portales, X11 y XFixes en la ruta nativa. Los motores externos se ejecutan bajo demanda. La distribución Windows incluye los complementos de Qt, las dependencias transitivas detectadas por objdump, OCR y herramientas PDF.

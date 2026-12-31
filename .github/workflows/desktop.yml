@@ -173,3 +173,34 @@ jobs:
           name: DOCapture-Windows-portable
           path: dist/
           if-no-files-found: error
+  combined:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: DOCapture-Linux
+          path: linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: DOCapture-Windows-portable
+          path: windows
+      - name: Validar y combinar los dos paquetes del mismo commit
+        run: |
+          python3 packaging/combined.py linux windows dist
+          cd dist
+          sha256sum -c SHA256SUMS-combined.txt
+          unzip -q DOCapture-*.zip -d ../extraido
+          cd ../extraido
+          test -f portable.ini
+          test -x DOCapture-*-linux-x86_64
+          sha256sum --quiet -c SHA256SUMS.txt
+          sha256sum --quiet -c SHA256SUMS-linux.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DOCapture-Linux-Windows-portable
+          path: dist/*
+          compression-level: 0
+          if-no-files-found: error

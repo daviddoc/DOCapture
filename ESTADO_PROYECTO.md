@@ -1,6 +1,15 @@
 # DOCapture · Estado del proyecto
 
-**31 de diciembre de 2026 · Escritorio 0.32.0 en pruebas**
+**31 de diciembre de 2026 · Escritorio 0.33.0 · Consolidación**
+
+## Escritorio 0.33.0
+
+La rama desktop/0.33.0 parte de 0783520 e integra el trabajo de 0.28 a 0.32. La base anterior de main era 9d01a0a. Las solicitudes #2 a #7 se cerraron después de comprobar que sus commits ya pertenecían a main. Para confirmar la integración consulta el historial de main y la última ejecución de DOCapture Desktop. Android continúa separado.
+
+- [Arquitectura](docs/ARQUITECTURA.md) y [paquete compartido](docs/PORTABLE.md). El empaquetado valida ambos artefactos, sus versiones y los archivos internos, sin incluir perfiles de usuario.
+- La recuperación evita perder una revisión si un lector bloquea la copia más antigua. Revisar las pruebas recovery-files, recovery-restart, editor, audit-regressions y portable. No se ha establecido que el bloqueo fuera la única causa de los fallos de la ejecución 54.
+- Mantener la compatibilidad con .docacap y .docap y las advertencias sobre originales. No hay migración de formato.
+- Próximo trabajo propuesto para 0.34, auditoría de interfaz y flujos. Pendientes las pruebas con dos equipos en una misma unidad física, permisos reales de Plasma Wayland, multimonitor y grabaciones prolongadas.
 
 ## Escritorio 0.32.0
 

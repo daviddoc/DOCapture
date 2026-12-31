@@ -1,12 +1,17 @@
 # DOCapture
 
-Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.32.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
+Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.33.0 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Modo portable compartido para Linux y Windows](docs/PORTABLE.md)
 - [Estado técnico, verificaciones y siguiente versión](ESTADO_PROYECTO.md)
 - [Primeros pasos, atajos y configuración de OCR](docs/PRIMEROS-PASOS.md)
 - [Plan de desarrollo](docs/PLAN.md)
 - [Diseño de DOCapture Studio](docs/STUDIO.md)
+
+## Consolidación 0.33.0
+
+La recuperación automática puede utilizar otra copia si un lector impide actualizar la más antigua. Se comprueban los guardados interrumpidos y la reapertura del documento. Consulta el [procedimiento de distribución](docs/ARQUITECTURA.md) para generar el ZIP conjunto sin incluir preferencias personales.
+
 - [Compilaciones de escritorio](../../actions/workflows/desktop.yml)
 
 ## Preparar documento 0.26.0
@@ -77,8 +82,8 @@ Binario ELF dinámico compilado en Debian 13 con Qt 6.8.2. Requiere bibliotecas 
 
 ```bash
 sudo apt install libqt6pdf6 libqt6multimedia6 qt6-qpa-plugins qt6-wayland qt6-image-formats-plugins libheif1 tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils pulseaudio-utils
-chmod +x DOCapture-0.32.0-linux-x86_64
-./DOCapture-0.32.0-linux-x86_64
+chmod +x DOCapture-0.33.0-linux-x86_64
+./DOCapture-0.33.0-linux-x86_64
 ```
 
 Para registrar opcionalmente el lanzador en Plasma, sitúa primero el ejecutable en su ubicación definitiva y ejecútalo con `--install-desktop`. Escribe o reemplaza la entrada `applications/docapture.desktop` y el icono `icons/hicolor/scalable/apps/docapture.svg` en la carpeta de datos del usuario, normalmente `~/.local/share`. Repite la orden si cambias la ruta. El lanzador declara la interfaz de captura de KWin. La autorización depende del escritorio.

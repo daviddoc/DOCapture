@@ -47,25 +47,42 @@ public:
     pending=true;
     pool.start([this,epoch=generation,copy=page]() mutable {
       for(;;){
-        QString path;
-        {
-          QMutexLocker guard(&lock);
-          if(epoch!=generation)return;
-          path=QDir(dir).absoluteFilePath(QString("recovery-%1-%2.docap").arg(session).arg(slot));
-          if(!current.contains(path))current<<path;
-        }
-        auto bytes=Canvas::encode(copy);
-        QSaveFile out(path);
-        bool ok=!bytes.isEmpty() && QDir().mkpath(dir) && out.open(QIODevice::WriteOnly);
+        const auto bytes=Canvas::encode(copy);
+        bool ok=false;
+        // A Windows reader can deny replacement of the oldest copy. Only
+        // retry occupied slots. Never retry a failed write on a full disk.
+        for(int attempt=0;attempt<3 && !bytes.isEmpty();++attempt){
+          QString path;
+          {
+            QMutexLocker guard(&lock);
+            if(epoch!=generation)return;
+            path=QDir(dir).absoluteFilePath(QString("recovery-%1-%2.docap").arg(session).arg(slot));
+          }
+          QSaveFile out(path);
+          if(!QDir().mkpath(dir))break;
+          if(out.open(QIODevice::WriteOnly)){
 #ifndef Q_OS_WIN
-        if(ok)ok=out.setPermissions(QFile::ReadOwner|QFile::WriteOwner);
+            if(!out.setPermissions(QFile::ReadOwner|QFile::WriteOwner))break;
 #endif
-        if(ok)ok=out.write(bytes)==bytes.size();
+            if(out.write(bytes)!=bytes.size())break;
+            QMutexLocker guard(&lock);
+            if(epoch!=generation)return;
+            if(out.commit()){
+              if(!current.contains(path))current<<path;
+              slot=(slot+1)%3;
+              ok=true;
+              break;
+            }
+          }
+          QMutexLocker guard(&lock);
+          if(epoch!=generation)return;
+          if(!current.contains(path) || !QFileInfo::exists(path))break;
+          slot=(slot+1)%3;
+        }
         {
           QMutexLocker guard(&lock);
           if(epoch!=generation)return;
-          if(ok)ok=out.commit();
-          if(ok){slot=(slot+1)%3;last=copy.revision;}
+          if(ok)last=copy.revision;
           else QMetaObject::invokeMethod(this,[this,epoch]{
             if(epoch==generation && warning)
               warning("No se pudo crear la copia de recuperación. Comprueba el espacio, los permisos y el tamaño.");

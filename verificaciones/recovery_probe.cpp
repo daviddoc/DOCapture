@@ -14,6 +14,7 @@ int main(int argc,char **argv){
     QProcess writer;
     auto env=QProcessEnvironment::systemEnvironment();
     env.insert("XDG_CONFIG_HOME",tmp.path());
+    env.insert("QT_QPA_PLATFORM","offscreen");
     writer.setProcessEnvironment(env);
     writer.start(app.applicationFilePath(),QStringList{"--writer"});
     if(!writer.waitForFinished(18000)||writer.exitCode()!=42)return 4;
