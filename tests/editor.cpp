@@ -258,13 +258,13 @@ private slots:
          tree->headerItem()->text(0)!="Comando" ||
          tree->headerItem()->text(1)!="Categoría" ||
          tree->headerItem()->text(2)!="Atajo"){
-        d->reject();return;
+        d->close();return;
       }
       search->setText("elipse");
       if(tree->topLevelItemCount()!=1 || tree->topLevelItem(0)->text(0)!="Elipse" ||
          tree->topLevelItem(0)->text(1)!="Formas" ||
          tree->topLevelItem(0)->text(2)!="E"){
-        d->reject();return;
+        d->close();return;
       }
       QTest::keyClick(search,Qt::Key_Return);
     });
