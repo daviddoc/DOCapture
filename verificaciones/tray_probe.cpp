@@ -1,4 +1,5 @@
 #include "resident.h"
+#include "region.h"
 #include <QtTest>
 #define CHECK(x) if(!(x)){qWarning()<<"FAIL"<<#x;return 1;}
 void metrics(QString name){
@@ -18,11 +19,32 @@ int main(int argc,char **argv){
  CHECK(launchCommand({"DOCapture","--tray"},true)=="tray");
  CHECK(launchCommand({"DOCapture","--editor"},false)=="show");
  CHECK(launchCommand({"DOCapture","--region"},false)=="region");
+ for(QString flag:{"scroll","menu","window","element","repeat","desktop","ocr","active-window"}){
+   CHECK(launchCommand({"DOCapture","--"+flag},true)==flag.toLatin1());
+ }
  Resident service(true);
  service.invoke(launchCommand({"DOCapture"},false));CHECK(!service.active() && !app.property("editorPrepared").toBool());metrics("cold tray");
  service.invoke("show");QTest::qWait(100);metrics("empty");
  QPointer<Editor> was=service.active();
  was->close();QTest::qWait(150);CHECK(!was&&!service.active());metrics("empty tray");
+ QTimer::singleShot(60,[]{if(auto d=qApp->activeModalWidget())d->close();});
+ service.invoke("scroll");
+ CHECK(service.active());
+ QTest::qWait(150);
+ CHECK(!service.active());
+ service.invoke("region");
+ CHECK(service.active() && service.active()->isHidden());
+ QImage sample(80,60,QImage::Format_RGB32);sample.fill(Qt::cyan);
+ service.active()->deliver(Region::Copy,sample,{});
+ CHECK(service.active()->isHidden());
+ QTest::qWait(150);
+ CHECK(!service.active() && app.clipboard()->image().size()==sample.size());
+ service.invoke("region");
+ auto capture=service.active()->findChild<Capture*>();
+ CHECK(capture);
+ capture->cancelled=true;capture->ready({},"Cancel");
+ QTest::qWait(150);
+ CHECK(!service.active());
  service.invoke("show");
  auto canvas=[&]{return service.active()->findChild<Canvas*>();};
  auto c=canvas(); CHECK(c);

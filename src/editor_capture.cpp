@@ -61,6 +61,7 @@ void Editor::reviewSeries(QString reason,bool resume){
     }
     auto image=series->image();
     series.reset();
+    if(choice!=ScrollShot::Edit && fromTray){cancelSelection();return;}
     busy=false;
     reveal();
     if(choice==ScrollShot::Edit)loadCapture(image,"Captura con desplazamiento");
@@ -101,9 +102,19 @@ QByteArray Editor::captureSource() const {
   return key;
 }
 
+void Editor::cancelSelection(){
+  busy=false;
+  pending=0;
+  if(std::exchange(fromTray,false) && trayAvailable())background();
+  else {reveal();info("Selección cancelada");}
+}
+
 void Editor::deliver(int action, QImage img, QString msg) {
   busy = false;
-  reveal();
+  bool quiet=std::exchange(fromTray,false) && trayAvailable() &&
+             (action==Region::Copy || action==Region::Pin || action==Region::QuickText);
+  if(!quiet)reveal();
+  auto finish=qScopeGuard([&]{if(quiet && !isVisible())background();});
   if (action == Region::Copy) {
     qApp->clipboard()->setImage(img);
     info("Región copiada");
@@ -208,6 +219,7 @@ void Editor::take(bool crop, bool quick, bool desktop, Request kind) {
   if (busy || QApplication::activeModalWidget())
     return;
 
+  fromTray=isHidden() && trayAvailable();
   busy = true;
   request=kind;
   if(kind==Repeat && (lastRect.isEmpty() || lastSource.isEmpty() || !lastTarget)){
@@ -220,7 +232,10 @@ void Editor::take(bool crop, bool quick, bool desktop, Request kind) {
   quickRegion = quick;
   hide();
   int wait=kind==Popup?qMax(3,delay->value()):delay->value();
-  QTimer::singleShot(300 + 1000 * wait, this, [this,desktop,kind] {
+  // Leave time for the native tray menu to disappear. A visible editor
+  // or a window capture still needs the compositor to restore focus.
+  int settle=fromTray && !wait && (kind==Normal || kind==Repeat || kind==Element)?120:300;
+  QTimer::singleShot(settle + 1000 * wait, this, [this,desktop,kind] {
     if(kind==Repeat){
       target=lastTarget;
       activeMode=lastMode;
@@ -250,7 +265,7 @@ void Editor::take(bool crop, bool quick, bool desktop, Request kind) {
     target = s ? s : qApp->primaryScreen();
     activeMode=desktop?Capture::Desktop:mode();
     if(kind==Scrolling && activeMode==Capture::Interactive)activeMode=Capture::Standard;
-    cap.grab(target,kind!=Scrolling && cursor->isChecked(),activeMode);
+    cap.grab(target,kind!=Scrolling && cursor->isChecked(),activeMode,afterCrop);
   });
 }
 

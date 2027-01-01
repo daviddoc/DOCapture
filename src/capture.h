@@ -22,9 +22,10 @@ public:
   static bool kdeDirect();
   QString capturedOutput;
   void stopRapid();
+  bool cancelled=false;
   bool portalImage=false, unknownSource=false;
   void grabWindow(bool choose,bool cursor);
-  void grab(QScreen *screen, bool cursor, int waylandMode = Automatic);
+  void grab(QScreen *screen, bool cursor, int waylandMode = Automatic, bool selectingRegion=false);
   bool directImage = false;
 public slots:
   void response(uint code, const QVariantMap &data);

@@ -5,7 +5,7 @@
 
 inline QByteArray launchCommand(const QStringList &args,bool running){
   for(const auto &name:{"editor","show","studio","record","ocr","region","repeat",
-                        "element","menu","window","active-window","capture","desktop","tray"})
+                        "element","menu","scroll","window","active-window","capture","desktop","tray"})
     if(args.contains(QStringLiteral("--")+QLatin1String(name)))
       return QByteArray(name)=="editor"?QByteArray("show"):QByteArray(name);
   return running?"show":"tray";
@@ -120,6 +120,14 @@ public:
     action("Repetir última región","repeat");
     action("Elegir ventana…","window");
     action("Capturar escritorio","desktop");
+    auto more=menu.addMenu("Más capturas");
+    auto extra=[this,more](QString label,QByteArray command){
+      more->addAction(label,this,[this,command]{invoke(command);});
+    };
+    if(!Capture::portal() || Capture::kdeDirect())extra("Ventana activa","active-window");
+    extra("Menú emergente · mínimo 3 s","menu");
+    extra("Elemento de interfaz…","element");
+    extra("Con desplazamiento…","scroll");
     action("Copiar texto de una región","ocr");
 
     endSession=menu.addAction("Detener sesión rápida",this,[this]{if(editor)editor->cap.stopRapid();});
@@ -185,6 +193,12 @@ public:
     else if(c=="ocr")e.take(true,true);
     else if(c=="desktop")e.take(false,false,true);
     else if(c=="repeat")e.take(false,false,false,Editor::Repeat);
+    else if(c=="scroll"){
+      if(e.busy || qApp->activeModalWidget())return;
+      auto action=e.findChild<QAction*>("scrollCapture");
+      if(action)action->trigger();
+      if(e.isHidden() && !e.busy && !e.studio)e.background();
+    }
     else if(c=="element")e.take(true,false,true,Editor::Element);
     else if(c=="menu")e.take(true,false,true,Editor::Popup);
     else if(c=="window")e.take(false,false,false,Editor::ChooseWindow);

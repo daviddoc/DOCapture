@@ -213,6 +213,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
     start.exec();
     if(start.clickedButton()==go)take(true,false,false,Scrolling);
   });
+  scrollArea->setObjectName("scrollCapture");
   captures->addAction("Todas las pantallas",this,[this]{take(false,false,true);});
   captures->addSeparator();
   if(!Capture::portal() || Capture::kdeDirect())
@@ -526,18 +527,60 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
     keys->hide();
     refresh->hide();
     shortcut->hide();
-    auto help=new QLabel("Para capturar una región desde la bandeja, asigna este comando a un atajo global en los ajustes de tu escritorio.");
-    help->setWordWrap(true);
-    box->addWidget(help);
-    auto copyCommand=new QPushButton("Copiar comando de región");
-    copyCommand->setToolTip(QCoreApplication::applicationFilePath()+" --region");
-    connect(copyCommand,&QPushButton::clicked,this,[copyCommand]{
+    box->addWidget(Dialogs::label("Atajos del escritorio","subhead"));
+    box->addWidget(Dialogs::label("Elige una acción y pega el comando en los ajustes de atajos de tu escritorio. Si mueves el ejecutable, actualiza el comando."));
+    auto commands=new QComboBox;
+    commands->setAccessibleName("Acción para el atajo del escritorio");
+    commands->addItem("Capturar región","--region");
+    commands->addItem("Repetir última región","--repeat");
+    commands->addItem("Elegir ventana","--window");
+    if(Capture::kdeDirect())commands->addItem("Ventana activa","--active-window");
+    commands->addItem("Todas las pantallas","--desktop");
+    commands->addItem("Menú emergente","--menu");
+    commands->addItem("Elemento de interfaz","--element");
+    commands->addItem("Con desplazamiento","--scroll");
+    commands->addItem("Copiar texto de una región","--ocr");
+    box->addWidget(commands);
+    auto command=new QLineEdit;
+    command->setReadOnly(true);
+    command->setAccessibleName("Comando de captura");
+    auto copyCommand=new QPushButton("Copiar comando");
+    auto refreshCommand=[commands,command,copyCommand]{
       auto path=QCoreApplication::applicationFilePath();
       path.replace("'","'\\''");
-      qApp->clipboard()->setText("'"+path+"' --region");
+      command->setText("'"+path+"' "+commands->currentData().toString());
+      command->setToolTip(command->text());
+      copyCommand->setText("Copiar comando");
+    };
+    connect(commands,&QComboBox::currentIndexChanged,command,refreshCommand);
+    refreshCommand();
+    connect(copyCommand,&QPushButton::clicked,this,[command,copyCommand]{
+      qApp->clipboard()->setText(command->text());
       copyCommand->setText("Comando copiado");
     });
+    box->addWidget(command);
     box->addWidget(copyCommand);
+#ifdef Q_OS_LINUX
+    if(qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains("KDE",Qt::CaseInsensitive)){
+      auto install=new QPushButton("Registrar lanzador en Plasma…");
+      box->addWidget(install);
+      connect(install,&QPushButton::clicked,options,[options,install]{
+        if(QMessageBox::question(options,"Integración con Plasma",
+          "Se crearán o reemplazarán el lanzador y el icono de DOCapture en la carpeta de datos de tu usuario. Si mueves el programa, vuelve a registrarlo. ¿Continuar?",
+          QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
+        auto job=new QProcess(install);
+        install->setEnabled(false);
+        auto done=[install,job](bool ok){
+          install->setEnabled(true);
+          install->setText(ok?"Lanzador registrado · Actualizar…":"Error al registrar · Reintentar…");
+          job->deleteLater();
+        };
+        connect(job,&QProcess::finished,install,[done](int code,QProcess::ExitStatus status){done(code==0 && status==QProcess::NormalExit);});
+        connect(job,&QProcess::errorOccurred,install,[done](QProcess::ProcessError e){if(e==QProcess::FailedToStart)done(false);});
+        job->start(QCoreApplication::applicationFilePath(),QStringList{"--install-desktop"});
+      });
+    }
+#endif
   }
   box->addStretch();
   button(grabRoot,"Listo",[options]{options->accept();})->setObjectName("primary");
@@ -852,6 +895,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
       return;
     }
     if (img.isNull()) {
+      if(cap.cancelled){cancelSelection();return;}
       pending = 0;
       busy = false;
       reveal();
@@ -859,6 +903,10 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
       return;
     }
     img.setDevicePixelRatio(1);
+    // A non-interactive portal fallback returns the workspace. Repeat it
+    // through the same portal instead of switching back to the active screen.
+    if(afterCrop && !pending && activeMode==Capture::Automatic && cap.portalImage && !cap.unknownSource)
+      activeMode=Capture::Standard;
     const auto source=captureSource();
     const bool same=repeatable(source,lastSource,img.size(),lastSize,lastRect);
     if (pending) {
@@ -898,9 +946,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
     if (quickRegion && action == Region::Edit)
       action = Region::QuickText;
     if (action == QDialog::Rejected) {
-      busy = false;
-      reveal();
-      info("Selección cancelada");
+      cancelSelection();
       return;
     }
     lastRect = picker.selection();

@@ -162,7 +162,8 @@ void Capture::portalShot(bool interactive) {
     });
 #endif
 }
-void Capture::grab(QScreen *screen, bool cursor, int waylandMode) {
+void Capture::grab(QScreen *screen, bool cursor, int waylandMode, bool selectingRegion) {
+  cancelled=false;
   directImage=false;
   portalImage=unknownSource=false;
   capturedOutput.clear();
@@ -191,24 +192,24 @@ void Capture::grab(QScreen *screen, bool cursor, int waylandMode) {
     if((!kwinUnavailable || specific) && kdeDirect()){
       auto job=new KdeCapture(this);
       job->start(specific?screen->name():QString(),waylandMode==Desktop,cursor,
-          [this,specific,waylandMode](QImage image,QString output,QString error){
+          [this,specific,waylandMode,selectingRegion](QImage image,QString output,QString error){
         if(!image.isNull()){
           capturedOutput=output;
           emit ready(image,{});
           return;
         }
-        if(error.endsWith("Cancelled")) {emit ready({},"Captura cancelada.");return;}
+        if(error.endsWith("Cancelled")) {cancelled=true;emit ready({},"Captura cancelada.");return;}
         if(specific) {
           emit ready({},"No se pudo capturar ese monitor con KWin. Elige Sesión rápida o Selector del sistema.");
           return;
         }
         kwinUnavailable=true;
-        portalShot(waylandMode!=Desktop && qApp->screens().size()>1);
+        portalShot(!selectingRegion && waylandMode!=Desktop && qApp->screens().size()>1);
       });
       return;
     }
     if(specific) {emit ready({},"KWin no está disponible.");return;}
-    return portalShot(kwinUnavailable && waylandMode!=Desktop && qApp->screens().size()>1);
+    return portalShot(!selectingRegion && kwinUnavailable && waylandMode!=Desktop && qApp->screens().size()>1);
   }
 #endif
   if (!screen) {
@@ -312,6 +313,7 @@ void Capture::response(uint code, const QVariantMap &data) {
                                            SLOT(response(uint, QVariantMap)));
   requestPath.clear();
   if (code) {
+    cancelled=code==1;
     emit ready({}, code == 1
                        ? "Captura cancelada"
                        : data.value("error", "Error del portal").toString());
@@ -326,6 +328,7 @@ void Capture::response(uint code, const QVariantMap &data) {
 }
 
 void Capture::grabWindow(bool choose,bool cursor) {
+  cancelled=false;portalImage=false;
   capturedOutput.clear();
   directImage=true;
   unknownSource=true;
@@ -334,7 +337,7 @@ void Capture::grabWindow(bool choose,bool cursor) {
     if(!kdeDirect()) return portalShot(true);
     auto job=new KdeCapture(this);
     job->start({},false,cursor,[this](QImage img,QString,QString err){
-      if(err.endsWith("Cancelled")) return emit ready({},"Selección cancelada.");
+      if(err.endsWith("Cancelled")) {cancelled=true;emit ready({},"Selección cancelada.");return;}
       if(img.isNull()) return emit ready({},"KWin no pudo capturar la ventana. Prueba el selector del sistema.");
       emit ready(img,{});
     },choose?2:1);
@@ -425,5 +428,6 @@ void Capture::grabWindow(bool choose,bool cursor) {
   stream.stop();
   session.setVideoSink(nullptr);
   delete sink;
+  cancelled=!accepted;
   emit ready(accepted?image:QImage(),accepted?"":"Selección cancelada.");
 }

@@ -121,6 +121,8 @@ Abre **Archivo → Modos de captura** o pulsa la flecha junto a **Capturar**. El
 
 En KDE, crea un atajo de comando en Preferencias del sistema → Teclado → Atajos y escribe `DOCapture --repeat` para repetir sin traer el editor al frente. Mantén DOCapture abierto o en la bandeja. Si el binario no está en el PATH, sustituye DOCapture por la ruta completa del ejecutable. En Windows y X11, elige la acción del atajo global en Opciones de captura.
 
+En Wayland abre Opciones de captura y elige una acción en Atajos del escritorio. Copia el comando y asígnalo en los ajustes del sistema. En Plasma puedes registrar el lanzador opcionalmente desde allí. El modo portable por sí solo no instala nada. El argumento `--scroll` abre las instrucciones de captura con desplazamiento.
+
 También puedes asignar `DOCapture --window`, `DOCapture --active-window`, `DOCapture --menu` o `DOCapture --element`. En Wayland sin integración de KWin las órdenes de ventana abren el selector del sistema. Para usar la integración de KWin en Kubuntu, usa `--install-desktop`.
 
 ## Paneles, temas y recuperación en 0.19.1

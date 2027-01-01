@@ -1,6 +1,10 @@
 # DOCapture · Estado del proyecto
 
-**1 de enero de 2027 · Escritorio 0.34.1 · Navegación y preferencias**
+**1 de enero de 2027 · Escritorio 0.35.0 · Integración del escritorio**
+
+0.34.1 integrada en main. Bandeja con Más capturas, --scroll y retorno en segundo plano al copiar, fijar o cancelar. En Wayland se elige el comando por acción. Registro opcional del lanzador Plasma con confirmación. Sin asignación automática de teclas. La espera inicial en bandeja sin retardo para región, escritorio, elemento y repetición baja a 120 ms. Pendiente comprobar permisos y tiempos reales de composición en Plasma y Windows, y escalas mixtas.
+
+## Escritorio 0.34.1 · Navegación y preferencias
 
 Ctrl+, abre Preferencias. Atajos filtra herramientas sin distinguir acentos y avisa de conflictos antes de guardar. F9 devuelve el foco a herramientas. Lens incorpora F6 y zoom por teclado. Studio ofrece Alt+1 a Alt+6. Se conservan las preferencias y el formato de proyecto. Pendientes las pruebas con teclado físico, lectores de pantalla y escalas mixtas.
 

@@ -7,14 +7,14 @@ Icon=docapture
 Categories=Graphics;Utility;
 Terminal=false
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
-Actions=Editor;Tray;Region;Repeat;Window;Popup;Screen;Studio;Record;
+Actions=Editor;Tray;Region;Repeat;Window;Popup;Screen;Desktop;Element;Scroll;OCR;Studio;Record;
 
 [Desktop Action Region]
 Name=Capturar región
 Exec=DOCapture --region
 
 [Desktop Action Screen]
-Name=Capturar monitor
+Name=Captura habitual
 Exec=DOCapture --capture
 
 [Desktop Action Studio]
@@ -44,3 +44,19 @@ Exec=DOCapture --tray
 [Desktop Action Editor]
 Name=Abrir editor
 Exec=DOCapture --editor
+
+[Desktop Action Desktop]
+Name=Capturar todas las pantallas
+Exec=DOCapture --desktop
+
+[Desktop Action Element]
+Name=Capturar elemento de interfaz
+Exec=DOCapture --element
+
+[Desktop Action Scroll]
+Name=Capturar con desplazamiento
+Exec=DOCapture --scroll
+
+[Desktop Action OCR]
+Name=Copiar texto de una región
+Exec=DOCapture --ocr

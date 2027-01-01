@@ -46,6 +46,8 @@ class Editor : public QMainWindow {
   QPointer<QDialog> studio;
   quint64 savedRevision=0;
   bool dirty = false, busy = false;
+  bool fromTray=false;
+  void cancelSelection();
   QStringList names = {"Mover",      "Recortar", "Flecha",    "Rectángulo",
                        "Elipse",     "Paso",     "Texto",     "Lápiz",
                        "Cubrir",     "Resaltar", "Bocadillo", "Pixelar",
