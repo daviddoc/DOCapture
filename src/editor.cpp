@@ -727,7 +727,8 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   auto quickLink=[&](QAction *action,QString label,QString tip){
     auto b=new QPushButton(label);
     b->setObjectName("homeAction");
-    b->setMinimumHeight(36);
+    b->setStyleSheet("QPushButton#homeAction { min-height:26px; }");
+    b->setSizePolicy(QSizePolicy::Minimum,QSizePolicy::Fixed);
     b->setToolTip(tip);
     b->setAccessibleDescription(tip);
     b->setCursor(Qt::PointingHandCursor);
@@ -924,6 +925,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   file->addAction("Salir",QKeySequence("Ctrl+Q"),this,[this]{exitApplication();});
   for(auto menu:mainMenu->findChildren<QMenu*>())
     for(auto a:menu->actions())if(!a->shortcut().isEmpty())addAction(a);
+  if(!actions().contains(selectArea))addAction(selectArea);
   sync();
   if (testing)
     return;
@@ -961,11 +963,13 @@ bool Editor::checkInterface() {
   for(auto b:centralWidget()->findChildren<QPushButton*>(Qt::FindDirectChildrenOnly))
     if(b->isVisible() && b->property("caption").isValid() && b->text().isEmpty())return false;
   auto regionAction=findChild<QAction*>("selectRegion");
+  log<<"Region action "<<bool(regionAction)<<" registered "<<actions().contains(regionAction)<<Qt::endl;
   if(!regionAction || !actions().contains(regionAction) ||
      regionAction->shortcut()!=QKeySequence("Ctrl+Shift+N"))return false;
   int cards=0,links=0;
   for(auto button:home->findChildren<QAbstractButton*>()){
     bool secondary=button->objectName()=="homeAction";
+    log<<button->text()<<" "<<button->width()<<" x "<<button->height()<<" need "<<button->sizeHint().width()<<Qt::endl;
     if(secondary)++links;else ++cards;
     if(button->height()<(secondary?36:130) || button->width()<button->sizeHint().width()
        || !home->rect().contains(button->geometry()))return false;
