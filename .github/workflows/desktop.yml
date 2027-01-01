@@ -222,7 +222,11 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.publish) ||
+       (github.event_name == 'push' && github.event.before == '9c26b71dcf51f13ebfcf83af746f535bc50e03c3' &&
+        startsWith(github.event.head_commit.message, 'Publicar DOCapture v0.36.1 · escritorio')))
     needs: combined
     runs-on: ubuntu-24.04
     permissions:
@@ -258,3 +262,27 @@ jobs:
           (cd assets && sha256sum DOCapture-* > SHA256SUMS.txt)
           git archive --format=zip -o "assets/DOCapture-$v-fuentes.zip" HEAD
           gh release create "v$v" assets/* --title "DOCapture $v" --target "$GITHUB_SHA" --notes-file docs/RELEASE.md --latest
+
+      - name: Verificar la publicación desde el canal público de actualizaciones
+        run: |
+          set -euo pipefail
+          v=$(awk '/^project\(DOCapture VERSION /{print $3}' CMakeLists.txt)
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest"
+          for i in {1..10}; do
+            if curl -fsSL "$api" -o latest.json && jq -e --arg tag "v$v" '.tag_name==$tag and .draft==false and .prerelease==false' latest.json; then
+              break
+            fi
+            sleep 6
+          done
+          mkdir received
+          for f in assets/*; do
+            name=$(basename "$f")
+            url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$v/$name"
+            hash=$(sha256sum "$f" | cut -d' ' -f1)
+            jq -e --arg tag "v$v" --arg url "$url" --arg digest "sha256:$hash" --argjson size "$(stat -c%s "$f")" \
+              '.tag_name==$tag and .draft==false and .prerelease==false and any(.assets[]; .browser_download_url==$url and .digest==$digest and .size==$size)' latest.json
+            curl -fsSL --retry 3 "$url" -o "received/$name"
+            cmp "$f" "received/$name"
+            echo "OK $name $hash"
+          done
+          (cd received && sha256sum -c SHA256SUMS.txt)
