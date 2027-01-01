@@ -910,6 +910,21 @@ QByteArray Canvas::encode(const Page &page) {
       .toJson(QJsonDocument::Compact);
   return bytes.size()<=maxProjectBytes ? bytes : QByteArray{};
 }
+QByteArray Canvas::flattenedProject() const {
+  if(inGesture() || page.image.isNull())return {};
+  // Build a fresh page from rendered pixels. Never serialize the source,
+  // annotation payloads, OCR text, metadata or the editor history.
+  auto image=renderImage();
+  if(image.isNull())return {};
+  return encode(Page{image,{}});
+}
+static bool decodeProjectImage(const QJsonValue &value,QByteArray &bytes){
+  if(!value.isString())return false;
+  bytes=QByteArray::fromBase64(value.toString().toLatin1(),QByteArray::AbortOnBase64DecodingErrors);
+  // Some PNG decoders accept a truncated stream after the last scanline.
+  static const QByteArray end=QByteArray::fromHex("0000000049454e44ae426082");
+  return bytes.endsWith(end);
+}
 bool Canvas::restore(const QByteArray &data) {
   if(data.size()>maxRecoveryBytes)return false;
   auto root = QJsonDocument::fromJson(data).object();
@@ -931,14 +946,16 @@ bool Canvas::restore(const QByteArray &data) {
     p.contrast = qBound(-100, root["contrast"].toInt(), 100);
     p.saturation = qBound(-100, root["saturation"].toInt(), 100);
   }
-  if (!p.image.loadFromData(
-          QByteArray::fromBase64(root["png"].toString().toLatin1()), "PNG"))
-    return false;
+  {
+    QByteArray png;
+    if(!decodeProjectImage(root["png"],png) || !p.image.loadFromData(png,"PNG"))return false;
+  }
   for (auto row : root["marks"].toArray()) {
     auto r = row.toArray();
     if (r.size() != (version == 1 ? 9 : version==2 ? 11 : version==3?16:version==4?22:26) || !r[8].isArray())
       return false;
-    int id=r[0].toInt();
+    for(int i=1;i<=4;++i)if(!r[i].isDouble())return false;
+    int id=r[0].toInt(-1);
     if(id>(version>=7?17:15))return false;
     Mark m{id==15?Picture:id==16?TutorialMark:id==17?StrokeMark:id,
            {r[1].toDouble(), r[2].toDouble()},
@@ -962,7 +979,8 @@ bool Canvas::restore(const QByteArray &data) {
           if(index<0 || index>=p.marks.size() || p.marks.at(index).type!=Picture)return false;
           m.asset=p.marks.at(index).asset;
         } else {
-          auto png=QByteArray::fromBase64(r[10].toString().toLatin1());
+          QByteArray png;
+          if(!decodeProjectImage(r[10],png))return false;
           auto hash=QCryptographicHash::hash(png,QCryptographicHash::Sha256);
           if(decoded.contains(hash))m.asset=decoded.value(hash);
           else {
@@ -997,7 +1015,7 @@ bool Canvas::restore(const QByteArray &data) {
     }
     for (auto pair : r[8].toArray()) {
       auto a = pair.toArray();
-      if (a.size() != 2)
+      if (a.size() != 2 || !a[0].isDouble() || !a[1].isDouble())
         return false;
       m.points << QPointF(a[0].toDouble(), a[1].toDouble());
     }

@@ -20,7 +20,11 @@ QString saveCapture(const QString &directory,const QImage &image,QString &error)
   const auto name="Captura-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz")+
     "-"+QUuid::createUuid().toString(QUuid::Id128).left(12)+".png";
   QSaveFile file(QDir(directory).filePath(name));
-  if(!file.open(QIODevice::WriteOnly) || !image.save(&file,"PNG") || !file.commit()){
+  if(!file.open(QIODevice::WriteOnly) ||
+#ifndef Q_OS_WIN
+     !file.setPermissions(QFile::ReadOwner|QFile::WriteOwner) ||
+#endif
+     !image.save(&file,"PNG") || !file.commit()){
     error="No se pudo guardar la captura en "+directory;
     return {};
   }

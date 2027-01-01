@@ -1,5 +1,7 @@
 # DOCapture
 
+**Compartir capturas**. Usa Cubrir y revisa el resultado. Archivo → Guardar copia aplanada genera un .docap nuevo con los píxeles visibles, sin capas anteriores. No sustituye el guardado del proyecto editable ni elimina capturas PNG o revisiones locales. El desenfoque y el mosaico no garantizan la ocultación de datos.
+
 Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.33.2 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Modo portable compartido para Linux y Windows](docs/PORTABLE.md)
