@@ -76,6 +76,13 @@ int main(int argc,char **argv){
     auto view=d->findChild<QGraphicsView*>();
     auto result=d->findChild<QPlainTextEdit*>();
     if(!view||!result||!unit||!order)return;
+    auto scale=view->transform().m11();
+    QTest::keyClick(d,Qt::Key_Minus,Qt::ControlModifier);
+    QTest::qWait(160);
+    if(view->transform().m11()>=scale)return;
+    QTest::keyClick(d,Qt::Key_0,Qt::ControlModifier);
+    QTest::qWait(160);
+    if(qAbs(view->transform().m11()-scale)>.01)return;
     auto click=[&](int n){
       unit->setCurrentIndex(n);
       QTest::mouseClick(view->viewport(),Qt::LeftButton,{},view->mapFromScene(QPointF(90,49)));

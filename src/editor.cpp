@@ -271,7 +271,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   });
   closeImage->setEnabled(false);
   file->addSeparator();
-  file->addAction("Preferencias…",this,[this]{settingsDialog();});
+  file->addAction("Preferencias…",QKeySequence("Ctrl+,"),this,[this]{settingsDialog();});
   auto paste=edit->addAction("Pegar imagen",QKeySequence("Ctrl+V"),this,[this]{
     auto im=qApp->clipboard()->image();
     if(im.isNull()){info("El portapapeles no contiene una imagen. Copia una imagen o pulsa Abrir.");return;}
@@ -723,6 +723,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   modes->addStretch();landing->addLayout(modes);
   landing->addSpacing(14);
   auto links=new QHBoxLayout;
+  links->setSpacing(10);
   links->addStretch();
   auto quickLink=[&](QAction *action,QString label,QString tip){
     auto b=new QPushButton(label);
@@ -789,6 +790,11 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
     panels->setInspector(true);
     tabs->setCurrentIndex(0);tabs->tabBar()->setFocus(Qt::ShortcutFocusReason);
   });
+  view->addAction("Foco en las herramientas",QKeySequence("F9"),this,[this]{
+    if(!canvas->doc().image.isNull())panels->focusTools();
+  });
+  tabs->setAccessibleName("Inspector de propiedades");
+  tabs->tabBar()->setAccessibleName("Secciones del inspector");
   auto zoom=new QWidget;
   auto zoomBar=new QHBoxLayout(zoom);
   zoomBar->setContentsMargins(0,0,0,0);
@@ -975,6 +981,32 @@ bool Editor::checkInterface() {
        || !home->rect().contains(button->geometry()))return false;
   }
   if(cards!=3 || links!=3)return false;
+  bool shortcutsOk=false;
+  QTimer::singleShot(0,this,[&]{
+    auto d=qobject_cast<QDialog*>(qApp->activeModalWidget());
+    if(!d)return;
+    auto close=qScopeGuard([&]{d->reject();});
+    auto search=d->findChild<QLineEdit*>("filterTools");
+    auto fields=d->findChildren<QComboBox*>("toolLetter");
+    auto pages=d->findChild<QTabWidget*>("preferencesPages");
+    auto warning=d->findChild<QLabel*>("keyConflict");
+    if(!search || !pages || !warning || fields.size()<2)return;
+    pages->setCurrentIndex(3);
+    search->setText("zzzzzzzz");
+    for(auto field:fields)if(!field->isHidden())return;
+    search->clear();
+    fields[0]->setCurrentIndex(1);fields[1]->setCurrentIndex(1);
+    if(warning->isHidden())return;
+    for(auto field:fields)field->setCurrentIndex(0);
+    if(!warning->isHidden())return;
+    if(qEnvironmentVariableIsSet("DOCAPTURE_UI_PREVIEW")){
+      pages->setCurrentIndex(0);d->grab().save("preferencias.png");
+    }
+    shortcutsOk=true;
+  });
+  settingsDialog();
+  if(!shortcutsOk)return false;
+  log<<"Preferences search and conflicts OK"<<Qt::endl;
   auto inspector=findChild<QScrollArea*>("inspector");
   if(!inspector) return false;
   for(auto button:findChildren<QPushButton*>("section")) button->setChecked(true);

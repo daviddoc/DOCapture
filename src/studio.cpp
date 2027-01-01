@@ -974,7 +974,14 @@ public:
     auto page=[&](QString label,int kind){
       auto button=new QPushButton(Workspace::icon(kind),label);
       button->setAccessibleName(label);
-      button->setToolTip(label);
+      const auto key=QString("Alt+%1").arg(sources.size()+1);
+      button->setToolTip(label+" · "+key);
+      auto shortcut=new QShortcut(QKeySequence(key),button);
+      connect(shortcut,&QShortcut::activated,button,[button]{
+        if(button->isVisible() && button->isEnabled()){
+          button->click();button->setFocus(Qt::ShortcutFocusReason);
+        }
+      });
       button->setAutoDefault(false);
       button->setCheckable(true);
       button->setIconSize({20,20});
@@ -991,6 +998,8 @@ public:
       col->setContentsMargins(12,10,12,10);
       col->setSpacing(10);
       auto heading=new QLabel(label);
+      heading->setToolTip(label+" · "+key);
+      scroll->setAccessibleName(label);
       heading->setObjectName("heading");
       col->addWidget(heading);
       scroll->setWidget(panel);
@@ -1324,6 +1333,15 @@ int checkInterface(){
     }
   }
   if(panel.QWidget::grab().isNull()) return 3;
+  if(qEnvironmentVariableIsSet("DOCAPTURE_UI_PREVIEW"))panel.QWidget::grab().save("studio.png");
+  auto pages=panel.findChild<QStackedWidget*>("properties");
+  if(!pages || panel.sources.size()!=6)return 21;
+  for(int i=0;i<panel.sources.size();++i){
+    auto key=panel.sources[i]->findChild<QShortcut*>();
+    if(!key || key->key()!=QKeySequence(QString("Alt+%1").arg(i+1)))return 22;
+    key->activated();
+    if(pages->currentIndex()!=i)return 23;
+  }
   panel.sources.at(1)->click();
   QImage bg(960,540,QImage::Format_RGB32), camera(160,120,QImage::Format_RGB32);
   bg.fill(QColor("#eef3f8"));

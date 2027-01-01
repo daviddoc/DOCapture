@@ -549,8 +549,10 @@ void Editor::applyAppearance() {
 
 void Editor::settingsDialog() {
   QDialog d(this);
-  auto root=Dialogs::root(d,"Preferencias",665,464);
+  auto root=Dialogs::root(d,"Preferencias",700,540);
   auto pages=new QTabWidget;
+  pages->setObjectName("preferencesPages");
+  pages->setAccessibleName("Categorías de preferencias");
   root->addWidget(pages,1);
   auto editor=Dialogs::page(pages,"Editor");
   auto capture=Dialogs::page(pages,"Captura");
@@ -568,10 +570,20 @@ void Editor::settingsDialog() {
   };
   auto hotkeys=Dialogs::page(pages,"Atajos");
   hotkeys->addWidget(Dialogs::label("Con el foco en el lienzo, pulsa una letra para elegir herramienta. Cada letra se puede usar una sola vez."));
+  auto search=new QLineEdit;
+  search->setObjectName("filterTools");
+  search->setAccessibleName("Buscar herramienta");
+  search->setPlaceholderText("Buscar herramienta…");
+  search->setClearButtonEnabled(true);
+  hotkeys->addWidget(search);
+  auto empty=Dialogs::label("No hay herramientas con ese nombre.");
+  hotkeys->addWidget(empty);
   auto keyForm=Dialogs::form(hotkeys);
   QList<QComboBox*> combos;
   for(int i=0;i<Picture;i++){
     auto cb=new QComboBox;
+    cb->setObjectName("toolLetter");
+    cb->setAccessibleName(names[i]);
     cb->addItem("Sin atajo",QString());
     for(char ch='A';ch<='Z';++ch){
       QString letter=QString(QChar::fromLatin1(ch));
@@ -581,9 +593,23 @@ void Editor::settingsDialog() {
     keyForm->addRow(names[i],cb);
     combos<<cb;
   }
-  button(hotkeys,"Restablecer atajos",[this,combos]{
+  auto filter=[=,this]{
+    int count=0;
+    auto query=Commands::fold(search->text().trimmed());
+    for(int i=0;i<combos.size();++i){
+      bool match=Commands::fold(names[i]).contains(query);
+      keyForm->setRowVisible(i,match);
+      if(match)++count;
+    }
+    empty->setVisible(!count);
+  };
+  connect(search,&QLineEdit::textChanged,&d,filter);
+  filter();
+  button(hotkeys,"Restablecer atajos",[this,combos,search]{
+    search->clear();
     for(int i=0;i<combos.size();++i) combos[i]->setCurrentIndex(combos[i]->findData(defaultKeys.mid(i,1)));
   })->setAutoDefault(false);
+  editor->addWidget(Dialogs::label("Barra de herramientas","subhead"));
   auto icon=spin(16,32,cfg.value("icons",20).toInt()," px");
   auto width=spin(1,36,cfg.value("width",6).toInt()," px");
   auto gap=spin(0,500,cfg.value("gap",16).toInt()," px");
@@ -617,6 +643,7 @@ void Editor::settingsDialog() {
   drawing->addRow("Grosor al iniciar",width);
   drawing->addRow("Espacio entre imágenes",gap);
   editor->addStretch();
+  capture->addWidget(Dialogs::label("Selección de región","subhead"));
   auto marker=new QComboBox;
   marker->addItems({"Cruz","Cuadrado","Cruz y cuadrado"});
   marker->setCurrentIndex(qBound(0,cfg.value("loupeMarker",0).toInt(),2));
@@ -628,6 +655,7 @@ void Editor::settingsDialog() {
   capture->addWidget(Dialogs::label("Durante la selección, pulsa X para cambiar la mira y M para mostrar u ocultar la lupa."));
   capture->addWidget(Dialogs::label("Elige el monitor y el método de captura en la flecha junto a Capturar."));
   capture->addStretch();
+  text->addWidget(Dialogs::label("Selección en Lens","subhead"));
   auto lens=check(text,"Iniciar Lens en modo Rectángulo",cfg.value("lens/rectangle",true).toBool());
   auto join=check(text,"Unir líneas de cada zona",cfg.value("lens/join",false).toBool());
   auto enlarge=check(text,"Ampliar la imagen antes del OCR",cfg.value("text/large",false).toBool());
@@ -637,22 +665,29 @@ void Editor::settingsDialog() {
   engines->setAutoDefault(false);
   text->addWidget(Dialogs::label("Los cambios de motores se guardan en su propia ventana."));
   text->addStretch();
+  auto conflict=Dialogs::label("");
+  conflict->setObjectName("keyConflict");
+  root->addWidget(conflict);
   auto buttons=Dialogs::footer(d,root,"Guardar",false);
-  connect(buttons,&QDialogButtonBox::accepted,&d,[&]{
+  auto validate=[=,this]{
     QMap<QString,int> used;
+    QString msg;
     for(int i=0;i<combos.size();++i){
       auto key=combos[i]->currentData().toString();
-      if(key.isEmpty()) continue;
+      if(key.isEmpty())continue;
       if(used.contains(key)){
-        pages->setCurrentWidget(pages->widget(3));
-        combos[i]->setFocus();
-        QMessageBox::information(&d,"Atajo repetido",key+" está asignada a "+names[used[key]]+" y "+names[i]+". Elige otra letra.");
-        return;
+        msg=QString("Atajos · %1 está asignada a %2 y %3. Cambia una de las dos teclas.").arg(key,names[used[key]],names[i]);
+        break;
       }
       used[key]=i;
     }
-    d.accept();
-  });
+    conflict->setText(msg);
+    conflict->setVisible(!msg.isEmpty());
+    buttons->button(QDialogButtonBox::Ok)->setEnabled(msg.isEmpty());
+  };
+  for(auto cb:combos)connect(cb,&QComboBox::currentIndexChanged,&d,validate);
+  validate();
+  connect(buttons,&QDialogButtonBox::accepted,&d,&QDialog::accept);
   if(!d.exec()) return;
   for(int i=0;i<combos.size();++i) cfg.setValue(QString("keys/%1").arg(i),combos[i]->currentData());
   cfg.setValue("guides",guides->isChecked());

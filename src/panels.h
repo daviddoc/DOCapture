@@ -59,6 +59,27 @@ public:
     rail=dock("Útiles","rail",tools,Qt::LeftDockWidgetArea);
     inspector=dock("Inspector","inspectorDock",panel,Qt::RightDockWidgetArea);
   }
+  void focusTools(){
+    if(focusMode){
+      focusMode=false;
+      inspector->setVisible(automatic && automatic->isChecked()?!folded:manualOpen);
+      scheduleFit();
+    }
+    rail->show();
+    if(rail->isFloating()){rail->raise();rail->activateWindow();}
+    QAbstractButton *first=nullptr;
+    for(auto button:rail->widget()->findChildren<QAbstractButton*>()){
+      if(!button->isVisibleTo(rail) || !button->isEnabled() ||
+         !(button->focusPolicy() & Qt::TabFocus) ||
+         (button->objectName()!="family" && button->objectName()!="tool"))continue;
+      if(!first)first=button;
+      if(button->isChecked()){first=button;break;}
+    }
+    if(first){
+      first->setFocus(Qt::ShortcutFocusReason);
+      if(auto scroll=qobject_cast<QScrollArea*>(rail->widget()))scroll->ensureWidgetVisible(first);
+    }
+  }
   void setInspector(bool visible){
     if(visible && focusMode){focusMode=false;rail->show();}
     if(automatic)automatic->setChecked(false);

@@ -1,6 +1,10 @@
 # DOCapture · Estado del proyecto
 
-**1 de enero de 2027 · Escritorio 0.34.0 · Flujo de captura**
+**1 de enero de 2027 · Escritorio 0.34.1 · Navegación y preferencias**
+
+Ctrl+, abre Preferencias. Atajos filtra herramientas sin distinguir acentos y avisa de conflictos antes de guardar. F9 devuelve el foco a herramientas. Lens incorpora F6 y zoom por teclado. Studio ofrece Alt+1 a Alt+6. Se conservan las preferencias y el formato de proyecto. Pendientes las pruebas con teclado físico, lectores de pantalla y escalas mixtas.
+
+## Escritorio 0.34.0 · Flujo de captura
 
 0.33.3 integrada en main por avance directo. Inicio con accesos a repetición, desplazamiento y opciones. Bandeja agrupada por tareas. Ctrl+Mayús+N selecciona región con el editor activo. En Wayland se puede copiar el comando de región para crear un atajo del sistema. Aviso visible sobre los PNG originales, indicaciones en Lens, Studio y buscador. Prueba check-interface para geometría y registro del atajo.
 

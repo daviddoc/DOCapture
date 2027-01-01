@@ -381,15 +381,23 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
   });
   tools->addWidget(&unit);
   tools->addStretch();
-  add(tools, "−", [&] {
+  auto zoomOut=add(tools, "−", [&] {
     if (view.transform().m11() > .02)
       view.scale(.8, .8);
   });
-  add(tools, "Ajustar", fit);
-  add(tools, "+", [&] {
+  auto fitButton=add(tools, "Ajustar", fit);
+  auto zoomIn=add(tools, "+", [&] {
     if (view.transform().m11() < 10)
       view.scale(1.25, 1.25);
   });
+  auto zoomKey=[&](QPushButton *button,QString name,QString key){
+    button->setAccessibleName(name);
+    button->setToolTip(name+" · "+key);
+    button->setShortcut(QKeySequence(key));
+  };
+  zoomKey(zoomOut,"Alejar","Ctrl+-");
+  zoomKey(zoomIn,"Acercar","Ctrl++");
+  zoomKey(fitButton,"Ajustar a la ventana","Ctrl+0");
   QCheckBox marks("Subrayar");
   marks.setChecked(true);
   marks.setToolTip(
@@ -430,6 +438,11 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
   auto clear = add(options, "Limpiar", [&] { view.select(-1, -1); });
   QPlainTextEdit preview;
   preview.setReadOnly(true);
+  QObject::connect(new QShortcut(QKeySequence("F6"),&d),&QShortcut::activated,&d,[&]{
+    if(preview.hasFocus())view.setFocus(Qt::ShortcutFocusReason);
+    else preview.setFocus(Qt::ShortcutFocusReason);
+  });
+  preview.setToolTip("F6 alterna entre la imagen y el texto reconocido.");
   preview.setMaximumHeight(110);
   preview.setPlaceholderText("Selecciona palabras en la imagen o pulsa Todo. Aquí podrás revisar el texto antes de copiarlo.");
   preview.setAccessibleDescription("Selecciona un fragmento aquí para copiar solo esa parte.");
