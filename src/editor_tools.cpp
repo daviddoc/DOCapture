@@ -307,7 +307,7 @@ void Editor::refreshStyle() {
     help = "Doble clic para editar. Arrastra una esquina para ajustar el tamaño.";
     break;
   case Cover:
-    help = "Cubre los datos y comparte la imagen exportada. El proyecto conserva el original.";
+    help = "Comparte una copia aplanada o la imagen exportada. El proyecto editable conserva el original.";
     break;
   }
   auto mark=i>=0?&canvas->doc().marks.at(i):nullptr;

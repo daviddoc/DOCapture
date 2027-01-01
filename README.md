@@ -1,5 +1,7 @@
 # DOCapture
 
+**Compartir capturas**. Usa Cubrir y revisa el resultado. Archivo → Guardar copia aplanada genera un .docap nuevo con los píxeles visibles, sin capas anteriores. No sustituye el guardado del proyecto editable ni elimina capturas PNG o revisiones locales. El desenfoque y el mosaico no garantizan la ocultación de datos.
+
 Captura y anotación de pantalla para Windows portable y Linux con Qt 6. La versión 0.33.2 permite seleccionar texto sobre una imagen con DOCapture Lens mediante **Ctrl + Mayús + T**. Guarda proyectos en `.docap` y abre también archivos anteriores `.docacap`.
 
 - [Modo portable compartido para Linux y Windows](docs/PORTABLE.md)
@@ -280,3 +282,11 @@ Para reproducir el paquete, consulta el trabajo windows de [.github/workflows/de
 
 
 En Linux, instala `pulseaudio-utils` para capturar la salida de sonido. La edición multipista dentro de Studio queda pendiente. Android se mantiene como proyecto independiente.
+
+## Actualizaciones de escritorio
+
+Abre **Acerca de y actualizaciones** desde Archivo o desde la bandeja. La consulta opcional contacta con GitHub al cabo de 12 segundos y cada seis horas. Puedes desactivarla. La instalación requiere confirmación, sin proyectos modificados, sesiones rápidas ni Studio abiertos. El paquete se verifica mediante la URL de publicación, tamaño y SHA-256 suministrados por GitHub. No hay firma independiente. Si falta el digest no se instala.
+
+Cada sistema actualiza su parte en la carpeta portable. Linux mantiene el nombre del archivo para conservar los lanzadores existentes. Windows sustituye el lanzador y runtime, que debe reservarse para los componentes distribuidos. Las carpetas config, projects y captures se conservan. Tras actualizar, revisa la versión en la aplicación. La carpeta .docapture-update-* contiene el resultado y la copia previous. Conserva la copia hasta comprobar el funcionamiento. No extraigas la unidad durante la actualización. Si la sustitución se interrumpe, cierra la aplicación antes de recuperar manualmente los componentes de previous. El perfil del sistema requiere actualización manual.
+
+Para publicar, revisa docs/RELEASE.md, integra en main y ejecuta DOCapture Desktop mediante workflow_dispatch con publish activado. Se crea una release numerada solo cuando se han validado los tres paquetes. Las compilaciones rutinarias no publican.

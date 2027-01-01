@@ -1,6 +1,14 @@
 # DOCapture · Estado del proyecto
 
-**1 de enero de 2027 · Escritorio 0.35.0 · Integración del escritorio**
+**2 de enero de 2027 · Escritorio 0.36.1 · Actualizaciones**
+
+Acerca de y actualizaciones en Archivo y bandeja. Consulta GitHub Releases al iniciar y cada seis horas, desactivable. Instalación con confirmación por plataforma y comprobación de tamaño y SHA-256 de GitHub. Cada sistema actualiza su parte. Pendiente prueba entre publicaciones reales, firma independiente y validación física. No publicar desde una rama de pruebas.
+
+## Escritorio 0.36.0 · Recuperación y privacidad
+
+0.35.0 integrada en main. Archivo → Guardar copia aplanada crea un nuevo .docap de una imagen sin capas anteriores. Guardar editable con Cubrir requiere confirmación. Al guardar una revisión recuperada se retira solo esa copia. Validación de PNG y coordenadas, pruebas de historial y archivos interrumpidos. Revisar originales locales antes de compartir. Sin cambios en Android.
+
+## Escritorio 0.35.0 · Integración del escritorio
 
 0.34.1 integrada en main. Bandeja con Más capturas, --scroll y retorno en segundo plano al copiar, fijar o cancelar. En Wayland se elige el comando por acción. Registro opcional del lanzador Plasma con confirmación. Sin asignación automática de teclas. La espera inicial en bandeja sin retardo para región, escritorio, elemento y repetición baja a 120 ms. Pendiente comprobar permisos y tiempos reales de composición en Plasma y Windows, y escalas mixtas.
 

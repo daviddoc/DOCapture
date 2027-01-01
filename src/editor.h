@@ -125,7 +125,7 @@ private:
   void info(QString s);
   bool confirm();
   bool exportImage(const QImage &im);
-  bool save(bool project);
+  bool save(bool project,bool flattened=false);
   void openPdf(QString path = {});
   void open(QString path = {});
   std::optional<quint64> layerRevision;

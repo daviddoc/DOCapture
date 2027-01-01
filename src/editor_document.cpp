@@ -62,7 +62,7 @@ bool Editor::recover(bool startup){
   }
   QDialog d(this);
   auto root=Dialogs::root(d,"Recuperar trabajo",560,390);
-  root->addWidget(Dialogs::label("Se encontraron copias locales de sesiones anteriores. Selecciona una revisión para abrirla como documento sin guardar."));
+  root->addWidget(Dialogs::label("Se encontraron copias locales de sesiones anteriores. Al guardar el proyecto recuperado se retira solo la revisión elegida. Las demás se conservan hasta que las elimines."));
   QListWidget list;list.setAccessibleName("Revisiones recuperables");
   for(const auto &path:files){
     QFileInfo f(path);
@@ -173,17 +173,33 @@ bool Editor::exportImage(const QImage &im){
   return true;
 }
 
-bool Editor::save(bool project) {
+bool Editor::save(bool project,bool flattened) {
   if (canvas->doc().image.isNull()){info("Captura, abre o pega una imagen antes de guardar.");return false;}
   if(canvas->inGesture()){
     info("Termina el arrastre antes de guardar.");
     return false;
   }
   if(!project)return exportImage(canvas->renderImage());
-  auto path=QFileDialog::getSaveFileName(this,"Guardar proyecto con originales",
-    Portable::suggested("projects","Captura-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss")+".docap"),"Proyecto (*.docap)");
+  const auto &marks=canvas->doc().marks;
+  if(!flattened && std::any_of(marks.cbegin(),marks.cend(),[](const Mark &m){return m.type==Cover;})){
+    QMessageBox alert(QMessageBox::Warning,"El proyecto conserva los originales",
+      "Quien abra el proyecto editable podrá quitar las coberturas. Para compartir, usa Archivo → Guardar copia aplanada o exporta la imagen. "
+      "Los PNG automáticos de capturas y las copias de recuperación pueden contener los datos originales.",
+      QMessageBox::Cancel,this);
+    auto proceed=alert.addButton("Guardar editable",QMessageBox::AcceptRole);
+    alert.setDefaultButton(QMessageBox::Cancel);
+    alert.exec();
+    if(alert.clickedButton()!=proceed)return false;
+  }
+  auto prefix=flattened?QString("Copia-aplanada-"):QString("Captura-");
+  auto path=QFileDialog::getSaveFileName(this,flattened?"Guardar solo la imagen visible · Sin capas originales":"Guardar proyecto con originales",
+    Portable::suggested("projects",prefix+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz")+".docap"),"Proyecto (*.docap)");
   if(path.isEmpty())return false;
   auto target=ProjectPath::output(path);
+  if(flattened && QFile::exists(target)){
+    QMessageBox::warning(this,"Copia aplanada","Elige un nombre nuevo. No se reemplazará ningún proyecto existente.");
+    return false;
+  }
   if (target != path && QFile::exists(target) &&
       QMessageBox::question(this, "Guardar", "¿Reemplazar " + target + "?",
                             QMessageBox::Yes | QMessageBox::No,
@@ -191,7 +207,7 @@ bool Editor::save(bool project) {
     return false;
   path = target;
   const auto revision=canvas->doc().revision;
-  const auto data=canvas->project();
+  const auto data=flattened?canvas->flattenedProject():canvas->project();
   // Validate with the same decoder before replacing an existing project.
   Canvas check;
   if(data.isEmpty() || !check.restore(data)){
@@ -200,6 +216,17 @@ bool Editor::save(bool project) {
         "Reduce las imágenes o guarda una copia exportada. El archivo anterior se conserva.");
     return false;
   }
+  if(flattened){
+    QTemporaryFile copy(QFileInfo(path).absolutePath()+"/.docapture-XXXXXX");
+    if(!copy.open() || copy.write(data)!=data.size() || !copy.flush() || !copy.rename(path)){
+      QMessageBox::warning(this,"Copia aplanada","No se pudo crear la copia. Elige un nombre nuevo y comprueba los permisos.");
+      return false;
+    }
+    copy.setAutoRemove(false);
+    Portable::remember(cfg,path);
+    info("Copia aplanada guardada. El editable y los originales locales se conservan.");
+    return true;
+  }
   QSaveFile f(path);
   bool ok = f.open(QIODevice::WriteOnly) && f.write(data)==data.size();
   if (!ok || !f.commit()) {
@@ -207,17 +234,18 @@ bool Editor::save(bool project) {
     return false;
   }
   discardSnapshots();
+  bool retained=false;
   if(!restoredFrom.isEmpty()){
-    auto prefix=QFileInfo(restoredFrom).completeBaseName().section('-',0,1)+"-";
-    for(auto old:recovery.available())
-      if(QFileInfo(old).fileName().startsWith(prefix) && QFileInfo(old).absoluteFilePath()!=QFileInfo(path).absoluteFilePath())QFile::remove(old);
+    if(QFileInfo(restoredFrom)!=QFileInfo(path) && QFile::exists(restoredFrom))
+      retained=!QFile::remove(restoredFrom);
     restoredFrom.clear();
   }
   savedRevision=revision;
   dirty = false;
   sync();
   Portable::remember(cfg,path);
-  info("Proyecto editable guardado con originales · " + path);
+  if(retained)info("Proyecto guardado. No se pudo retirar la copia recuperada.");
+  else info("Proyecto editable guardado con originales · " + path);
   return true;
 }
 

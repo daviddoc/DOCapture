@@ -187,6 +187,7 @@ public:
   bool inGesture() const { return dragging; }
   static QByteArray encode(const Page &page);
   QByteArray project() const {return encode(page);}
+  QByteArray flattenedProject() const;
   bool restore(const QByteArray &data);
 signals:
   void replaced();

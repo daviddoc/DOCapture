@@ -1,5 +1,6 @@
 #pragma once
 #include "editor.h"
+#include "updates.h"
 #include "standby.h"
 #include <utility>
 
@@ -40,6 +41,7 @@ class Resident final:public QObject {
   Capture keys{this};
   QSystemTrayIcon tray;
   QMenu menu;
+  std::unique_ptr<Updates::Manager> updates;
   QAction *endSession=nullptr;
   std::shared_ptr<Recovery> recovery;
   Standby parked;
@@ -86,6 +88,8 @@ class Resident final:public QObject {
     auto &e=*editor;
     tray.setToolTip("DOCapture");
     e.tray=&tray;
+    if(updates)if(auto action=e.findChild<QAction*>("aboutUpdates"))
+      connect(action,&QAction::triggered,updates.get(),&Updates::Manager::open);
     e.simulatedTray=simulation;
     e.suspend=[this]{release();};
     connect(&e.cap,&Capture::rapidChanged,this,[this](bool on,QString){endSession->setVisible(on);});
@@ -145,6 +149,15 @@ public:
       });
     }
     menu.addSeparator();
+    if(!simulation){
+      updates=std::make_unique<Updates::Manager>(&tray);
+      updates->blocked=[this]{
+        if(qApp->activeModalWidget())return true;
+        if(!editor)return dirty;
+        return editor->dirty || editor->busy || editor->studio || editor->rapidActive || editor->canvas->inGesture();
+      };
+      menu.addAction("Acerca de y actualizaciones…",updates.get(),&Updates::Manager::open);
+    }
     menu.addAction("Salir",this,[this]{
       if(!editor && !dirty){tray.hide();qApp->quit();return;}
       if(wake())editor->exitApplication();

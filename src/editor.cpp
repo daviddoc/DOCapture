@@ -294,6 +294,9 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   auto copyBtn=flat(button(top,"Copiar",[this]{copyImage();},"Ctrl+C"));
   file->addAction("Guardar proyecto…",QKeySequence("Ctrl+S"),this,[this]{save(true);});
   Header::decorate(copyBtn,Header::Copy,true);
+  auto flatCopy=file->addAction("Guardar copia aplanada…",this,[this]{save(true,true);});
+  flatCopy->setObjectName("flattenedProject");
+  flatCopy->setToolTip("Guarda únicamente la imagen visible en un .docap nuevo. No conserva las capas originales.");
   auto exportBtn=Header::decorate(button(top,"Exportar…",[this]{save(false);},"Ctrl+Shift+S"),Header::Export,true);
   exportBtn->setToolTip("Exportar imagen o PDF · Ctrl+Mayús+S");
   exportBtn->setAccessibleDescription("Crea una copia para compartir. Ctrl+S guarda el proyecto editable con los originales.");
@@ -974,6 +977,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
     deliver(action, picker.resultImage(), msg);
   });
   file->addSeparator();
+  file->addAction("Acerca de y actualizaciones…")->setObjectName("aboutUpdates");
   file->addAction("Salir",QKeySequence("Ctrl+Q"),this,[this]{exitApplication();});
   for(auto menu:mainMenu->findChildren<QMenu*>())
     for(auto a:menu->actions())if(!a->shortcut().isEmpty())addAction(a);

@@ -59,6 +59,9 @@ int main(int argc,char **argv){
   auto one=Portable::saveCapture(dir,img,error);
   auto two=Portable::saveCapture(dir,img,error);
   VERIFY(!one.isEmpty() && !two.isEmpty() && one!=two && QImage(one).convertToFormat(QImage::Format_RGB32)==img && QImage(two).convertToFormat(QImage::Format_RGB32)==img);
+#ifndef Q_OS_WIN
+  VERIFY(!(QFileInfo(one).permissions() & (QFile::ReadGroup|QFile::ReadOther|QFile::WriteGroup|QFile::WriteOther)));
+#endif
   VERIFY(Portable::saveCapture(one,img,error).isEmpty() && !error.isEmpty());
   VERIFY(Portable::saveCapture(dir,QImage(),error).isEmpty() && !error.isEmpty());
   VERIFY(QDir(dir).entryList(QDir::Files).size()==2);

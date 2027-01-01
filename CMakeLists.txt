@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(DOCapture VERSION 0.35.0 LANGUAGES CXX)
+project(DOCapture VERSION 0.36.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -10,7 +10,7 @@ endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Network Pdf Multimedia)
 # Share the editor implementation and embedded resources across the app and its probes.
 add_library(docapture-core OBJECT
-  src/ui.qrc src/portable.cpp src/formats.cpp src/texttools.cpp src/review.cpp src/engines.cpp src/models.cpp
+  src/ui.qrc src/updates.cpp src/portable.cpp src/formats.cpp src/texttools.cpp src/review.cpp src/engines.cpp src/models.cpp
   src/studio.cpp src/mixer.cpp src/lens.cpp src/pdfview.cpp src/canvas.cpp
   src/effects.cpp src/paper.cpp src/scrollshot.cpp src/region.cpp src/capture.cpp)
 target_include_directories(docapture-core PUBLIC src)
@@ -51,6 +51,9 @@ install(TARGETS DOCapture RUNTIME DESTINATION bin)
 include(CTest)
 if(BUILD_TESTING)
   find_package(Qt6 REQUIRED COMPONENTS Test)
+  add_executable(check-updates tests/updates.cpp)
+  target_link_libraries(check-updates PRIVATE docapture-core)
+  add_test(NAME updates COMMAND check-updates -platform offscreen)
   add_executable(check-editor tests/editor.cpp)
   target_link_libraries(check-editor PRIVATE docapture-core Qt6::Test)
   add_test(NAME editor COMMAND check-editor -platform offscreen -o editor-results.txt,txt -o -,txt)
