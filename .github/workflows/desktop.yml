@@ -1,6 +1,11 @@
 name: DOCapture Desktop
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publicar versión estable desde main
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
   push:
@@ -46,6 +51,7 @@ jobs:
           grep -Fx '[current]' "$XDG_CONFIG_HOME/DOCapture/capture.ini"
       - name: Empaquetar y probar el ejecutable
         run: |
+          bash tests/update-linux.sh
           bash packaging/linux.sh
           linux="build/DOCapture-$(cat build/version.txt)-linux-x86_64"
           test -x "$linux"
@@ -169,6 +175,7 @@ jobs:
           .\runtime\tesseract.exe prueba.png salida -l spa+eng --psm 6 pdf
           if ($LASTEXITCODE -or !(Test-Path salida.pdf)) { throw 'OCR y PDF' }
           Pop-Location
+          & ./tests/update-windows.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -213,3 +220,41 @@ jobs:
           path: dist/*
           compression-level: 0
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: combined
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: DOCapture-Linux
+          path: linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: DOCapture-Windows-portable
+          path: windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: DOCapture-Linux-Windows-portable
+          path: combined
+      - name: Publicar los paquetes validados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v=$(awk '/^project\(DOCapture VERSION /{print $3}' CMakeLists.txt)
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          (cd linux && sha256sum -c SHA256SUMS-linux.txt)
+          (cd windows && tr -d '\r' < SHA256SUMS-windows.txt | sha256sum -c -)
+          (cd combined && sha256sum -c SHA256SUMS-combined.txt)
+          mkdir assets
+          cp linux/DOCapture-"$v"-linux-x86_64 windows/DOCapture-"$v"-Windows-Portable-x64.zip combined/DOCapture-"$v"-Linux-Windows-Portable-x64.zip assets/
+          (cd assets && sha256sum DOCapture-* > SHA256SUMS.txt)
+          git archive --format=zip -o "assets/DOCapture-$v-fuentes.zip" HEAD
+          gh release create "v$v" assets/* --title "DOCapture $v" --target "$GITHUB_SHA" --notes-file docs/RELEASE.md --latest

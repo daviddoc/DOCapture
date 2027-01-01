@@ -977,6 +977,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
     deliver(action, picker.resultImage(), msg);
   });
   file->addSeparator();
+  file->addAction("Acerca de y actualizaciones…")->setObjectName("aboutUpdates");
   file->addAction("Salir",QKeySequence("Ctrl+Q"),this,[this]{exitApplication();});
   for(auto menu:mainMenu->findChildren<QMenu*>())
     for(auto a:menu->actions())if(!a->shortcut().isEmpty())addAction(a);

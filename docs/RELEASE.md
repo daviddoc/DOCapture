@@ -1,0 +1,1 @@
+DOCapture 0.36.1 añade comprobaciones opcionales de actualizaciones de escritorio, revisión de novedades y actualización con confirmación. En Linux se conserva el nombre local del ejecutable. En Windows se actualizan DOCapture.exe y runtime. Cada sistema actualiza su parte. Se mantienen config, captures y projects. La primera instalación de esta versión es manual.
