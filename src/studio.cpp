@@ -946,6 +946,10 @@ public:
     start.setObjectName("primary");
     start.setToolTip("Comprueba las fuentes antes de grabar. La prueba no crea un archivo.");
     record.setToolTip("Elige dónde guardar y comienza la grabación.");
+    compact.setToolTip("Alternar entre el panel completo y la barra compacta.");
+    annotate.setToolTip("Mostrar u ocultar los controles de anotación.");
+    pause.setToolTip("Pausar o reanudar la grabación actual.");
+    stop.setToolTip("Finalizar la vista previa o la grabación.");
     status.setAccessibleName("Estado de la grabación");
     record.setObjectName("record");
     start.setFocus(Qt::OtherFocusReason);

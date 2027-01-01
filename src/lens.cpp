@@ -365,10 +365,13 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
     button->setCheckable(true);
     mode->addButton(button);
   }
+  box->setToolTip("Arrastra un rectángulo para extraer el texto de una zona.");
+  linear->setToolTip("Arrastra sobre las palabras para seleccionar texto seguido.");
   box->setObjectName("boxMode");
   linear->setObjectName("textMode");
   QComboBox unit;
   unit.setObjectName("lensUnit");
+  unit.setToolTip("Define cuánto texto se selecciona con un clic.");
   unit.setAccessibleName("Seleccionar al hacer clic");
   unit.addItems({"Palabra","Línea","Párrafo","Bloque","Columna"});
   unit.setCurrentIndex(qBound(0,cfg.value("lens/unit",0).toInt(),4));

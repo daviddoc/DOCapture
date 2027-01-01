@@ -1,6 +1,10 @@
 # DOCapture · Estado del proyecto
 
-**31 de diciembre de 2026 · Escritorio 0.33.3 · Selección de región**
+**1 de enero de 2027 · Escritorio 0.34.0 · Flujo de captura**
+
+0.33.3 integrada en main por avance directo. Inicio con accesos a repetición, desplazamiento y opciones. Bandeja agrupada por tareas. Ctrl+Mayús+N selecciona región con el editor activo. En Wayland se puede copiar el comando de región para crear un atajo del sistema. Aviso visible sobre los PNG originales, indicaciones en Lens, Studio y buscador. Prueba check-interface para geometría y registro del atajo.
+
+Pendiente verificar físicamente Plasma y Windows, revisar el inspector y los diálogos con fuentes grandes, medir memoria y probar grabaciones largas. Android separado. Tutoriales automáticos quedan fuera de esta versión.
 
 ## Escritorio 0.33.3
 

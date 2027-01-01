@@ -116,16 +116,26 @@ public:
     auto action=[this](QString text,QByteArray cmd){
       menu.addAction(text,this,[this,cmd]{invoke(cmd);});
     };
-    action("Mostrar editor","show");
-    action("Abrir Studio","studio");
-    menu.addSeparator();
     action("Capturar región","region");
     action("Repetir última región","repeat");
+    action("Elegir ventana…","window");
     action("Capturar escritorio","desktop");
     action("Copiar texto de una región","ocr");
-    action("Iniciar grabación…","record");
+
     endSession=menu.addAction("Detener sesión rápida",this,[this]{if(editor)editor->cap.stopRapid();});
     endSession->setVisible(false);
+    menu.addSeparator();
+    action("Abrir editor","show");
+    action("Abrir Studio","studio");
+    action("Iniciar grabación…","record");
+    if(!Portable::captureDirectory().isEmpty()){
+      menu.addSeparator();
+      menu.addAction("Abrir carpeta de capturas",this,[]{
+        const auto dir=Portable::captureDirectory();
+        if(!QDir().mkpath(dir) || !QDesktopServices::openUrl(QUrl::fromLocalFile(dir)))
+          QMessageBox::warning(nullptr,"DOCapture","No se pudo abrir la carpeta de capturas.");
+      });
+    }
     menu.addSeparator();
     menu.addAction("Salir",this,[this]{
       if(!editor && !dirty){tray.hide();qApp->quit();return;}

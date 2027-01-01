@@ -198,9 +198,10 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   connect(studioKey,&QShortcut::activated,this,[this]{showStudio();});
   auto capture=button(top,"Capturar",[this]{ take(region->isChecked()); },"Ctrl+N");
   capture->setObjectName("primary");Header::decorate(capture,Header::Scan);
-  captures->addAction("Seleccionar región…",this,[this]{take(true);});
-  captures->addAction("Repetir última región",QKeySequence("Ctrl+Shift+E"),this,[this]{take(true,false,false,Repeat);});
-  captures->addAction("Con desplazamiento…",this,[this]{
+  auto selectArea=captures->addAction("Seleccionar región…",QKeySequence("Ctrl+Shift+N"),this,[this]{take(true);});
+  selectArea->setObjectName("selectRegion");
+  auto repeatArea=captures->addAction("Repetir última región",QKeySequence("Ctrl+Shift+E"),this,[this]{take(true,false,false,Repeat);});
+  auto scrollArea=captures->addAction("Con desplazamiento…",this,[this]{
     if(busy)return;
     QMessageBox start(QMessageBox::Information,"Captura con desplazamiento",
       "Selecciona la zona del documento y pulsa Iniciar desplazamiento.\n\n"
@@ -220,7 +221,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   captures->addAction("Menú emergente · mínimo 3 s",this,[this]{take(true,false,true,Popup);});
   captures->addAction("Elemento de interfaz…",this,[this]{take(true,false,true,Element);});
   captures->addSeparator();
-  captures->addAction("Opciones de captura…",options,&QDialog::exec);
+  auto captureSettings=captures->addAction("Opciones de captura…",options,&QDialog::exec);
   auto arrow=button(top,"Modos de captura",[captures,capture]{
     captures->popup(capture->mapToGlobal(QPoint(0,capture->height())));
   });
@@ -415,6 +416,11 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
     archive->setChecked(cfg.value("capture/autoSave",true).toBool());
     archive->setToolTip("Guarda el original PNG antes de editar. Desactiva esta opción para capturas sensibles.");
     box->addWidget(archive);
+    auto privacy=new QLabel("El PNG conserva la imagen original, incluso si después ocultas datos en el editor.");
+    privacy->setWordWrap(true);
+    privacy->setVisible(archive->isChecked());
+    connect(archive,&QCheckBox::toggled,privacy,&QWidget::setVisible);
+    box->addWidget(privacy);
     connect(archive,&QCheckBox::toggled,this,[this](bool on){cfg.setValue("capture/autoSave",on);});
   }
   monitors();
@@ -520,6 +526,18 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
     keys->hide();
     refresh->hide();
     shortcut->hide();
+    auto help=new QLabel("Para capturar una región desde la bandeja, asigna este comando a un atajo global en los ajustes de tu escritorio.");
+    help->setWordWrap(true);
+    box->addWidget(help);
+    auto copyCommand=new QPushButton("Copiar comando de región");
+    copyCommand->setToolTip(QCoreApplication::applicationFilePath()+" --region");
+    connect(copyCommand,&QPushButton::clicked,this,[copyCommand]{
+      auto path=QCoreApplication::applicationFilePath();
+      path.replace("'","'\\''");
+      qApp->clipboard()->setText("'"+path+"' --region");
+      copyCommand->setText("Comando copiado");
+    });
+    box->addWidget(copyCommand);
   }
   box->addStretch();
   button(grabRoot,"Listo",[options]{options->accept();})->setObjectName("primary");
@@ -699,11 +717,29 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
     b->setToolTip(tip);b->setAccessibleDescription(tip);modes->addWidget(b);
     connect(b,&QAbstractButton::clicked,this,fn);
   };
-  choice(0,"Región","Delimitar una zona de la pantalla",[this]{take(true);});
+  choice(0,"Región","Delimitar una zona · Ctrl+Mayús+N",[selectArea]{selectArea->trigger();});
   choice(1,"Ventana","Elegir una ventana o usar el selector del sistema",[this]{take(false,false,false,ChooseWindow);});
   choice(2,"Escritorio","Capturar todas las pantallas",[this]{take(false,false,true);});
   modes->addStretch();landing->addLayout(modes);
-  landing->addSpacing(24);
+  landing->addSpacing(14);
+  auto links=new QHBoxLayout;
+  links->addStretch();
+  auto quickLink=[&](QAction *action,QString label,QString tip){
+    auto b=new QPushButton(label);
+    b->setObjectName("homeAction");
+    b->setMinimumHeight(36);
+    b->setToolTip(tip);
+    b->setAccessibleDescription(tip);
+    b->setCursor(Qt::PointingHandCursor);
+    connect(b,&QPushButton::clicked,action,&QAction::trigger);
+    links->addWidget(b);
+  };
+  quickLink(repeatArea,"Repetir región","Reutilizar la última selección · Ctrl+Mayús+E");
+  quickLink(scrollArea,"Con desplazamiento…","Unir varias capturas de un documento largo");
+  quickLink(captureSettings,"Opciones…","Ajustar el retardo, el cursor y el guardado de capturas");
+  links->addStretch();
+  landing->addLayout(links);
+  landing->addSpacing(18);
   auto tip=homeHint;
   tip->setTextFormat(Qt::PlainText);
   const QString guide="Arrastra una imagen, PDF o .docap  ·  Abrir Ctrl+O  ·  Pegar Ctrl+V";
@@ -924,8 +960,17 @@ bool Editor::checkInterface() {
   if(qEnvironmentVariableIsSet("DOCAPTURE_UI_PREVIEW"))grab().save("inicio.png");
   for(auto b:centralWidget()->findChildren<QPushButton*>(Qt::FindDirectChildrenOnly))
     if(b->isVisible() && b->property("caption").isValid() && b->text().isEmpty())return false;
-  for(auto button:home->findChildren<QAbstractButton*>())
-    if(button->height()<130 || !home->rect().contains(button->geometry()))return false;
+  auto regionAction=findChild<QAction*>("selectRegion");
+  if(!regionAction || !actions().contains(regionAction) ||
+     regionAction->shortcut()!=QKeySequence("Ctrl+Shift+N"))return false;
+  int cards=0,links=0;
+  for(auto button:home->findChildren<QAbstractButton*>()){
+    bool secondary=button->objectName()=="homeAction";
+    if(secondary)++links;else ++cards;
+    if(button->height()<(secondary?36:130) || button->width()<button->sizeHint().width()
+       || !home->rect().contains(button->geometry()))return false;
+  }
+  if(cards!=3 || links!=3)return false;
   auto inspector=findChild<QScrollArea*>("inspector");
   if(!inspector) return false;
   for(auto button:findChildren<QPushButton*>("section")) button->setChecked(true);

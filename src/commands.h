@@ -76,7 +76,7 @@ inline void open(QWidget *parent,QList<Item> items,QSettings &settings){
   layout.addWidget(&search);layout.addWidget(&list,1);
   auto footer=new QHBoxLayout;
   auto foot=new QLabel;
-  auto hint=new QLabel("↑ ↓  ·  Intro  ·  Esc");
+  auto hint=new QLabel(d.width()>=600?"↑ ↓ Elegir   ·   Intro Ejecutar   ·   Esc Cerrar":"↑ ↓  ·  Intro  ·  Esc");
   hint->setToolTip("Flechas para elegir, Intro para ejecutar, Esc para cerrar");
   hint->setAccessibleName("Flechas para elegir, Intro para ejecutar, Esc para cerrar");
   footer->addWidget(foot,1);footer->addWidget(hint);
@@ -103,7 +103,7 @@ inline void open(QWidget *parent,QList<Item> items,QSettings &settings){
       }
     }
     if(!hits.isEmpty())list.setCurrentItem(list.topLevelItem(0),0);
-    foot->setText(hits.isEmpty()?"Sin coincidencias":QString("%1 comandos").arg(hits.size()));
+    foot->setText(hits.isEmpty()?"Sin coincidencias":hits.size()==1?"1 comando":QString("%1 comandos").arg(hits.size()));
   };
   QObject::connect(&search,&QLineEdit::textChanged,&d,refresh);
   for(int step:{-1,1}){
