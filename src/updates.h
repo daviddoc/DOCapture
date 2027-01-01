@@ -6,6 +6,7 @@ struct Release {
   QByteArray sha;
   qint64 size=0;
 };
+bool due(qint64 last,qint64 now);
 QString assetName(QString version);
 Release parse(QByteArray data,QString &error);
 class Manager final:public QObject {
@@ -21,7 +22,7 @@ class Manager final:public QObject {
   void showState(QString s);
   void check(bool manual);
   void download();
-  void apply(QString dir);
+  bool apply(QString dir);
 public:
   std::function<bool()> blocked;
   explicit Manager(QSystemTrayIcon *icon);

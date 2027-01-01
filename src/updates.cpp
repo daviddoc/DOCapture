@@ -6,6 +6,10 @@ namespace Updates {
 static const QString current=QStringLiteral(DOCAPTURE_VERSION);
 static const QString github="https://github.com/daviddoc/DOCapture/releases";
 static QString prefs(){return Portable::config()+"/updates.ini";}
+static QString checkedKey(){return "checked/"+Portable::platform+"/"+current;}
+bool due(qint64 last,qint64 now){
+  return last<=0 || now<last || now-last>=6*60*60;
+}
 QString assetName(QString version){
 #ifdef Q_OS_WIN
   return "DOCapture-"+version+"-Windows-Portable-x64.zip";
@@ -31,7 +35,7 @@ Release parse(QByteArray data,QString &error){
     auto hash=a["digest"].toString();
     auto size=a["size"].toInteger();
     if(a["browser_download_url"].toString()!=url || size<=0 || size>512LL*1024*1024 ||
-       !QRegularExpression("^sha256:[0-9a-f]{64}$").match(hash).hasMatch())break;
+       hash.size()!=71 || !QRegularExpression("^sha256:[0-9a-f]{64}$").match(hash).hasMatch())break;
     return {version,obj["body"].toString().left(16000),url,hash.mid(7).toLatin1(),size};
   }
   error="Falta el paquete oficial o su suma SHA-256. No se instalará.";return {};
@@ -76,7 +80,7 @@ void Manager::open(){
   title->setObjectName("heading");col->addWidget(title);
   status=new QLabel;status->setTextFormat(Qt::PlainText);status->setWordWrap(true);col->addWidget(status);
   notes=new QPlainTextEdit;notes->setReadOnly(true);notes->setAccessibleName("Novedades");col->addWidget(notes,1);
-  auto automatic=new QCheckBox("Consultar GitHub al iniciar y cada seis horas");
+  auto automatic=new QCheckBox("Consultar GitHub cada seis horas, también al iniciar si corresponde");
   automatic->setChecked(QSettings(prefs(),QSettings::IniFormat).value("auto",true).toBool());
   connect(automatic,&QCheckBox::toggled,d,[](bool on){QSettings(prefs(),QSettings::IniFormat).setValue("auto",on);});
   col->addWidget(automatic);
@@ -93,7 +97,18 @@ void Manager::open(){
   d->show();
 }
 void Manager::check(bool manual){
-  if(working || (!manual && !QSettings(prefs(),QSettings::IniFormat).value("auto",true).toBool()))return;
+  if(working)return;
+  if(!manual){
+    QSettings settings(prefs(),QSettings::IniFormat);
+    if(!settings.value("auto",true).toBool())return;
+    const auto now=QDateTime::currentSecsSinceEpoch();
+    const auto last=settings.value(checkedKey()).toLongLong();
+    if(!due(last,now)){
+      periodic.start(int((21600-(now-last))*1000));
+      return;
+    }
+  }
+  periodic.start(21600000);
   working=true;release={};showState("Consultando GitHub…");
   auto r=request(this,"https://api.github.com/repos/daviddoc/DOCapture/releases/latest");
   auto buffer=std::make_shared<QByteArray>();
@@ -109,6 +124,12 @@ void Manager::check(bool manual){
     if(r->error()!=QNetworkReply::NoError){showState("No se pudo consultar GitHub. "+r->errorString());return;}
     QString error;
     release=parse(*buffer,error);
+    if(error.isEmpty()){
+      // A pending update must still be offered after restarting.
+      QSettings settings(prefs(),QSettings::IniFormat);
+      if(release.version.isEmpty())settings.setValue(checkedKey(),QDateTime::currentSecsSinceEpoch());
+      else settings.remove(checkedKey());
+    }
     if(release.version.isEmpty()){showState(error.isEmpty()?"No hay una versión más reciente.":error);return;}
     auto msg="Disponible "+release.version+" · "+QLocale().formattedDataSize(release.size);
     if(Portable::root().isEmpty())msg+=" · Instalación manual desde GitHub.";
@@ -119,10 +140,12 @@ void Manager::check(bool manual){
 void Manager::download(){
   if(working || release.version.isEmpty() || Portable::root().isEmpty())return;
   if(blocked()){showState("Guarda el proyecto y termina la captura o Studio antes de actualizar.");return;}
-  if(QMessageBox::question(dialog,"Actualizar DOCapture",
+  working=true;
+  const auto answer=QMessageBox::question(dialog,"Actualizar DOCapture",
       "¿Descargar la versión "+release.version+" para "+Portable::platform+" y reiniciar? Se conservarán tus datos y una copia de la versión anterior.",
-      QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
-  if(working || release.version.isEmpty() || blocked())return;
+      QMessageBox::Yes|QMessageBox::No,QMessageBox::No);
+  working=false;
+  if(answer!=QMessageBox::Yes || !dialog || blocked())return;
   auto temp=std::make_shared<QTemporaryDir>(Portable::root()+"/.docapture-update-XXXXXX");
   if(!temp->isValid()){showState("La carpeta no admite escritura.");return;}
 #ifdef Q_OS_WIN
@@ -139,7 +162,9 @@ void Manager::download(){
     auto bytes=r->readAll();
     if(file->pos()+bytes.size()>release.size || file->write(bytes)!=bytes.size()){r->abort();return;}
     hash->addData(bytes);
-    if(dialog)status->setText(QString("Descargando… %1 %").arg(file->pos()*100/release.size));
+    const auto percent=file->pos()*100/release.size;
+    if(dialog && percent!=(file->pos()-bytes.size())*100/release.size)
+      status->setText(QString("Descargando… %1 %").arg(percent));
   });
   connect(r,&QNetworkReply::finished,this,[this,r,file,hash,temp]{
     working=false;
@@ -148,11 +173,10 @@ void Manager::download(){
     file->close();
     if(!ok){showState("Descarga incompleta o no verificada. Se conserva la versión actual.");return;}
     if(blocked()){showState("Hay trabajo en curso. Termínalo y vuelve a intentar la actualización.");return;}
-    temp->setAutoRemove(false);
-    apply(temp->path());
+    if(apply(temp->path()))temp->setAutoRemove(false);
   });
 }
-void Manager::apply(QString dir){
+bool Manager::apply(QString dir){
   QProcess process;
   process.setWorkingDirectory(dir);
   const auto pid=QString::number(QCoreApplication::applicationPid());
@@ -170,13 +194,14 @@ void Manager::apply(QString dir){
   process.setProgram("/bin/sh");
   const QStringList args={"-c"};
 #endif
-  if(!script.open(QIODevice::ReadOnly)){showState("No se encontró el instalador.");return;}
+  if(!script.open(QIODevice::ReadOnly)){showState("No se encontró el instalador.");return false;}
   QStringList command=args;command<<QString::fromUtf8(script.readAll());
 #ifndef Q_OS_WIN
   command<<"docapture-update"<<dir<<QCoreApplication::applicationFilePath()<<pid<<QString::fromLatin1(release.sha);
 #endif
   process.setArguments(command);
-  if(!process.startDetached()){showState("No se pudo abrir el instalador.");return;}
+  if(!process.startDetached()){showState("No se pudo abrir el instalador.");return false;}
   qApp->quit();
+  return true;
 }
 }
