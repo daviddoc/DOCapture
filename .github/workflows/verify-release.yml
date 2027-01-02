@@ -1,0 +1,57 @@
+name: Comprobar publicación 0.36.2
+on:
+  push:
+    branches: [verify/0.36.2]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53220037668
+          pattern: DOCapture-*
+          merge-multiple: true
+          path: originals
+      - name: Comparar metadatos y archivos públicos con las compilaciones de main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/daviddoc/DOCapture/releases/latest > latest.json
+          jq -e '.tag_name=="v0.36.2" and .draft==false and .prerelease==false and (.assets|length)==5' latest.json
+          mkdir received
+          cd received
+          for name in DOCapture-0.36.2-{linux-x86_64,Windows-Portable-x64.zip,Linux-Windows-Portable-x64.zip,fuentes.zip} SHA256SUMS.txt; do
+            url="https://github.com/daviddoc/DOCapture/releases/download/v0.36.2/$name"
+            curl -fsSL --retry 3 "$url" -o "$name"
+            hash=$(sha256sum "$name" | cut -d' ' -f1)
+            jq -e --arg url "$url" --arg digest "sha256:$hash" --argjson size "$(stat -c%s "$name")" 'any(.assets[]; .browser_download_url==$url and .digest==$digest and .size==$size)' ../latest.json
+            if [[ "$name" != *fuentes.zip && "$name" != SHA256SUMS.txt ]]; then cmp "$name" "../originals/$name"; fi
+            echo "OK $name $hash"
+          done
+          sha256sum -c SHA256SUMS.txt
+          unzip -tq *fuentes.zip
+  live-update:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53220037668
+          name: DOCapture-Linux
+          path: linux
+      - name: Actualizar desde la 0.36.1 sin credenciales
+        shell: bash
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y curl unzip g++ pkg-config qt6-base-dev qt6-qpa-plugins qt6-multimedia-dev qt6-pdf-dev qt6-image-formats-plugins libheif-dev libxfixes-dev libx11-dev fonts-dejavu-core
+          bash tests/live-update.sh 0.36.2 linux/DOCapture-0.36.2-linux-x86_64
