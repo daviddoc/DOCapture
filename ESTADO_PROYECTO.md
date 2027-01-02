@@ -1,5 +1,9 @@
 # DOCapture · Estado del proyecto
 
+**Escritorio 0.37.0 · Memoria al volver a la bandeja**
+
+Comparación con 0.36.3. Standby espera 120 ms, identifica filas repetidas y evita comprimir si las ocho muestras resultan poco compresibles. El muestreo es heurístico y puede dejar una imagen en memoria sin comprimir. Sin cambios en .docap ni en Android. Ejecutar bash tests/standby-bench.sh con la ruta del árbol que se quiere medir y check-resident para el editor. Pendiente verificar interacción en equipos físicos.
+
 **Escritorio 0.36.3 · Indicador en Inicio**
 
 La esquina inferior derecha muestra versión, consulta, resultado y progreso. Abre el mismo diálogo que Archivo y la bandeja. La prueba de interfaz verifica posición y ocultación. La transición se ensaya desde 0.36.2. Pendiente validación física en Wayland y Windows. Sin cambios en Android.

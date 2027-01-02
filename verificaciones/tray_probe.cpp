@@ -1,6 +1,7 @@
 #include "resident.h"
 #include "region.h"
 #include <QtTest>
+#include <random>
 #define CHECK(x) if(!(x)){qWarning()<<"FAIL"<<#x;return 1;}
 void metrics(QString name){
  QFile f("/proc/self/smaps_rollup");
@@ -104,6 +105,36 @@ int main(int argc,char **argv){
    for(int i=0;i<100 && !test.compressed();++i)QTest::qWait(50);
    CHECK(test.rasterCount()==1 && test.restore(probe));
    CHECK(probe.doc().image==replacement && !probe.canUndo() && !probe.canRedo());
+ }
+ {
+   Canvas probe;
+   Standby test;
+   // Alternating transparent scanlines, followed by new and repeated rows.
+   QImage stripes(1025,1024,QImage::Format_ARGB32);
+   for(int y=0;y<stripes.height();++y){
+     auto row=reinterpret_cast<QRgb*>(stripes.scanLine(y));
+     for(int x=0;x<stripes.width();++x)row[x]=qRgba(x%256,y%2,y/256,(x+y%2)%256);
+   }
+   stripes.setOffset({13,-2});
+   const auto pixels=hash(stripes);
+   probe.load({stripes,{}});stripes={};
+   test.store(probe);
+   for(int i=0;i<200&&!test.compressed();++i)QTest::qWait(25);
+   CHECK(test.compressed() && test.restore(probe));
+   CHECK(hash(probe.page.image)==pixels && probe.page.image.offset()==QPoint(13,-2));
+   // A high-entropy image must not stall the queue or displace its history.
+   QImage noise(2048,1024,QImage::Format_RGB32);
+   std::mt19937 rng(37);
+   auto bits=reinterpret_cast<QRgb*>(noise.bits());
+   for(int i=0;i<2048*1024;++i)bits[i]=0xff000000u|rng();
+   const auto original=hash(noise);
+   auto older=probe.page;
+   probe.load({noise,{}});noise={};probe.past.append(older);
+   test.store(probe);
+   for(int i=0;i<200&&!test.compressed();++i)QTest::qWait(25);
+   CHECK(test.rasterCount()==1 && test.restore(probe));
+   CHECK(hash(probe.page.image)==original && hash(probe.past.last().image)==pixels);
+   qInfo()<<"OK: transparent scanlines, noise, queue progress and history";
  }
  auto answer=[&](QMessageBox::StandardButton b){
     QTimer::singleShot(40,[b]{
