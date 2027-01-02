@@ -3,6 +3,8 @@
 ## Escritorio 0.39.0 en desarrollo · Captura y OCR
 Base desktop/0.38.0. Sin integración en main ni publicación. Se retiran PDF, Poppler y preparación de documentos. OCR conserva selección, tablas, idiomas y revisión. Studio y Android quedan fuera de esta fase.
 En Linux se añade acceso a DOCFiles mediante el portal XDG para Capturar, OCR y perfiles. Prueba aislada con dbus-run-session. Pendiente validación visual en Plasma Wayland.
+Pruebas del commit 68f3b39aab200eebbaac2400fefc65ee0b058480 en [Actions 90](https://github.com/daviddoc/DOCapture/actions/runs/53349328901). Linux 20/20 y Windows 13/13. OCR comprobado en ambos sistemas y ZIP combinado validado. RSS Linux en MiB, bandeja inicial 34,9, editor vacío 52,6, imagen 4K 84,7 y bandeja tras diez ciclos 80,9. Pendiente el recorte ajustable y los selectores gráficos.
+
 
 ## Escritorio 0.38.0 en desarrollo · SVG nativo
 Base 0.37.0 f062937709632ac97afb115aa94e4bfd7a8505d7. Rama desktop/0.38.0, sin integrar ni publicar. SVG como único formato de proyecto en escritorio. No hay migración DOCAP. Se ha cambiado Abrir, Guardar, Guardar como, recientes, bandeja y recuperación. La copia aplanada es PNG. Android sigue pendiente.
