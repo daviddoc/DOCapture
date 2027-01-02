@@ -41,6 +41,16 @@ int main(int argc,char**argv){
   CHECK(d.restore(simple)&&d.doc().marks.size()==4);
   CHECK(writeFile("Tutorial.svg",simple));
   CHECK(!d.restore("{\"version\":7}"));CHECK(d.doc().marks.size()==4);
+  // Check metadata removal in both the borrowed and converted pixel paths.
+  for(auto format:{QImage::Format_RGB32,QImage::Format_ARGB32_Premultiplied,QImage::Format_RGB888}){
+    auto sample=p.image.convertToFormat(format);
+    sample.setText("Comment","not-for-export");
+    auto data=Canvas::encode(Page{sample,{}});
+    CHECK(!data.isEmpty() && d.restore(data));
+    CHECK(d.doc().image.textKeys().isEmpty());
+    CHECK(d.doc().image.convertToFormat(QImage::Format_RGB32)==p.image);
+    CHECK(sample.text("Comment")=="not-for-export");
+  }
   auto original=p;
   for(int t=Arrow;t<=Picture;t++){
     p=original;
