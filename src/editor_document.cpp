@@ -1,3 +1,4 @@
+#include "chooser.h"
 #include "editor.h"
 #include "dialogs.h"
 #include "formats.h"
@@ -91,7 +92,7 @@ bool Editor::recover(bool startup){
 }
 
 void Editor::combine() {
-  auto paths = QFileDialog::getOpenFileNames(
+  auto paths = Chooser::getOpenFileNames(
       this, "Añadir imágenes", {},
       "Imágenes (*.png *.jpg *.jpeg *.bmp *.webp *.heic *.heif)");
   if (paths.isEmpty())
@@ -151,7 +152,7 @@ bool Editor::exportImage(const QImage &im){
   QStringList extensions={"png","jpg","webp"};
   const int preferred=cfg.value("export/format",0).toInt();
   QString filter=filters.value(preferred,filters.first());
-  auto path=QFileDialog::getSaveFileName(this,"Exportar imagen",
+  auto path=Chooser::getSaveFileName(this,"Exportar imagen",
     Portable::suggested("captures","Captura-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss")),filters.join(";;"),&filter);
   if(path.isEmpty())return false;
   auto ext=QFileInfo(path).suffix().toLower();
@@ -197,7 +198,7 @@ bool Editor::save(bool project,bool flattened,bool saveAs) {
     QMessageBox::information(this,"Cambios externos","El SVG ha cambiado en disco. Guarda una copia con otro nombre.");
     path.clear();
   }
-  if(path.isEmpty())path=QFileDialog::getSaveFileName(this,flattened?"Guardar solo la imagen visible":"Guardar proyecto SVG editable",
+  if(path.isEmpty())path=Chooser::getSaveFileName(this,flattened?"Guardar solo la imagen visible":"Guardar proyecto SVG editable",
     Portable::suggested(flattened?"captures":"projects","Captura-"+stamp+(flattened?".png":".svg")),
     flattened?"Imagen PNG (*.png)":"SVG de DOCapture (*.svg)");
   if(path.isEmpty())return false;
@@ -264,7 +265,7 @@ bool Editor::save(bool project,bool flattened,bool saveAs) {
 }
 
 void Editor::open(QString path) {
-  if(path.isEmpty())path = QFileDialog::getOpenFileName(
+  if(path.isEmpty())path = Chooser::getOpenFileName(
       this, "Abrir", Portable::root(),
       "Imagen o proyecto (*.svg *.png *.jpg "
       "*.jpeg *.bmp *.webp *.heic *.heif);;Todos (*)");

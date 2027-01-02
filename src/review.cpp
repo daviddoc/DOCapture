@@ -1,3 +1,4 @@
+#include "chooser.h"
 #include "dialogs.h"
 #include "actionbar.h"
 #include "texttools.h"
@@ -233,7 +234,7 @@ void review(QWidget *owner, QString raw, QString title) {
   QString saved;
   auto save = [&](bool markdown) -> bool {
     QString ext = markdown ? ".md" : ".txt";
-    QString dest = QFileDialog::getSaveFileName(
+    QString dest = Chooser::getSaveFileName(
         &dlg, "Guardar propuesta", "Texto" + ext,
         markdown ? "Markdown (*.md)" : "Texto (*.txt)");
     if (dest.isEmpty())

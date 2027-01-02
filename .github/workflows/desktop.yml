@@ -29,7 +29,7 @@ jobs:
       - name: Dependencias de Linux
         run: |
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y cmake g++ pkg-config qt6-multimedia-dev qt6-base-dev qt6-qpa-plugins qt6-image-formats-plugins libheif-dev libxfixes-dev libx11-dev ninja-build xvfb xauth fonts-dejavu-core tesseract-ocr tesseract-ocr-spa
+          DEBIAN_FRONTEND=noninteractive apt-get install -y dbus-daemon cmake g++ pkg-config qt6-multimedia-dev qt6-base-dev qt6-qpa-plugins qt6-image-formats-plugins libheif-dev libxfixes-dev libx11-dev ninja-build xvfb xauth fonts-dejavu-core tesseract-ocr tesseract-ocr-spa
       - name: Compilar Linux
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release

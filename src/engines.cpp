@@ -1,3 +1,4 @@
+#include "chooser.h"
 #include "portable.h"
 #include "deskew.h"
 #include "dialogs.h"
@@ -65,8 +66,8 @@ void engines(QWidget *owner, QSettings &cfg) {
     QObject::connect(edit,&QLineEdit::textChanged,status,inspect);
     inspect();
     QObject::connect(browse,&QPushButton::clicked,&dialog,[&dialog,edit,key,dir]{
-      auto path=dir?QFileDialog::getExistingDirectory(&dialog,"Carpeta de idiomas"):
-                    QFileDialog::getOpenFileName(&dialog,"Localizar "+key);
+      auto path=dir?Chooser::getExistingDirectory(&dialog,"Carpeta de idiomas"):
+                    Chooser::getOpenFileName(&dialog,"Localizar "+key);
       if(!path.isEmpty()) edit->setText(path);
     });
   };

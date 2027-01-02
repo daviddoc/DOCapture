@@ -1,3 +1,4 @@
+#include "chooser.h"
 #pragma once
 #include "dialogs.h"
 
@@ -80,7 +81,7 @@ inline bool manage(QWidget *owner,QSettings &cfg,const QString &letters){
   };
   button("Guardar actual…",[&]{add(snapshot(cfg,letters),{});});
   button("Importar…",[&]{
-    auto path=QFileDialog::getOpenFileName(&d,"Importar perfil",{},"Perfil (*.json)");
+    auto path=Chooser::getOpenFileName(&d,"Importar perfil",{},"Perfil (*.json)");
     if(path.isEmpty())return;
     QFile file(path);
     QJsonObject obj;
@@ -93,7 +94,7 @@ inline bool manage(QWidget *owner,QSettings &cfg,const QString &letters){
   });
   auto save=button("Exportar…",[&]{
     if(!list.currentItem())return;
-    auto path=QFileDialog::getSaveFileName(&d,"Exportar perfil","DOCapture.json","Perfil (*.json)");
+    auto path=Chooser::getSaveFileName(&d,"Exportar perfil","DOCapture.json","Perfil (*.json)");
     if(path.isEmpty())return;
     if(!path.endsWith(".json",Qt::CaseInsensitive)){
       path+=".json";

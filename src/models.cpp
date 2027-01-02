@@ -1,3 +1,4 @@
+#include "chooser.h"
 #include "portable.h"
 #include "models.h"
 #include "dialogs.h"
@@ -311,7 +312,7 @@ void manageModels(QWidget *parent,QSettings &cfg,const QByteArray &list){
     QString error;
     if(online)error=Models::download(m,cfg,&d);
     else{
-      QString path=QFileDialog::getOpenFileName(&d,"Importar "+m.code+".traineddata",{},"Tesseract (*.traineddata);;Todos (*)");
+      QString path=Chooser::getOpenFileName(&d,"Importar "+m.code+".traineddata",{},"Tesseract (*.traineddata);;Todos (*)");
       if(path.isEmpty())return;
       QFile f(path);
       error=f.open(QIODevice::ReadOnly)?Models::install(m,cfg,f):f.errorString();

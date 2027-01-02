@@ -3,6 +3,7 @@
 **Compartir capturas**. Usa Cubrir y revisa el resultado. Archivo → Guardar copia aplanada genera un PNG con los píxeles visibles, sin capas anteriores. No sustituye el guardado del proyecto editable ni elimina capturas PNG o revisiones locales. El desenfoque y el mosaico no garantizan la ocultación de datos.
 
 Captura y anotación para Windows portable y Linux con Qt 6. Selecciona texto con OCR mediante **Ctrl + Mayús + T**. Los proyectos editables usan SVG de DOCapture.
+En Linux, si DOCFiles figura como primer proveedor de FileChooser en la configuración personal del portal, Capturar y OCR usan el portal del escritorio. En los demás casos se conserva el diálogo de Qt.
 
 - [Modo portable compartido para Linux y Windows](docs/PORTABLE.md)
 - [Estado técnico, verificaciones y siguiente versión](ESTADO_PROYECTO.md)

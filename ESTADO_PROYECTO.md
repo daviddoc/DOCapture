@@ -2,6 +2,7 @@
 
 ## Escritorio 0.39.0 en desarrollo · Captura y OCR
 Base desktop/0.38.0. Sin integración en main ni publicación. Se retiran PDF, Poppler y preparación de documentos. OCR conserva selección, tablas, idiomas y revisión. Studio y Android quedan fuera de esta fase.
+En Linux se añade acceso a DOCFiles mediante el portal XDG para Capturar, OCR y perfiles. Prueba aislada con dbus-run-session. Pendiente validación visual en Plasma Wayland.
 
 ## Escritorio 0.38.0 en desarrollo · SVG nativo
 Base 0.37.0 f062937709632ac97afb115aa94e4bfd7a8505d7. Rama desktop/0.38.0, sin integrar ni publicar. SVG como único formato de proyecto en escritorio. No hay migración DOCAP. Se ha cambiado Abrir, Guardar, Guardar como, recientes, bandeja y recuperación. La copia aplanada es PNG. Android sigue pendiente.

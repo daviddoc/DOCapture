@@ -1,4 +1,5 @@
 #pragma once
+#include "chooser.h"
 #include "lenslayout.h"
 
 namespace OcrLens {
@@ -92,7 +93,7 @@ inline void editTable(QWidget *owner,const QList<Word> &words,const Rows &rows){
   for(auto ext:{QString("csv"),QString("md")}){
     bool csv=ext=="csv";
     menu->addAction(csv?"CSV (UTF-8)":"Markdown",[&,csv,ext]{
-      auto path=QFileDialog::getSaveFileName(&d,"Guardar tabla","Tabla."+ext,"*."+ext);
+      auto path=Chooser::getSaveFileName(&d,"Guardar tabla","Tabla."+ext,"Tabla (*."+ext+")");
       if(path.isEmpty())return;
       if(!path.endsWith("."+ext,Qt::CaseInsensitive)){
         path+="."+ext;
