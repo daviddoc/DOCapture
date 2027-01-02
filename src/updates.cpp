@@ -58,7 +58,38 @@ Manager::Manager(QSystemTrayIcon *icon):tray(icon){
   periodic.start();
   QTimer::singleShot(12000,this,[this]{check(false);});
 }
+void renderIndicator(QPushButton *button,State state,QString version,int percent){
+  const auto installed="DOCapture "+current;
+  QString text=installed;
+  switch(state){
+    case State::Idle: text+=" · Actualizaciones";break;
+    case State::Checking: text="Buscando actualizaciones…";break;
+    case State::Current: text+=" · Al día";break;
+    case State::Available: text="Actualizar a "+version;break;
+    case State::Downloading: text=QString("Descargando… %1 %").arg(percent);break;
+    case State::Failed: text="Actualizaciones · Sin verificar";break;
+  }
+  const bool highlight=state==State::Available;
+  if(!button->property("available").isValid() || button->property("available").toBool()!=highlight){
+    button->setProperty("available",highlight);
+    button->setStyleSheet(highlight ?
+      "QPushButton {background:#60a5fa;color:#081c35;border:1px solid #74b2fd;border-radius:6px;padding:5px 12px;} QPushButton:hover,QPushButton:focus {background:#91caff;border-color:#1d4ed8;}" :
+      "QPushButton {background:transparent;border:1px solid transparent;border-radius:6px;padding:5px 12px;} QPushButton:hover,QPushButton:focus {border-color:#60a5fa;background:rgba(96,165,250,35);}");
+  }
+  button->setText(text);
+  button->setAccessibleName("Abrir actualizaciones · "+text);
+}
+void Manager::refreshIndicator(){
+  if(indicator)renderIndicator(indicator,state,release.version,progress);
+}
+void Manager::attach(QPushButton *button){
+  indicator=button;
+  if(!button)return;
+  connect(button,&QPushButton::clicked,this,&Manager::open,Qt::UniqueConnection);
+  refreshIndicator();
+}
 void Manager::showState(QString s){
+  refreshIndicator();
   message=s;
   if(!dialog)return;
   status->setText(s);
@@ -104,12 +135,13 @@ void Manager::check(bool manual){
     const auto now=QDateTime::currentSecsSinceEpoch();
     const auto last=settings.value(checkedKey()).toLongLong();
     if(!due(last,now)){
+      state=State::Current;refreshIndicator();
       periodic.start(int((21600-(now-last))*1000));
       return;
     }
   }
   periodic.start(21600000);
-  working=true;release={};showState("Consultando GitHub…");
+  working=true;state=State::Checking;release={};showState("Consultando GitHub…");
   auto r=request(this,"https://api.github.com/repos/daviddoc/DOCapture/releases/latest");
   auto buffer=std::make_shared<QByteArray>();
   connect(r,&QIODevice::readyRead,this,[r,buffer]{
@@ -118,6 +150,7 @@ void Manager::check(bool manual){
   });
   connect(r,&QNetworkReply::finished,this,[this,r,buffer]{
     working=false;
+    state=State::Failed;
     if(r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()==404){
       showState("No hay una publicación estable disponible en GitHub.");return;
     }
@@ -125,6 +158,7 @@ void Manager::check(bool manual){
     QString error;
     release=parse(*buffer,error);
     if(error.isEmpty()){
+      state=release.version.isEmpty()?State::Current:State::Available;
       // A pending update must still be offered after restarting.
       QSettings settings(prefs(),QSettings::IniFormat);
       if(release.version.isEmpty())settings.setValue(checkedKey(),QDateTime::currentSecsSinceEpoch());
@@ -154,7 +188,7 @@ void Manager::download(){
   auto file=std::make_shared<QFile>(temp->filePath("package"));
 #endif
   if(!file->open(QIODevice::WriteOnly|QIODevice::NewOnly)){showState("No se pudo preparar la descarga.");return;}
-  working=true;showState("Descargando…");
+  working=true;state=State::Downloading;progress=0;showState("Descargando…");
   auto r=request(this,release.url);
   if(dialog)connect(dialog,&QDialog::finished,r,[r]{if(r->isRunning())r->abort();});
   auto hash=std::make_shared<QCryptographicHash>(QCryptographicHash::Sha256);
@@ -163,11 +197,15 @@ void Manager::download(){
     if(file->pos()+bytes.size()>release.size || file->write(bytes)!=bytes.size()){r->abort();return;}
     hash->addData(bytes);
     const auto percent=file->pos()*100/release.size;
-    if(dialog && percent!=(file->pos()-bytes.size())*100/release.size)
-      status->setText(QString("Descargando… %1 %").arg(percent));
+    if(percent!=progress){
+      progress=int(percent);
+      refreshIndicator();
+      if(dialog)status->setText(QString("Descargando… %1 %").arg(percent));
+    }
   });
   connect(r,&QNetworkReply::finished,this,[this,r,file,hash,temp]{
     working=false;
+    state=State::Available;
     const bool ok=r->error()==QNetworkReply::NoError && file->flush() &&
         file->pos()==release.size && hash->result().toHex()==release.sha;
     file->close();

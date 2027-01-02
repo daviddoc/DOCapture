@@ -1,5 +1,9 @@
 # DOCapture · Estado del proyecto
 
+**Escritorio 0.36.3 · Indicador en Inicio**
+
+La esquina inferior derecha muestra versión, consulta, resultado y progreso. Abre el mismo diálogo que Archivo y la bandeja. La prueba de interfaz verifica posición y ocultación. La transición se ensaya desde 0.36.2. Pendiente validación física en Wayland y Windows. Sin cambios en Android.
+
 **2 de enero de 2027 · Escritorio 0.36.2**
 
 0.36.1 publicada. Se limita la consulta automática tras reiniciar, se protege la confirmación y se reduce el trabajo del indicador de descarga. El flujo mide memoria con check-resident y ensaya el actualizador anterior contra el canal publicado. Pendientes firma independiente y pruebas físicas en Plasma y Windows. Android sin cambios.

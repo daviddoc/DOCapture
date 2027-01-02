@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "updates.h"
 #include "paper.h"
 #include "profiles.h"
 #include "region.h"
@@ -796,6 +797,13 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   connect(&homeTimer,&QTimer::timeout,tip,[tip,guide]{tip->setText(guide);});
   tip->setObjectName("hint");tip->setWordWrap(true);tip->setAlignment(Qt::AlignCenter);
   landing->addWidget(tip);landing->addStretch(6);
+  auto indicator=new QPushButton;
+  indicator->setObjectName("updateIndicator");
+  indicator->setCursor(Qt::PointingHandCursor);
+  indicator->setToolTip("Abrir Acerca de y actualizaciones");
+  indicator->setMinimumHeight(36);
+  Updates::renderIndicator(indicator,Updates::State::Idle);
+  landing->addWidget(indicator,0,Qt::AlignRight);
   v->addWidget(home,1);
   v->addWidget(panels,1);
   panels->setup(view,testing);
@@ -1022,11 +1030,14 @@ bool Editor::checkInterface() {
   log<<"Region action "<<bool(regionAction)<<" registered "<<actions().contains(regionAction)<<Qt::endl;
   if(!regionAction || !actions().contains(regionAction) ||
      regionAction->shortcut()!=QKeySequence("Ctrl+Shift+N"))return false;
+  auto badge=home->findChild<QPushButton*>("updateIndicator");
+  if(!badge || !badge->isVisible() || badge->geometry().right()<home->width()-32 ||
+     badge->geometry().bottom()<home->height()-32 || badge->geometry().intersects(homeHint->geometry()))return false;
   int cards=0,links=0;
   for(auto button:home->findChildren<QAbstractButton*>()){
     bool secondary=button->objectName()=="homeAction";
     log<<button->text()<<" "<<button->width()<<" x "<<button->height()<<" need "<<button->sizeHint().width()<<Qt::endl;
-    if(secondary)++links;else ++cards;
+    if(button==badge)secondary=true;else if(secondary)++links;else ++cards;
     if(button->height()<(secondary?36:130) || button->width()<button->sizeHint().width()
        || !home->rect().contains(button->geometry()))return false;
   }
@@ -1071,6 +1082,7 @@ bool Editor::checkInterface() {
     qApp->processEvents();
     if(qEnvironmentVariableIsSet("DOCAPTURE_UI_PREVIEW"))
       grab().save(size.width()==1024?"editor.png":QString("editor-%1.png").arg(size.width()));
+    if(badge->isVisible())return false;
     log<<"Window "<<width()<<" x "<<height()<<" overflow "
        <<inspector->horizontalScrollBar()->maximum()<<" / "<<toolArea->horizontalScrollBar()->maximum()
        <<" panels "<<inspector->width()<<" / "<<toolArea->width()

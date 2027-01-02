@@ -88,6 +88,7 @@ class Resident final:public QObject {
     auto &e=*editor;
     tray.setToolTip("DOCapture");
     e.tray=&tray;
+    if(updates)updates->attach(e.findChild<QPushButton*>("updateIndicator"));
     if(updates)if(auto action=e.findChild<QAction*>("aboutUpdates"))
       connect(action,&QAction::triggered,updates.get(),&Updates::Manager::open);
     e.simulatedTray=simulation;
