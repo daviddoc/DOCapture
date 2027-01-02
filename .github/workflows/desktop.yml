@@ -51,6 +51,18 @@ jobs:
           grep -Fx '[current]' "$XDG_CONFIG_HOME/DOCapture/capture.ini"
       - name: Empaquetar y probar el ejecutable
         run: |
+          if [[ "$(cat build/version.txt)" == 0.36.2 ]]; then
+            apt-get install -y curl unzip
+            curl -fsSL --retry 3 https://github.com/daviddoc/DOCapture/releases/download/v0.36.1/DOCapture-0.36.1-fuentes.zip -o /tmp/base.zip
+            echo "c2ea26c0a4896920724e3f3301b51cc771d8cae8ea8216b71c568cfbe5a6d3a2  /tmp/base.zip" | sha256sum -c -
+            unzip -q /tmp/base.zip -d /tmp/base
+            cmake -S /tmp/base -B /tmp/old -G Ninja -DCMAKE_BUILD_TYPE=Release
+            cmake --build /tmp/old --target check-resident --parallel 2
+            echo '0.36.1' > build/memory.txt
+            /tmp/old/check-resident -platform offscreen 2>&1 | tee -a build/memory.txt
+          fi
+          cat build/version.txt >> build/memory.txt
+          ./build/check-resident -platform offscreen 2>&1 | tee -a build/memory.txt
           bash tests/update-linux.sh
           bash packaging/linux.sh
           linux="build/DOCapture-$(cat build/version.txt)-linux-x86_64"
@@ -85,6 +97,7 @@ jobs:
             build/DOCapture-Lupa-*.png
             build/DOCapture-Comandos-*.png
             build/SHA256SUMS-linux.txt
+            build/memory.txt
           if-no-files-found: error
   ocr:
     runs-on: ubuntu-24.04
@@ -176,6 +189,18 @@ jobs:
           if ($LASTEXITCODE -or !(Test-Path salida.pdf)) { throw 'OCR y PDF' }
           Pop-Location
           & ./tests/update-windows.ps1
+          if ((Get-Content build/version.txt).Trim() -eq '0.36.2') {
+            Invoke-WebRequest 'https://github.com/daviddoc/DOCapture/releases/download/v0.36.1/DOCapture-0.36.1-Windows-Portable-x64.zip' -OutFile old.zip
+            if ((Get-FileHash old.zip).Hash -ne 'a9d336e123d7a14a76d566ef3006e81d5c5575701e91720af91ccdc2efa7a0f9'){throw 'Old ZIP digest'}
+            Rename-Item 'Prueba portable' 'Current'
+            Expand-Archive old.zip 'Prueba portable'
+            foreach ($dir in 'config','captures','projects'){New-Item -ItemType Directory -Force "Prueba portable/$dir" | Out-Null}
+            $before=(Get-FileHash 'Prueba portable/runtime/DOCapture-core.exe').Hash
+            & ./tests/update-windows.ps1
+            if ((Get-FileHash 'Prueba portable/Update test/previous/runtime/DOCapture-core.exe').Hash -ne $before){throw 'Previous version'}
+            if ((Get-FileHash 'Prueba portable/runtime/DOCapture-core.exe').Hash -ne (Get-FileHash 'Current/runtime/DOCapture-core.exe').Hash){throw 'New version'}
+            Write-Host 'Windows 0.36.1 -> 0.36.2 verified'
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -225,8 +250,8 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.publish) ||
-       (github.event_name == 'push' && github.event.before == '9c26b71dcf51f13ebfcf83af746f535bc50e03c3' &&
-        startsWith(github.event.head_commit.message, 'Publicar DOCapture v0.36.1 · escritorio')))
+       (github.event_name == 'push' && github.event.before == 'e22cf3ed434041b2127afa838bc473247d295c19' &&
+        startsWith(github.event.head_commit.message, 'Publicar DOCapture v0.36.2 · escritorio')))
     needs: combined
     runs-on: ubuntu-24.04
     permissions:
@@ -286,3 +311,26 @@ jobs:
             echo "OK $name $hash"
           done
           (cd received && sha256sum -c SHA256SUMS.txt)
+
+  live-update:
+    needs: release
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: DOCapture-Linux
+          path: linux
+      - name: Probar el actualizador publicado de la versión anterior
+        shell: bash
+        run: |
+          v=$(awk '/^project\(DOCapture VERSION /{print $3}' CMakeLists.txt)
+          if [[ "$v" == 0.36.2 ]]; then
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y curl unzip g++ pkg-config qt6-base-dev qt6-qpa-plugins qt6-multimedia-dev qt6-pdf-dev qt6-image-formats-plugins libheif-dev libxfixes-dev libx11-dev fonts-dejavu-core
+            bash tests/live-update.sh "$v" "linux/DOCapture-$v-linux-x86_64"
+          fi

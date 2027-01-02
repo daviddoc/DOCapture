@@ -1,5 +1,9 @@
 # DOCapture · Estado del proyecto
 
+**2 de enero de 2027 · Escritorio 0.36.2**
+
+0.36.1 publicada. Se limita la consulta automática tras reiniciar, se protege la confirmación y se reduce el trabajo del indicador de descarga. El flujo mide memoria con check-resident y ensaya el actualizador anterior contra el canal publicado. Pendientes firma independiente y pruebas físicas en Plasma y Windows. Android sin cambios.
+
 **2 de enero de 2027 · Escritorio 0.36.1 · Actualizaciones**
 
 Acerca de y actualizaciones en Archivo y bandeja. Consulta GitHub Releases al iniciar y cada seis horas, desactivable. Instalación con confirmación por plataforma y comprobación de tamaño y SHA-256 de GitHub. Cada sistema actualiza su parte. Pendiente prueba entre publicaciones reales, firma independiente y validación física. No publicar desde una rama de pruebas.

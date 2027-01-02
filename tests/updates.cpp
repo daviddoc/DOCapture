@@ -4,6 +4,8 @@
 int main(int argc,char **argv){
   QApplication app(argc,argv);
   QString error;
+  CHECK(Updates::due(0,100));CHECK(Updates::due(100,99));
+  CHECK(!Updates::due(100,21699));CHECK(Updates::due(100,21700));
   QString v="99.2.3",name=Updates::assetName(v);
   QString url="https://github.com/daviddoc/DOCapture/releases/download/v"+v+"/"+name;
   QJsonObject asset{{"name",name},{"browser_download_url",url},{"size",123},{"digest","sha256:"+QString(64,'a')}};
@@ -17,6 +19,7 @@ int main(int argc,char **argv){
   CHECK(parse().version.isEmpty() && !error.isEmpty());
   asset["browser_download_url"]=url;asset["size"]=0;CHECK(parse().version.isEmpty());
   asset["size"]=123;asset["digest"]="sha256:wrong";CHECK(parse().version.isEmpty());
+  asset["digest"]="sha256:"+QString(64,'a')+"\n";CHECK(parse().version.isEmpty());
   Updates::Manager manager(nullptr);
   manager.open();app.processEvents();
   CHECK(app.topLevelWidgets().size()>0);
