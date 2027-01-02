@@ -71,11 +71,11 @@ Region::Region(QImage img, QRect last, bool quick, bool scrolling)
       "QPushButton:pressed{border-color:white;}");
   const QStringList hints={"Editar en DOCapture · Intro","Copiar imagen · Ctrl+C",
     "Guardar imagen · Ctrl+S","Fijar sobre el escritorio · F","Reconocer texto · O",
-    "Seleccionar texto con Lens · L","Copiar texto reconocido · T"};
+    "Seleccionar texto con OCR · L","Copiar texto reconocido · T"};
   for (auto pair :
        {qMakePair("Editar", int(Edit)), qMakePair("Copiar", int(Copy)),
         qMakePair("Guardar", int(Save)), qMakePair("Fijar", int(Pin)),
-        qMakePair("OCR", int(Ocr)), qMakePair("Lens", int(Lens)),
+        qMakePair("OCR", int(Ocr)), qMakePair("OCR por zonas", int(Lens)),
         qMakePair("Copiar texto", int(QuickText)), qMakePair("Cancelar", 0)}) {
     if(series && pair.second!=Edit && pair.second!=0)continue;
     auto b = new QPushButton(quick && pair.second == Edit ? "Copiar texto"

@@ -157,7 +157,6 @@ public:
   void resetPoint();
   const Page &doc() const { return page; }
   void load(Page p);
-  void applyDocument(const QImage &image);
   void select(int i);
   void use(int t);
   void style(QColor c, int w);

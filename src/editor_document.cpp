@@ -2,7 +2,6 @@
 #include "dialogs.h"
 #include "formats.h"
 #include "projectpath.h"
-#include "pdfview.h"
 #include <algorithm>
 #include <utility>
 
@@ -148,9 +147,10 @@ bool Editor::confirm() {
 
 bool Editor::exportImage(const QImage &im){
   if(im.isNull()){info("Abre una imagen para exportarla");return false;}
-  QStringList filters={"PNG (*.png)","JPEG (*.jpg *.jpeg)","WebP (*.webp)","PDF (*.pdf)"};
-  QStringList extensions={"png","jpg","webp","pdf"};
-  QString filter=filters.at(qBound(0,cfg.value("export/format",0).toInt(),3));
+  QStringList filters={"PNG (*.png)","JPEG (*.jpg *.jpeg)","WebP (*.webp)"};
+  QStringList extensions={"png","jpg","webp"};
+  const int preferred=cfg.value("export/format",0).toInt();
+  QString filter=filters.value(preferred,filters.first());
   auto path=QFileDialog::getSaveFileName(this,"Exportar imagen",
     Portable::suggested("captures","Captura-"+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss")),filters.join(";;"),&filter);
   if(path.isEmpty())return false;
@@ -263,27 +263,11 @@ bool Editor::save(bool project,bool flattened,bool saveAs) {
   return true;
 }
 
-void Editor::openPdf(QString path) {
-  if (path.isEmpty())
-    path = QFileDialog::getOpenFileName(this, "Abrir PDF", {}, "PDF (*.pdf)");
-  if (path.isEmpty())
-    return;
-  auto img = PdfView::open(this, cfg, path);
-  if (!img.isNull() && confirm()){
-    canvas->load({img, {}});
-    Portable::remember(cfg,path);
-  }
-}
-
 void Editor::open(QString path) {
   if(path.isEmpty())path = QFileDialog::getOpenFileName(
       this, "Abrir", Portable::root(),
-      "Imagen, PDF o proyecto (*.pdf *.svg *.png *.jpg "
+      "Imagen o proyecto (*.svg *.png *.jpg "
       "*.jpeg *.bmp *.webp *.heic *.heif);;Todos (*)");
-  if (path.endsWith(".pdf", Qt::CaseInsensitive)) {
-    openPdf(path);
-    return;
-  }
   if(path.endsWith(".svg",Qt::CaseInsensitive)){
     QFile file(path);
     QString reason;

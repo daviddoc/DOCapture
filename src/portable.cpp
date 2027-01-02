@@ -110,7 +110,7 @@ QString resolve(const QString &base,const QString &relative){
   QFileInfo file(QDir(base).filePath(relative));
   auto canonical=QDir(base).canonicalPath();
   if(canonical.isEmpty() || !file.isFile() || !file.canonicalFilePath().startsWith(canonical+"/"))return {};
-  static const QStringList allowed={"svg","pdf","png","jpg","jpeg","bmp","webp","heic","heif"};
+  static const QStringList allowed={"svg","png","jpg","jpeg","bmp","webp","heic","heif"};
   return allowed.contains(file.suffix().toLower())?file.absoluteFilePath():QString();
 }
 void remember(QSettings &cfg,const QString &path){

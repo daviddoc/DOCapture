@@ -1,6 +1,5 @@
 #include "editor.h"
 #include "updates.h"
-#include "paper.h"
 #include "profiles.h"
 #include "region.h"
 #include "studio.h"
@@ -190,7 +189,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   auto edit=mainMenu->addMenu("&Edición");
   auto image=mainMenu->addMenu("&Imagen");
   auto layer=mainMenu->addMenu("Ca&pas");
-  auto textMenu=mainMenu->addMenu("&Texto y OCR");
+  auto textMenu=mainMenu->addMenu("&OCR");
   auto view=mainMenu->addMenu("&Ver");
   auto options=new QDialog(this);
   options->setWindowTitle("Opciones de captura");
@@ -236,7 +235,6 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   arrow->setObjectName("captureOptions");
   Header::decorate(arrow,Header::Chevron);
   Header::decorate(flat(button(top,"Abrir",[this]{open();},"Ctrl+O")),Header::Folder,true);
-  file->addAction("Abrir PDF…",QKeySequence("Ctrl+Shift+O"),this,[this]{openPdf();});
   if(!Portable::root().isEmpty()){
     auto recent=file->addMenu("Recientes de la carpeta portable");
     connect(recent,&QMenu::aboutToShow,this,[this,recent]{
@@ -289,8 +287,8 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   search->setProperty("permanent",true);
   connect(search,&QPushButton::clicked,this,[this]{paletteDialog();});
   top->addStretch(1);top->addWidget(search,8);top->addStretch(1);
-  auto lens=Header::decorate(flat(button(top,"Lens",[this]{if(readyForOutput())TextTools::recognize(this,cfg,canvas->renderImage(),true);})),Header::Text,true);
-  lens->setToolTip("Seleccionar texto con Lens · Ctrl+Mayús+T");
+  auto lens=Header::decorate(flat(button(top,"OCR",[this]{if(readyForOutput())TextTools::recognize(this,cfg,canvas->renderImage(),true);})),Header::Text,true);
+  lens->setToolTip("Seleccionar texto con OCR · Ctrl+Mayús+T");
 
   auto copyBtn=flat(button(top,"Copiar",[this]{copyImage();},"Ctrl+C"));
   file->addAction("Guardar proyecto SVG",QKeySequence("Ctrl+S"),this,[this]{save(true);});
@@ -300,7 +298,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   flatCopy->setObjectName("flattenedProject");
   flatCopy->setToolTip("Guarda únicamente la imagen visible en un PNG nuevo. No conserva las capas originales.");
   auto exportBtn=Header::decorate(button(top,"Exportar…",[this]{save(false);},"Ctrl+Shift+S"),Header::Export,true);
-  exportBtn->setToolTip("Exportar imagen o PDF · Ctrl+Mayús+S");
+  exportBtn->setToolTip("Exportar imagen · Ctrl+Mayús+S");
   exportBtn->setAccessibleDescription("Crea una copia para compartir. Ctrl+S guarda el proyecto editable con los originales.");
   copyBtn->setToolTip("Copiar imagen con anotaciones · Ctrl+C");
   documentButtons={undoBtn,redoBtn,lens,copyBtn,exportBtn};
@@ -314,20 +312,6 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
     w->setCursor(Qt::PointingHandCursor);
   }
   image->addAction("Añadir imágenes…",QKeySequence("Ctrl+I"),this,[this]{combine();});
-  image->addAction("Preparar documento…",this,[this]{
-    const auto &doc=canvas->doc();
-    if(doc.image.isNull()){info("Abre una imagen para preparar un documento.");return;}
-    if(canvas->inGesture() || busy)return;
-    const auto revision=doc.revision;
-    const bool layers=!doc.marks.isEmpty() || doc.margin!=0;
-    auto source=layers || doc.brightness || doc.contrast || doc.saturation
-      ?canvas->renderImage():doc.image;
-    auto result=Paper::edit(this,source,layers,[this](const QImage &im){return exportImage(im);});
-    if(result.isNull())return;
-    if(revision!=canvas->doc().revision){info("El documento cambió. Vuelve a abrir la preparación.");return;}
-    canvas->applyDocument(result);
-    info("Documento preparado. Ctrl + Z recupera el original.");
-  });
   image->addAction("Ajustes de color…",this,[this]{colorDialog();});
   image->addAction("Marco…",this,[this]{frameDialog();});
   edit->addAction("Numeración…",this,[this]{numbers();});
@@ -724,7 +708,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   box->addLayout(organize);
   button(organize,"Organizar",[this]{arrangeDialog();});
   button(organize,"Duplicar",[this]{canvas->duplicate();});
-  textMenu->addAction("Seleccionar texto con Lens",QKeySequence("Ctrl+Shift+T"),this,[this]{
+  textMenu->addAction("Seleccionar texto con OCR",QKeySequence("Ctrl+Shift+T"),this,[this]{
     if(readyForOutput())TextTools::recognize(this,cfg,canvas->renderImage(),true);
   });
   textMenu->addAction("Reconocer imagen…",this,[this]{if(readyForOutput())TextTools::recognize(this,cfg,canvas->renderImage());});
@@ -733,13 +717,6 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   });
   textMenu->addAction("Leer portapapeles",QKeySequence("Ctrl+Shift+V"),this,[this]{TextTools::clipboard(this,cfg);});
   textMenu->addSeparator();
-  textMenu->addAction("Extraer texto de PDF…",this,[this]{TextTools::pdf(this,cfg);});
-  textMenu->addAction("Exportar PDF buscable…",this,[this]{
-    if(!readyForOutput())return;
-    auto im=canvas->renderImage();
-    if(!im.isNull())TextTools::searchable(this,cfg,{},1,[&](int){return im;});
-    else info("No se pudo preparar la imagen para exportarla.");
-  });
   textMenu->addAction("Modelos e idiomas…",this,[this]{TextTools::models(this,cfg);});
   textMenu->addAction("Motores…",this,[this]{TextTools::engines(this,cfg);});
   right->ensurePolished();
@@ -792,7 +769,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   landing->addSpacing(18);
   auto tip=homeHint;
   tip->setTextFormat(Qt::PlainText);
-  const QString guide="Arrastra una imagen, PDF o SVG de DOCapture  ·  Abrir Ctrl+O  ·  Pegar Ctrl+V";
+  const QString guide="Arrastra una imagen o SVG de DOCapture  ·  Abrir Ctrl+O  ·  Pegar Ctrl+V";
   tip->setText(guide);
   homeTimer.setSingleShot(true);
   connect(&homeTimer,&QTimer::timeout,tip,[tip,guide]{tip->setText(guide);});

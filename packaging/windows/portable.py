@@ -13,12 +13,11 @@ platforms/qwindows.dll platforms/qoffscreen.dll tls/qschannelbackend.dll
 imageformats/qgif.dll imageformats/qico.dll imageformats/qjpeg.dll imageformats/qwebp.dll
 multimedia/ffmpegmediaplugin.dll multimedia/windowsmediaplugin.dll
 """.split()
-TOOLS = "tesseract.exe pdftotext.exe pdftoppm.exe pdfimages.exe".split()
+TOOLS = ["tesseract.exe"]
 DATA = {
     "spa.traineddata": "6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464",
     "eng.traineddata": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
     "osd.traineddata": "9cf5d576fcc47564f11265841e5ca839001e7e6f38ff7f7aacf46d15a96b00ff",
-    "pdf.ttf": "c7845420925a23d88ed830a63957b8af85a66a8daf8d9fc90e843673b2ef1a59",
 }
 SYSTEM = set("""
 advapi32 authz avrt bcrypt bcryptprimitives comdlg32 crypt32 d3d11 d3d12 d3d9

@@ -1,3 +1,4 @@
+#include "formats.h"
 #include "repeat.h"
 #include "detect.h"
 #include "recovery.h"
@@ -9,7 +10,6 @@
 #include "canvas.h"
 #include "lens.h"
 #include "mixer.h"
-#include "pdfview.h"
 #include "projectpath.h"
 #include "region.h"
 #include "studio.h"
@@ -26,6 +26,13 @@ class EditorTest : public QObject {
     QTest::mouseRelease(&c, Qt::LeftButton, {}, b);
   }
 private slots:
+  void imageFormatsOnly() {
+    QBuffer data;
+    QVERIFY(data.open(QIODevice::WriteOnly));
+    QVERIFY(!Formats::write(data,QImage(8,8,QImage::Format_RGB32),"pdf"));
+    QVERIFY(data.data().isEmpty());
+    QVERIFY(Formats::check());
+  }
   void repeatGuard(){
     QSize size(1920,1080);
     QRect area(130,20,1790,1060);
@@ -781,30 +788,6 @@ private slots:
              QString("¡Hola mundo!\nLínea\n\nMás"));
     QCOMPARE(OcrLens::selection(words, 1, 1), QString("mundo!"));
     QVERIFY(OcrLens::selection(words, -1, 1).isEmpty());
-  }
-  void pdfIntervals() {
-    QCOMPARE(PdfView::pages(" 3, 1-3, 5 ", 5), QList<int>({2, 0, 1, 4}));
-    for (QString s :
-         {"0", "", ",2", "1,", "2-1", "1-6", "3.5", "99999999999999"})
-      QVERIFY(PdfView::pages(s, 5).isEmpty());
-  }
-  void pdfDocument() {
-    QTemporaryDir dir;
-    QString path = dir.filePath("sesión.pdf");
-    // Both platforms must read the same PDF, independent of installed fonts.
-    QVERIFY(QFile::copy(QFINDTESTDATA("pages.pdf"), path));
-    QPdfDocument pdf(nullptr);
-    QCOMPARE(pdf.load(path), QPdfDocument::Error::None);
-    QCOMPARE(pdf.pageCount(), 2);
-    QVERIFY(pdf.getAllText(0).text().contains("DOCapture"));
-    QVERIFY(pdf.getAllText(1).text().trimmed().isEmpty());
-    auto img = PdfView::render(pdf, 1, 1000);
-    QCOMPARE(img.height(), 1000);
-    auto crop = PdfView::render(pdf, 1, 1000, {0, 0, .5, .5});
-    QCOMPARE(crop.height(), 500);
-    QCOMPARE(crop.width(), (img.width() + 1) / 2);
-    QVERIFY(PdfView::render(pdf, 2, 100).isNull());
-    QVERIFY(PdfView::render(pdf, 0, 100, {2, 2, 1, 1}).isNull());
   }
   void cleanupSpanish() {
     auto s = TextTools::normalize(

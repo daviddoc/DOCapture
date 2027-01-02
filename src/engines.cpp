@@ -4,8 +4,6 @@
 #include "models.h"
 #include "lens.h"
 #include "texttools.h"
-#include <QPdfDocument>
-#include <QPdfSelection>
 namespace TextTools {
 static QString automaticPath(QString name){
   auto base=QCoreApplication::applicationDirPath();
@@ -28,10 +26,8 @@ void engines(QWidget *owner, QSettings &cfg) {
   QDialog dialog(owner);
   auto root=Dialogs::root(dialog,"Motores e idiomas",705,505);
   root->addWidget(Dialogs::label("Deja una ruta vacía para buscar automáticamente en tools y en el sistema. Elige solo ejecutables de confianza."));
-  auto tabs=new QTabWidget;
-  root->addWidget(tabs,1);
-  auto ocr=Dialogs::page(tabs,"Reconocimiento");
-  auto pdf=Dialogs::page(tabs,"Herramientas PDF");
+  auto ocr=new QVBoxLayout;
+  root->addLayout(ocr,1);
   QMap<QString,QLineEdit*> editors;
   auto pathField=[&](QVBoxLayout *page,QString key,QString title){
     page->addWidget(Dialogs::label(title,"subhead"));
@@ -77,10 +73,6 @@ void engines(QWidget *owner, QSettings &cfg) {
   pathField(ocr,"tesseract","Tesseract · Texto en imágenes");
   pathField(ocr,"tessdata","Carpeta de idiomas");
   ocr->addStretch();
-  pathField(pdf,"pdftotext","pdftotext · Extraer texto");
-  pathField(pdf,"pdftoppm","pdftoppm · Convertir páginas");
-  pathField(pdf,"pdfimages","pdfimages · Extraer imágenes");
-  pdf->addStretch();
   Dialogs::footer(dialog,root,"Guardar");
   if(dialog.exec())
     for(auto it=editors.begin();it!=editors.end();++it)
@@ -94,7 +86,7 @@ bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
     QMessageBox::information(
         parent, "Motor local",
         "No se encuentra " + name +
-            ". Selecciona su ubicación en Texto y OCR → Motores.");
+            ". Selecciona su ubicación en OCR → Motores.");
     return false;
   }
   QProgressDialog progress(label, "Cancelar", 0, 0, parent);
@@ -118,7 +110,7 @@ bool run(QWidget *parent, QSettings &cfg, const QString &name, QStringList args,
         if(dir.isEmpty())dir=cfg.property("discoveredTessdata").toString();
         staged=std::make_unique<QTemporaryDir>();
         const auto err=Models::stage(cfg,codes,dir,staged->path(),
-          args.contains("--psm")&&args.value(args.indexOf("--psm")+1)=="1",args.contains("tessedit_create_pdf=1"));
+          args.contains("--psm")&&args.value(args.indexOf("--psm")+1)=="1");
         if(!err.isEmpty()){progress.hide();QMessageBox::warning(parent,"Preparar idiomas",err);return false;}
         dir=staged->path();
       }
@@ -183,7 +175,7 @@ void models(QWidget *owner,QSettings &cfg){
   if(!executable(cfg,"tesseract").isEmpty()){
     if(!run(owner,cfg,"tesseract",{"--list-langs"},{},ids,"Buscando idiomas…"))return;
   }else{
-    QMessageBox::information(owner,"Motor OCR","Puedes instalar modelos. Para reconocer texto, configura Tesseract en Texto y OCR → Motores.");
+    QMessageBox::information(owner,"Motor OCR","Puedes instalar modelos. Para reconocer texto, configura Tesseract en OCR → Motores.");
   }
   manageModels(owner,cfg,ids);
 }
@@ -196,7 +188,7 @@ static QString languageFor(QWidget *owner, QSettings &cfg, bool prompt) {
   auto langs = Models::options(cfg,result);
   if (langs.isEmpty()) {
     QMessageBox::warning(owner, "OCR",
-                         "No hay idiomas disponibles. Revisa Texto y OCR → Motores.");
+                         "No hay idiomas disponibles. Revisa OCR → Motores.");
     return {};
   }
   auto current = cfg.value("text/lang", "spa").toString();
@@ -246,114 +238,6 @@ bool quickCopy(QWidget *owner, QSettings &cfg, QImage image) {
   qApp->clipboard()->setText(text);
   return true;
 }
-void searchable(QWidget *owner, QSettings &cfg, QString source, int count,
-                std::function<QImage(int)> render) {
-  if (count < 1)
-    return;
-  auto lang = languageFor(owner, cfg, true);
-  if (lang.isEmpty())
-    return;
-  QString name =
-      source.isEmpty() ? "Captura" : QFileInfo(source).completeBaseName();
-  auto path = QFileDialog::getSaveFileName(
-      owner, "PDF buscable · Copia de imágenes con OCR", name + "-OCR.pdf",
-      "PDF (*.pdf)", nullptr, QFileDialog::DontConfirmOverwrite);
-  if (path.isEmpty())
-    return;
-  if (!path.endsWith(".pdf", Qt::CaseInsensitive))
-    path += ".pdf";
-  if (!source.isEmpty() && QFileInfo(source) == QFileInfo(path)) {
-    QMessageBox::warning(owner, "PDF",
-                         "Elige otro archivo para conservar el original.");
-    return;
-  }
-  if (QFile::exists(path) &&
-      QMessageBox::question(owner, "PDF", "¿Reemplazar " + path + "?",
-                            QMessageBox::Yes | QMessageBox::No,
-                            QMessageBox::No) != QMessageBox::Yes)
-    return;
-  QTemporaryDir temp;
-  auto error = [&] {
-    QMessageBox::warning(
-        owner, "PDF buscable",
-        "No se pudo completar el PDF. Comprueba el espacio disponible, los "
-        "idiomas y el archivo pdf.ttf de Tesseract.");
-  };
-  if (!temp.isValid())
-    return error();
-  QFile list(temp.filePath("pages.txt"));
-  if (!list.open(QIODevice::WriteOnly))
-    return error();
-  QProgressDialog task("Preparando imágenes…", "Cancelar", 0, count, owner);
-  task.setWindowModality(Qt::WindowModal);
-  task.setMinimumDuration(0);
-  for (int i = 0; i < count; ++i) {
-    task.setValue(i);
-    qApp->processEvents();
-    if (task.wasCanceled())
-      return;
-    auto img = render(i);
-    if (img.isNull()) {
-      task.hide();
-      return error();
-    }
-    auto page = QString("p%1.png").arg(i);
-    auto line = page.toUtf8() + "\n";
-    if (!prepare(img, 0, 0, false).save(temp.filePath(page), "PNG") ||
-        list.write(line) != line.size()) {
-      task.hide();
-      return error();
-    }
-  }
-  task.hide();
-  if (!list.flush())
-    return error();
-  list.close();
-  QByteArray output;
-  if (!run(owner, cfg, "tesseract",
-           {"pages.txt", "document", "-l", lang, "--dpi", "250", "-c",
-            "tessedit_create_pdf=1"},
-           {}, output, "Creando PDF buscable…", temp.path()))
-    return;
-  auto generated = temp.filePath("document.pdf");
-  QPdfDocument check(nullptr);
-  if (check.load(generated) != QPdfDocument::Error::None ||
-      check.pageCount() != count)
-    return error();
-  int searchablePages = 0;
-  for (int i = 0; i < count; i++)
-    if (!check.getAllText(i).text().trimmed().isEmpty())
-      ++searchablePages;
-  check.close();
-  if (!searchablePages) {
-    QMessageBox::warning(
-        owner, "PDF",
-        "No se reconoció texto. El archivo de destino no ha cambiado.");
-    return;
-  }
-  if (searchablePages < count &&
-      QMessageBox::question(owner, "PDF",
-                            QString("Solo %1 de %2 páginas tienen texto "
-                                    "reconocido. ¿Guardar la copia completa?")
-                                .arg(searchablePages)
-                                .arg(count)) != QMessageBox::Yes)
-    return;
-  QFile input(generated);
-  QSaveFile file(path);
-  if (!input.open(QIODevice::ReadOnly) || !file.open(QIODevice::WriteOnly))
-    return error();
-  while (!input.atEnd()) {
-    auto chunk = input.read(1024 * 1024);
-    if (chunk.isEmpty() || file.write(chunk) != chunk.size())
-      return error();
-  }
-  if (!file.commit())
-    return error();
-  QMessageBox::information(
-      owner, "PDF buscable",
-      QString("Se ha guardado la copia con OCR en %1").arg(path));
-}
-
 void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   if (input.isNull()) {
     QMessageBox::information(
@@ -373,7 +257,7 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
     if(options.isEmpty())return;
   }
   QDialog d(owner);
-  auto root=Dialogs::root(d,lens?"DOCapture Lens":"Reconocer texto",950,525);
+  auto root=Dialogs::root(d,lens?"DOCapture OCR":"Reconocer texto",950,525);
   auto row=new QHBoxLayout;
   root->addLayout(row,1);
   Dialogs::Preview image;
@@ -433,7 +317,7 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
   enlarge.setChecked(enlarge.isEnabled() &&
                      cfg.value("text/large", false).toBool());
   form->addRow(&enlarge);
-  QCheckBox interactive("Seleccionar con Lens");
+  QCheckBox interactive("Seleccionar zonas de texto");
   interactive.setChecked(lens);
   form->addRow(&interactive);
   QObject::connect(&interactive, &QCheckBox::toggled, &automatic, [&](bool on) {
@@ -568,63 +452,6 @@ void recognize(QWidget *owner, QSettings &cfg, QImage input, bool lens) {
     OcrLens::show(owner, im, output, cfg);
   else
     review(owner, QString::fromUtf8(output), "OCR · " + lang.currentText());
-}
-void pdf(QWidget *owner, QSettings &cfg) {
-  auto path =
-      QFileDialog::getOpenFileName(owner, "Abrir PDF", {}, "PDF (*.pdf)");
-  if (path.isEmpty())
-    return;
-  QStringList choices = {"Extraer texto digital del documento",
-                         "OCR de una página escaneada"};
-  auto choice = QInputDialog::getItem(owner, "Lectura de PDF", "Método",
-                                      choices, 0, false);
-  if (choice.isEmpty())
-    return;
-  QByteArray data;
-  if (choice == choices[0]) {
-    if (!run(owner, cfg, "pdftotext",
-             {"-enc", "UTF-8", "-eol", "unix", path, "-"}, {}, data,
-             "Extrayendo el texto del PDF…"))
-      return;
-    auto raw = QString::fromUtf8(data);
-    if (!raw.trimmed().isEmpty()) {
-      auto pages = raw.split('\f');
-      if (pages.last().isEmpty())
-        pages.removeLast();
-      QStringList empty;
-      for (int i = 0; i < pages.size(); ++i)
-        if (pages[i].trimmed().isEmpty())
-          empty << QString::number(i + 1);
-      if (!empty.isEmpty())
-        QMessageBox::information(
-            owner, "PDF mixto",
-            "Páginas sin texto digital: " + empty.join(", ") +
-                ". Puedes abrirlas con OCR de una página.");
-      review(owner, raw, "PDF · " + QFileInfo(path).fileName());
-      return;
-    }
-    if (QMessageBox::question(
-            owner, "PDF escaneado",
-            "No hay texto digital. ¿Reconocer una página mediante OCR?") !=
-        QMessageBox::Yes)
-      return;
-  }
-  bool ok = false;
-  auto page = QString::number(QInputDialog::getInt(
-      owner, "OCR de PDF", "Número de página", 1, 1, 100000, 1, &ok));
-  if (!ok)
-    return;
-  if (!run(owner, cfg, "pdftoppm",
-           {"-f", page, "-l", page, "-singlefile", "-scale-to", "2900", "-png",
-            path},
-           {}, data, "Preparando la página " + page + "…"))
-    return;
-  auto im = QImage::fromData(data, "PNG");
-  if (im.isNull()) {
-    QMessageBox::warning(owner, "PDF", "No se pudo leer esa página.");
-    return;
-  }
-  recognize(owner, cfg, im);
 }
 void clipboard(QWidget *owner, QSettings &cfg) {
   auto clip = qApp->clipboard();

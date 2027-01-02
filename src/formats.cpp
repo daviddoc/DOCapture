@@ -82,17 +82,6 @@ QImage Formats::read(QString path,QString &error){
 bool Formats::write(QIODevice &device,const QImage &image,QString ext){
   if(image.isNull() || !device.isWritable()) return false;
   ext=ext.toLower();
-  if(ext=="pdf"){
-    QPdfWriter pdf(&device);
-    pdf.setResolution(72);
-    if(!pdf.setPageSize(QPageSize(image.size(),QString(),QPageSize::ExactMatch)) ||
-       !pdf.setPageMargins(QMarginsF())) return false;
-    QPainter painter(&pdf);
-    if(!painter.isActive()) return false;
-    painter.setRenderHint(QPainter::LosslessImageRendering);
-    painter.drawImage(QRect(0,0,pdf.width(),pdf.height()),image);
-    return painter.end();
-  }
   if(ext=="png") return image.save(&device,"PNG");
   if(ext=="webp") return image.save(&device,"WEBP",100);
   if(ext!="jpg" && ext!="jpeg") return false;
@@ -105,12 +94,10 @@ bool Formats::write(QIODevice &device,const QImage &image,QString ext){
 bool Formats::check(){
   QImage im(180,100,QImage::Format_ARGB32);
   im.fill(QColor(48,128,240,150));
-  for(QString ext:{"png","jpg","webp","pdf"}){
+  for(QString ext:{"png","jpg","webp"}){
     QBuffer buffer;
     if(!buffer.open(QIODevice::WriteOnly) || !write(buffer,im,ext)) return false;
-    if(ext=="pdf"){
-      if(!buffer.data().startsWith("%PDF-") || !buffer.data().contains("%%EOF")) return false;
-    } else {
+    {
       auto back=QImage::fromData(buffer.data());
       if(back.size()!=im.size() || (ext!="jpg" && back.pixelColor(0,0)!=im.pixelColor(0,0))) return false;
     }

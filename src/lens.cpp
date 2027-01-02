@@ -333,12 +333,12 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
   auto words = parse(data, image.size());
   if (words.isEmpty()) {
     QMessageBox::information(
-        owner, "DOCapture Lens",
+        owner, "DOCapture OCR",
         "No se detectaron palabras. Prueba otro idioma, giro o distribución.");
     return;
   }
   QDialog d(owner);
-  d.setWindowTitle("DOCapture Lens · Selección de texto");
+  d.setWindowTitle("DOCapture OCR · Selección de texto");
   d.setWindowFlag(Qt::WindowMaximizeButtonHint);
   d.resize(QSize(1100, 760).boundedTo(
       owner->screen()->availableGeometry().size() * .93));
@@ -465,7 +465,7 @@ void show(QWidget *owner, const QImage &image, const QByteArray &data,
     }
   };
   auto review = add(actions, "Revisar texto", [&] {
-    TextTools::review(&d, preview.toPlainText(), "DOCapture Lens");
+    TextTools::review(&d, preview.toPlainText(), "DOCapture OCR");
   });
   auto send = add(actions, "Copiar texto", copy);
   send->setObjectName("primary");

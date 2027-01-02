@@ -15,7 +15,7 @@ inline void editTable(QWidget *owner,const QList<Word> &words,const Rows &rows){
       QDialog::done(result);
     }
   } d(owner);
-  d.setWindowTitle("Lens · Tabla");
+  d.setWindowTitle("OCR · Tabla");
   d.setWindowFlag(Qt::WindowMaximizeButtonHint);
   d.resize(QSize(900,600).boundedTo(owner->screen()->availableGeometry().size()*.92));
   auto root=new QVBoxLayout(&d);

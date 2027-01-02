@@ -39,7 +39,7 @@ int main(int argc,char **argv){
     REQUIRE(restored.readAll()==original);
   }
   REQUIRE(QFile::remove(sample.path(cfg)));
-  REQUIRE(!Models::stage(cfg,{"../outside"},"",tmp.path(),false,false).isEmpty());
+  REQUIRE(!Models::stage(cfg,{"../outside"},"",tmp.path(),false).isEmpty());
   QByteArray ids="eng\nosd\n";
   bool checked=false;
   QTimer::singleShot(0,&app,[&]{

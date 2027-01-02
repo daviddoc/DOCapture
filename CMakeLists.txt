@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(DOCapture VERSION 0.38.0 LANGUAGES CXX)
+project(DOCapture VERSION 0.39.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -7,15 +7,15 @@ set(CMAKE_AUTORCC ON)
 if(MSVC)
   add_compile_options(/utf-8 /permissive-)
 endif()
-find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Network Pdf Multimedia)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Network Multimedia)
 # Share the editor implementation and embedded resources across the app and its probes.
 add_library(docapture-core OBJECT
   src/ui.qrc src/updates.cpp src/portable.cpp src/formats.cpp src/texttools.cpp src/review.cpp src/engines.cpp src/models.cpp
-  src/studio.cpp src/mixer.cpp src/lens.cpp src/pdfview.cpp src/canvas.cpp
-  src/effects.cpp src/paper.cpp src/scrollshot.cpp src/region.cpp src/capture.cpp)
+  src/studio.cpp src/mixer.cpp src/lens.cpp src/canvas.cpp
+  src/effects.cpp src/scrollshot.cpp src/region.cpp src/capture.cpp)
 target_include_directories(docapture-core PUBLIC src)
 target_compile_definitions(docapture-core PUBLIC DOCAPTURE_VERSION="${PROJECT_VERSION}")
-target_link_libraries(docapture-core PUBLIC Qt6::Multimedia Qt6::Pdf Qt6::Widgets Qt6::Network)
+target_link_libraries(docapture-core PUBLIC Qt6::Multimedia Qt6::Widgets Qt6::Network)
 # Compile the production editor once, independently of the process entry point.
 add_library(docapture-editor OBJECT
   src/editor.cpp src/editor_tools.cpp src/editor_document.cpp src/editor_capture.cpp)
@@ -114,12 +114,6 @@ if(BUILD_TESTING)
   target_link_libraries(check-lens-layout PRIVATE docapture-core Qt6::Test)
   add_test(NAME lens-layout COMMAND check-lens-layout -platform offscreen)
   set_tests_properties(lens-layout PROPERTIES TIMEOUT 20)
-endif()
-if(BUILD_TESTING)
-  add_executable(check-paper tests/paper.cpp)
-  target_link_libraries(check-paper PRIVATE docapture-core Qt6::Test)
-  add_test(NAME prepare-document COMMAND check-paper -platform offscreen)
-  set_tests_properties(prepare-document PROPERTIES TIMEOUT 30)
 endif()
 if(BUILD_TESTING)
   add_executable(check-recovery-files tests/recovery.cpp)

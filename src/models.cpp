@@ -76,7 +76,7 @@ QString dataPath(const QSettings &cfg,const QString &exe){
 }
 // Only expose the selected languages to the child process. Do not write to system tessdata.
 QString stage(const QSettings &cfg,const QStringList &codes,const QString &base,
-              const QString &dest,bool needOsd,bool needFont){
+              const QString &dest,bool needOsd){
   if(dest.isEmpty())return "No se pudo crear una carpeta temporal.";
   auto link=[&](QString src,QString name)->QString{
     if(src.isEmpty()||!QFileInfo(src).isReadable())return "Falta "+name+". Revisa los motores e idiomas.";
@@ -101,8 +101,8 @@ QString stage(const QSettings &cfg,const QStringList &codes,const QString &base,
     auto error=link(file,name);
     if(!error.isEmpty())return error;
   }
-  for(const auto &name:QStringList{"osd.traineddata","pdf.ttf"}){
-    if(name=="pdf.ttf"?!needFont:!needOsd)continue;
+  if(needOsd){
+    const QString name="osd.traineddata";
     auto error=link(base.isEmpty()?QString():base+"/"+name,name);
     if(!error.isEmpty())return error;
   }

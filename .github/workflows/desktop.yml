@@ -29,7 +29,7 @@ jobs:
       - name: Dependencias de Linux
         run: |
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y cmake g++ pkg-config qt6-multimedia-dev qt6-base-dev qt6-pdf-dev qt6-qpa-plugins qt6-image-formats-plugins libheif-dev libxfixes-dev libx11-dev ninja-build xvfb xauth fonts-dejavu-core tesseract-ocr tesseract-ocr-spa
+          DEBIAN_FRONTEND=noninteractive apt-get install -y cmake g++ pkg-config qt6-multimedia-dev qt6-base-dev qt6-qpa-plugins qt6-image-formats-plugins libheif-dev libxfixes-dev libx11-dev ninja-build xvfb xauth fonts-dejavu-core tesseract-ocr tesseract-ocr-spa
       - name: Compilar Linux
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -144,13 +144,11 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-qt6-base
-            mingw-w64-ucrt-x86_64-qt6-pdf
             mingw-w64-ucrt-x86_64-qt6-imageformats
             mingw-w64-ucrt-x86_64-qt6-multimedia
             mingw-w64-ucrt-x86_64-qt6-multimedia-ffmpeg
             mingw-w64-ucrt-x86_64-qt6-multimedia-wmf
             mingw-w64-ucrt-x86_64-tesseract-ocr
-            mingw-w64-ucrt-x86_64-poppler
       - name: Compilar Windows x64
         run: |
           set -euo pipefail
@@ -179,14 +177,8 @@ jobs:
             if (!$process.WaitForExit(60000)) { $process.Kill(); throw "Tiempo agotado en $mode" }
             if ($process.ExitCode) { throw "Fallo en $mode" }
           }
-          .\runtime\pdfimages.exe -list ..\tests\pages.pdf
-          if ($LASTEXITCODE) { throw 'pdfimages' }
-          .\runtime\pdftotext.exe ..\tests\pages.pdf texto.txt
-          if ($LASTEXITCODE) { throw 'pdftotext' }
-          .\runtime\pdftoppm.exe -f 1 -singlefile -png ..\tests\pages.pdf prueba
-          if ($LASTEXITCODE) { throw 'pdftoppm' }
-          .\runtime\tesseract.exe prueba.png salida -l spa+eng --psm 6 pdf
-          if ($LASTEXITCODE -or !(Test-Path salida.pdf)) { throw 'OCR y PDF' }
+          .\runtime\tesseract.exe --list-langs > idiomas.txt
+          if ($LASTEXITCODE -or !(Select-String -Quiet "^spa$" idiomas.txt) -or !(Select-String -Quiet "^eng$" idiomas.txt)) { throw "OCR" }
           Pop-Location
           & ./tests/update-windows.ps1
           if ((Get-Content build/version.txt).Trim() -eq '0.37.0') {
@@ -333,6 +325,6 @@ jobs:
           v=$(awk '/^project\(DOCapture VERSION /{print $3}' CMakeLists.txt)
           if [[ "$v" == 0.37.0 ]]; then
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y curl unzip g++ pkg-config qt6-base-dev qt6-qpa-plugins qt6-multimedia-dev qt6-pdf-dev qt6-image-formats-plugins libheif-dev libxfixes-dev libx11-dev fonts-dejavu-core
+            DEBIAN_FRONTEND=noninteractive apt-get install -y curl unzip g++ pkg-config qt6-base-dev qt6-qpa-plugins qt6-multimedia-dev qt6-image-formats-plugins libheif-dev libxfixes-dev libx11-dev fonts-dejavu-core
             bash tests/live-update.sh "$v" "linux/DOCapture-$v-linux-x86_64"
           fi

@@ -17,7 +17,7 @@ QString active(const QSettings &cfg, const QString &code);
 QStringList options(const QSettings &cfg, const QByteArray &list);
 QString dataPath(const QSettings &cfg,const QString &executable);
 QString stage(const QSettings &cfg, const QStringList &codes, const QString &base,
-              const QString &dest, bool needOsd, bool needFont);
+              const QString &dest, bool needOsd);
 QString install(const Entry &,const QSettings &,QIODevice &);
 QString download(const Entry &,const QSettings &,QWidget *parent);
 }

@@ -41,8 +41,8 @@ def build(linux, windows, output):
                 or set(names) != set(expected) | {"runtime/SHA256SUMS.txt"}):
             raise ValueError("Duplicate or unexpected Windows archive members")
         required = {"DOCapture.exe"} | {"runtime/" + name for name in (
-            "DOCapture-core.exe", "platforms/qwindows.dll", "tesseract.exe", "pdftotext.exe",
-            "pdfimages.exe", "pdftoppm.exe", "tessdata/spa.traineddata", "tessdata/eng.traineddata")}
+            "DOCapture-core.exe", "platforms/qwindows.dll", "tesseract.exe",
+            "tessdata/spa.traineddata", "tessdata/eng.traineddata")}
         if not required <= set(expected):
             raise ValueError("Missing portable components")
         extras = {binary.name: binary.read_bytes(),

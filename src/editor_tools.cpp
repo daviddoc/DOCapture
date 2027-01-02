@@ -556,7 +556,7 @@ void Editor::settingsDialog() {
   root->addWidget(pages,1);
   auto editor=Dialogs::page(pages,"Editor");
   auto capture=Dialogs::page(pages,"Captura");
-  auto text=Dialogs::page(pages,"Texto y OCR");
+  auto text=Dialogs::page(pages,"OCR");
   auto spin=[](int lo,int hi,int value,QString unit){
     auto field=new QSpinBox;
     field->setRange(lo,hi);field->setSuffix(unit);field->setValue(value);
@@ -655,11 +655,11 @@ void Editor::settingsDialog() {
   capture->addWidget(Dialogs::label("Durante la selección, pulsa X para cambiar la mira y M para mostrar u ocultar la lupa."));
   capture->addWidget(Dialogs::label("Elige el monitor y el método de captura en la flecha junto a Capturar."));
   capture->addStretch();
-  text->addWidget(Dialogs::label("Selección en Lens","subhead"));
-  auto lens=check(text,"Iniciar Lens en modo Rectángulo",cfg.value("lens/rectangle",true).toBool());
+  text->addWidget(Dialogs::label("Selección en OCR","subhead"));
+  auto lens=check(text,"Iniciar OCR en modo Rectángulo",cfg.value("lens/rectangle",true).toBool());
   auto join=check(text,"Unir líneas de cada zona",cfg.value("lens/join",false).toBool());
   auto enlarge=check(text,"Ampliar la imagen antes del OCR",cfg.value("text/large",false).toBool());
-  text->addWidget(Dialogs::label("Lens recuerda el último modo utilizado. Selecciona varias etiquetas con Ctrl y arrastrar."));
+  text->addWidget(Dialogs::label("OCR recuerda el último modo utilizado. Selecciona varias etiquetas con Ctrl y arrastrar."));
   text->addWidget(Dialogs::label("Reconocimiento local","subhead"));
   auto engines=button(text,"Configurar motores e idiomas…",[this,&d]{TextTools::engines(&d,cfg);});
   engines->setAutoDefault(false);

@@ -59,7 +59,7 @@ inline QString suggested(QString sub,QString name={}){
 }
 inline bool specific(const QString &key){
   static const QStringList keys={"hotkey","keyIndex","captureAction","linuxCapture",
-    "text/tesseract","text/tessdata","text/pdftotext","text/pdftoppm","text/pdfimages"};
+    "text/tesseract","text/tessdata"};
   return keys.contains(key);
 }
 inline QVariant get(const QSettings &cfg,const QString &key,QVariant fallback={}){
