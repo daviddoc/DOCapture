@@ -1,7 +1,6 @@
-DOCapture 0.36.3 · Actualizaciones en la pantalla de inicio
+DOCapture 0.37.0 · Rendimiento al volver a la bandeja
 
-Pulsa la versión en la esquina inferior derecha para consultar las novedades o buscar actualizaciones. Si hay una versión disponible, el botón se destaca en azul. Durante la descarga muestra el porcentaje.
-
-La instalación sigue requiriendo confirmación. El indicador se oculta al editar para conservar el espacio de trabajo. Siguen disponibles los accesos desde Archivo y desde la bandeja del sistema.
-
-Desde la 0.36.1 o la 0.36.2, usa Archivo → Acerca de y actualizaciones → Buscar actualizaciones. En una carpeta compartida, actualiza cada sistema por separado.
+- Al cerrar el editor se esperan 120 ms antes de comprimir las imágenes. Si vuelves enseguida, se cancela el trabajo pendiente.
+- Las capturas con muchas filas idénticas se compactan antes de comprimir. En imágenes difíciles de comprimir se prueban ocho muestras para evitar trabajo inútil.
+- Se conservan los píxeles, las capas y el historial de deshacer y rehacer. El formato .docap no cambia.
+- En una carpeta portable compartida, actualiza cada sistema por separado.
