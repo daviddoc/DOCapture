@@ -21,8 +21,19 @@ int main(int argc,char **argv){
   asset["size"]=123;asset["digest"]="sha256:wrong";CHECK(parse().version.isEmpty());
   asset["digest"]="sha256:"+QString(64,'a')+"\n";CHECK(parse().version.isEmpty());
   Updates::Manager manager(nullptr);
-  manager.open();app.processEvents();
-  CHECK(app.topLevelWidgets().size()>0);
+  using Updates::State;
+  QPushButton button;
+  manager.attach(&button);
+  CHECK(button.text().contains(DOCAPTURE_VERSION));
+  Updates::renderIndicator(&button,State::Checking);CHECK(button.text().contains("Buscando"));
+  Updates::renderIndicator(&button,State::Available,v);CHECK(button.text().contains(v) && button.property("available").toBool());
+  Updates::renderIndicator(&button,State::Downloading,v,65);CHECK(button.text().contains("65 %"));
+  Updates::renderIndicator(&button,State::Failed);CHECK(!button.property("available").toBool());
+  Updates::renderIndicator(&button,State::Current);CHECK(button.text().contains("Al día"));
+  button.click();app.processEvents();
+  int dialogs=0;
+  for(auto w:app.topLevelWidgets())if(w->isVisible() && w->windowTitle()=="Acerca de y actualizaciones")++dialogs;
+  CHECK(dialogs==1);
   for(auto w:app.topLevelWidgets())w->close();
   return 0;
 }
