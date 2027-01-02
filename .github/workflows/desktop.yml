@@ -179,6 +179,18 @@ jobs:
           }
           .\runtime\tesseract.exe --list-langs > idiomas.txt
           if ($LASTEXITCODE -or !(Select-String -Quiet "^spa$" idiomas.txt) -or !(Select-String -Quiet "^eng$" idiomas.txt)) { throw "OCR" }
+          Add-Type -AssemblyName System.Drawing
+          $image = [System.Drawing.Bitmap]::new(700,140)
+          $graphics = [System.Drawing.Graphics]::FromImage($image)
+          $graphics.Clear([System.Drawing.Color]::White)
+          $font = [System.Drawing.Font]::new('Arial',44)
+          $graphics.DrawString('CAPTURA 123', $font, [System.Drawing.Brushes]::Black, 20, 20)
+          $image.Save((Join-Path $PWD 'ocr.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+          $graphics.Dispose()
+          $font.Dispose()
+          $image.Dispose()
+          .\runtime\tesseract.exe ocr.png salida -l spa+eng --psm 7
+          if ($LASTEXITCODE -or !(Select-String -Quiet 'CAPTURA' salida.txt)) { throw 'Lectura OCR' }
           Pop-Location
           & ./tests/update-windows.ps1
           if ((Get-Content build/version.txt).Trim() -eq '0.37.0') {

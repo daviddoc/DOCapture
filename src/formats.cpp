@@ -62,6 +62,10 @@ static QImage heif(const QString &path){
 }
 #endif
 QImage Formats::read(QString path,QString &error){
+  if(path.endsWith(".pdf",Qt::CaseInsensitive)){
+    error="Abre una imagen o captura una región de pantalla.";
+    return {};
+  }
   QImageReader reader(path);
   reader.setAutoTransform(true);
   auto img=reader.read();

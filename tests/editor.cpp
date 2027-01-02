@@ -27,6 +27,9 @@ class EditorTest : public QObject {
   }
 private slots:
   void imageFormatsOnly() {
+    QString error;
+    QVERIFY(Formats::read("archivo.PDF",error).isNull());
+    QVERIFY(error.contains("imagen"));
     QBuffer data;
     QVERIFY(data.open(QIODevice::WriteOnly));
     QVERIFY(!Formats::write(data,QImage(8,8,QImage::Format_RGB32),"pdf"));
@@ -231,6 +234,9 @@ private slots:
     }
   }
   void profileSchema(){
+    QJsonObject old{{"export/format",3}};
+    Profiles::extendKeys(old,"ABC");
+    QCOMPARE(old.value("export/format").toInt(),0);
     QTemporaryDir tmp;
     QSettings cfg(tmp.filePath("capture.ini"),QSettings::IniFormat);
     cfg.setValue("privatePath","test");cfg.setValue("labels",true);

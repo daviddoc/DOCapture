@@ -18,7 +18,7 @@ Interfaz @VERSION@
 Abre el menú con F10 y busca comandos con Ctrl + K.
 Ctrl + W cierra la imagen. Ctrl + Mayús + R abre Studio maximizado.
 
-Modelos de Lens
-En Texto y OCR > Modelos e idiomas, descarga Best o importa un archivo .traineddata del catálogo.
+Modelos de OCR
+En OCR > Modelos e idiomas, descarga Best o importa un archivo .traineddata del catálogo.
 Los modelos adicionales se guardan en config/shared/ocr. Conserva config, captures y projects al actualizar. Extrae todo runtime.
 Se necesita permiso de escritura en la carpeta portable.

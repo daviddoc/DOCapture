@@ -1,5 +1,5 @@
-#include "chooser.h"
 #pragma once
+#include "chooser.h"
 #include "dialogs.h"
 
 namespace Profiles {
@@ -20,12 +20,14 @@ inline QJsonObject snapshot(QSettings &cfg,const QString &letters){
     auto value=cfg.value(it.key(),it.value());
     obj[it.key()]=it.value().typeId()==QMetaType::Bool?QJsonValue(value.toBool()):QJsonValue(value.toInt());
   }
+  if(obj.value("export/format").toInt()==3)obj["export/format"]=0;
   QJsonArray keys;
   for(int i=0;i<letters.size();++i)keys.append(cfg.value("keys/"+QString::number(i),letters.mid(i,1)).toString());
   obj["keys"]=keys;
   return obj;
 }
 inline void extendKeys(QJsonObject &obj,const QString &letters){
+  if(obj.value("export/format").toInt()==3)obj["export/format"]=0;
   auto keys=obj.value("keys").toArray();
   if(letters.size()!=17 || keys.size()!=15)return;
   for(int i=15;i<17;++i){
@@ -47,7 +49,7 @@ inline bool valid(const QJsonObject &obj,int count){
     assigned.insert(key);
   }
   const QMap<QString,QPair<int,int>> range={{"icons",{16,32}},{"width",{1,36}},{"gap",{0,500}},
-    {"delay",{0,60}},{"loupeMarker",{0,2}},{"export/format",{0,3}},{"inspectorWidth",{0,16384}}};
+    {"delay",{0,60}},{"loupeMarker",{0,2}},{"export/format",{0,2}},{"inspectorWidth",{0,16384}}};
   for(auto key:defaults().keys()){
     if(!range.contains(key)){if(!obj.value(key).isBool())return false;}
     else {
@@ -60,7 +62,7 @@ inline bool valid(const QJsonObject &obj,int count){
 inline bool manage(QWidget *owner,QSettings &cfg,const QString &letters){
   QDialog d(owner);
   auto root=Dialogs::root(d,"Perfiles de trabajo",540,425);
-  root->addWidget(Dialogs::label("Guarda el aspecto del editor, los atajos de herramientas y las opciones básicas de captura, Lens y exportación. Los motores externos y las rutas son locales."));
+  root->addWidget(Dialogs::label("Guarda el aspecto del editor, los atajos de herramientas y las opciones básicas de captura, OCR y exportación. Los motores externos y las rutas son locales."));
   QListWidget list;list.setAccessibleName("Perfiles guardados");root->addWidget(&list,1);
   auto bank=QJsonDocument::fromJson(cfg.value("profileBank").toByteArray()).object();
   auto update=[&](QString selected){
