@@ -73,8 +73,8 @@ void renderIndicator(QPushButton *button,State state,QString version,int percent
   if(!button->property("available").isValid() || button->property("available").toBool()!=highlight){
     button->setProperty("available",highlight);
     button->setStyleSheet(highlight ?
-      "QPushButton {background:#60a5fa;color:#081c35;border:1px solid #74b2fd;border-radius:6px;padding:5px 12px;} QPushButton:hover,QPushButton:focus {background:#91caff;border-color:#1d4ed8;}" :
-      "QPushButton {background:transparent;border:1px solid transparent;border-radius:6px;padding:5px 12px;} QPushButton:hover,QPushButton:focus {border-color:#60a5fa;background:rgba(96,165,250,35);}");
+      "QPushButton {background:#60a5fa;color:#081c35;border:1px solid #74b2fd;border-radius:6px;min-height:26px;padding:5px 12px;} QPushButton:hover,QPushButton:focus {background:#91caff;border-color:#1d4ed8;}" :
+      "QPushButton {background:transparent;border:1px solid transparent;border-radius:6px;min-height:26px;padding:5px 12px;} QPushButton:hover,QPushButton:focus {border-color:#60a5fa;background:rgba(96,165,250,35);}");
   }
   button->setText(text);
   button->setAccessibleName("Abrir actualizaciones · "+text);
