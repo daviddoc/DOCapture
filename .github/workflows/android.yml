@@ -18,11 +18,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cat universal.aa universal.ab universal.ac > DOCapture-Android-0.13.4.apk
+          cat universal.aa universal.ab universal.ac > DOCapture-Android-0.14.0.apk
           sha256sum -c SHA256SUMS-Android.txt
           for f in *.apk; do unzip -tq "$f"; done
-          if ! gh release view android-v0.13.4 >/dev/null 2>&1; then
-            gh release create android-v0.13.4 *.apk SHA256SUMS-Android.txt --latest=false --target "$GITHUB_SHA" --title "DOCapture Android 0.13.4" --notes-file README.md
+          if ! gh release view android-v0.14.0 >/dev/null 2>&1; then
+            gh release create android-v0.14.0 *.apk SHA256SUMS-Android.txt --latest=false --target "$GITHUB_SHA" --title "DOCapture Android 0.14.0" --notes-file README.md
           fi
   verify:
     runs-on: ubuntu-24.04
@@ -36,21 +36,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cat universal.aa universal.ab universal.ac > DOCapture-Android-0.13.4.apk
+          cat universal.aa universal.ab universal.ac > DOCapture-Android-0.14.0.apk
           api="repos/$GITHUB_REPOSITORY/releases"
           gh api "$api/latest" --jq .tag_name | grep -Fx v0.36.3
           for i in {1..8}; do
             gh api "$api?per_page=30" > list.json
-            if jq -e 'any(.[]; .tag_name=="android-v0.13.4" and .draft==false and .prerelease==false)' list.json; then break; fi
+            if jq -e 'any(.[]; .tag_name=="android-v0.14.0" and .draft==false and .prerelease==false)' list.json; then break; fi
             sleep 5
           done
-          jq -ce '[.[]|select(.tag_name=="android-v0.13.4" or .tag_name=="v0.36.3")|{tag_name,draft,prerelease,assets:[.assets[]|{name,size,digest,browser_download_url}]}]' list.json > channel.json
-          test "$(jq length channel.json)" = 2
+          jq -ce '[.[]|select(.tag_name=="android-v0.14.0" or .tag_name=="android-v0.13.4" or .tag_name=="v0.36.3")|{tag_name,draft,prerelease,assets:[.assets[]|{name,size,digest,browser_download_url}]}]' list.json > channel.json
+          test "$(jq length channel.json)" = 3
           mkdir received
           for name in *.apk; do
-            url="https://github.com/$GITHUB_REPOSITORY/releases/download/android-v0.13.4/$name"
+            url="https://github.com/$GITHUB_REPOSITORY/releases/download/android-v0.14.0/$name"
             hash=$(sha256sum "$name" | cut -d' ' -f1)
-            jq -e --arg url "$url" --arg digest "sha256:$hash" --argjson size "$(stat -c%s "$name")" 'any(.[]|select(.tag_name=="android-v0.13.4")|.assets[]; .browser_download_url==$url and .digest==$digest and .size==$size)' channel.json
+            jq -e --arg url "$url" --arg digest "sha256:$hash" --argjson size "$(stat -c%s "$name")" 'any(.[]|select(.tag_name=="android-v0.14.0")|.assets[]; .browser_download_url==$url and .digest==$digest and .size==$size)' channel.json
             curl -fsSL --retry 3 "$url" -o "received/$name"
             cmp "$name" "received/$name"
           done
