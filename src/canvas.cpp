@@ -342,7 +342,7 @@ QRectF Mark::extent() const {
   double pad=width*.5;
   return tr.map(line).boundingRect().adjusted(-pad,-pad,pad,pad);
 }
-void Canvas::paintAnnotation(QPainter &p,const Mark &m,int n,const QImage &bg) const {
+void Canvas::paintAnnotation(QPainter &p,const Mark &m,int n,const QImage &bg,const Page &page){
     auto draw=[&](QPainter &p){
     p.save();
     p.setOpacity(m.opacity/100.);
@@ -855,188 +855,6 @@ void Canvas::mouseDoubleClickEvent(QMouseEvent *) {
   before={};
   editText();
 }
-QByteArray Canvas::encode(const Page &page) {
-  QByteArray data;
-  QBuffer buf(&data);
-  buf.open(QIODevice::WriteOnly);
-  if (!page.image.save(&buf, "PNG"))
-    return {};
-  QJsonArray rows;
-  QHash<qint64,int> pictures;
-  bool references=false,teaching=false;
-  qint64 encodedBytes=4*((data.size()+2)/3);
-  if(encodedBytes>maxProjectBytes)return {};
-  for (auto &m : page.marks) {
-    QJsonArray pts;
-    for (auto q : m.points)
-      pts.append(QJsonArray{q.x(), q.y()});
-    QJsonValue asset(QStringLiteral(""));
-    if (m.type == Picture) {
-      const auto key=m.asset.cacheKey();
-      if(pictures.contains(key)){
-        asset=pictures.value(key);
-        references=true;
-      } else {
-        QByteArray png;
-        QBuffer b(&png);
-        b.open(QIODevice::WriteOnly);
-        if (!m.asset.save(&b, "PNG"))return {};
-        encodedBytes+=4*((png.size()+2)/3);
-        if(encodedBytes>maxProjectBytes)return {};
-        pictures.insert(key,rows.size());
-        asset=QString::fromLatin1(png.toBase64());
-      }
-    }
-    // Keep the original picture ID on disk, including in mixed projects.
-    teaching|=m.type==TutorialMark || m.type==StrokeMark;
-    int id=m.type==Picture?15:m.type==TutorialMark?16:m.type==StrokeMark?17:m.type;
-    rows.append(QJsonArray{id, m.a.x(), m.a.y(), m.b.x(), m.b.y(),
-                           m.color.name(), m.width, m.text, pts, m.variant,
-                           asset,m.visible,m.locked,
-                           m.opacity,m.group,m.name,
-                           m.fill.isValid()?m.fill.name(QColor::HexArgb):QString(),m.outline,
-                           m.angle,m.boxSize.width(),m.boxSize.height(),m.fontPixels,
-                           m.styleData(),m.customPoint,m.control.x(),m.control.y()});
-  }
-  auto bytes=QJsonDocument(
-             QJsonObject{{"version", teaching?7:references?6:5},{"orderedLayers",true},{"margin",page.margin},{"start",page.start.name()},{"end",page.end.name()},
-                         {"first", page.first},
-                         {"letters", page.letters},
-                         {"brightness", page.brightness},
-                         {"contrast", page.contrast},
-                         {"saturation", page.saturation},
-                         {"png", QString::fromLatin1(data.toBase64())},
-                         {"marks", rows}})
-      .toJson(QJsonDocument::Compact);
-  return bytes.size()<=maxProjectBytes ? bytes : QByteArray{};
-}
-QByteArray Canvas::flattenedProject() const {
-  if(inGesture() || page.image.isNull())return {};
-  // Build a fresh page from rendered pixels. Never serialize the source,
-  // annotation payloads, OCR text, metadata or the editor history.
-  auto image=renderImage();
-  if(image.isNull())return {};
-  return encode(Page{image,{}});
-}
-static bool decodeProjectImage(const QJsonValue &value,QByteArray &bytes){
-  if(!value.isString())return false;
-  bytes=QByteArray::fromBase64(value.toString().toLatin1(),QByteArray::AbortOnBase64DecodingErrors);
-  // Some PNG decoders accept a truncated stream after the last scanline.
-  static const QByteArray end=QByteArray::fromHex("0000000049454e44ae426082");
-  return bytes.endsWith(end);
-}
-bool Canvas::restore(const QByteArray &data) {
-  if(data.size()>maxRecoveryBytes)return false;
-  auto root = QJsonDocument::fromJson(data).object();
-  QHash<QByteArray,QImage> decoded;
-  int version = root["version"].toInt();
-  if ((version < 1 || version > 7) || !root["marks"].isArray())
-    return false;
-  Page p;
-  if(version>=3){
-    p.margin=qBound(0,root["margin"].toInt(),300);
-    p.start=QColor(root["start"].toString());
-    p.end=QColor(root["end"].toString());
-    if(!p.start.isValid() || !p.end.isValid()) return false;
-  }
-  if (version >= 2) {
-    p.first = qBound(1, root["first"].toInt(1), 999);
-    p.letters = root["letters"].toBool();
-    p.brightness = qBound(-100, root["brightness"].toInt(), 100);
-    p.contrast = qBound(-100, root["contrast"].toInt(), 100);
-    p.saturation = qBound(-100, root["saturation"].toInt(), 100);
-  }
-  {
-    QByteArray png;
-    if(!decodeProjectImage(root["png"],png) || !p.image.loadFromData(png,"PNG"))return false;
-  }
-  for (auto row : root["marks"].toArray()) {
-    auto r = row.toArray();
-    if (r.size() != (version == 1 ? 9 : version==2 ? 11 : version==3?16:version==4?22:26) || !r[8].isArray())
-      return false;
-    for(int i=1;i<=4;++i)if(!r[i].isDouble())return false;
-    int id=r[0].toInt(-1);
-    if(id>(version>=7?17:15))return false;
-    Mark m{id==15?Picture:id==16?TutorialMark:id==17?StrokeMark:id,
-           {r[1].toDouble(), r[2].toDouble()},
-           {r[3].toDouble(), r[4].toDouble()},
-           QColor(r[5].toString()),
-           r[6].toInt(),
-           r[7].toString(),
-           {}};
-    if (version >= 2) {
-      m.variant = qBound(0, r[9].toInt(), m.type==TutorialMark?9:m.type==StrokeMark?396:m.type==Arrow?7:m.type==Bubble?4:3);
-      if(version>=3){
-        m.visible=m.type==Cover || r[11].toBool(true);
-        m.locked=r[12].toBool();
-        m.opacity=(m.type==Cover || m.type==Focus)?100:qBound(0,r[13].toInt(100),100);
-        m.group=m.type==Cover?0:qBound(0,r[14].toInt(),10000000);
-        m.name=r[15].toString().left(64);
-      }
-      if (m.type == Picture) {
-        if(version>=6 && r[10].isDouble()){
-          int index=r[10].toInt(-1);
-          if(index<0 || index>=p.marks.size() || p.marks.at(index).type!=Picture)return false;
-          m.asset=p.marks.at(index).asset;
-        } else {
-          QByteArray png;
-          if(!decodeProjectImage(r[10],png))return false;
-          auto hash=QCryptographicHash::hash(png,QCryptographicHash::Sha256);
-          if(decoded.contains(hash))m.asset=decoded.value(hash);
-          else {
-            if(!m.asset.loadFromData(png,"PNG"))return false;
-            decoded.insert(hash,m.asset);
-          }
-        }
-      }
-    }
-    if (m.type < Arrow || m.type > (version == 1 ? Cover : Picture) ||
-        m.width < 1 || m.width > 36 || !m.color.isValid())
-      return false;
-    if(m.type==StrokeMark && (m.variant%16>12 || (m.variant>=16 && m.variant%16>2)))return false;
-    if(m.type==TutorialMark)m.text=m.text.left(64);
-    if(version>=4){
-      if(Mark::shape(m.type)){
-        m.fill=QColor(r[16].toString());
-        m.outline=r[17].toBool(true) || !m.fill.isValid() || !m.fill.alpha();
-      }
-      if(Mark::rotates(m.type)) m.angle=qBound(-360,r[18].toInt(),360);
-      if(m.type==Bubble) m.fontPixels=qBound(0,r[21].toInt(),180);
-      if(m.type==Text || m.type==Bubble)
-        m.boxSize=QSizeF(r[19].toDouble(),r[20].toDouble());
-    } else if(m.type==Bubble){m.fill=m.color;m.outline=false;}
-    if(version>=5){
-      if(!r[22].isObject())return false;
-      Mark style{};
-      style.type=m.type;style.readStyle(r[22].toObject());
-      m.shadow=style.shadow;m.rich=style.rich;
-      m.customPoint=r[23].toBool();
-      m.control={r[24].toDouble(),r[25].toDouble()};
-    }
-    for (auto pair : r[8].toArray()) {
-      auto a = pair.toArray();
-      if (a.size() != 2 || !a[0].isDouble() || !a[1].isDouble())
-        return false;
-      m.points << QPointF(a[0].toDouble(), a[1].toDouble());
-    }
-    p.marks << m;
-  }
-  // Original renderers always drew pictures and filters below annotations.
-  // Import that visible order once so opening a legacy project cannot hide notes.
-  if(version<=5 && !root.value("orderedLayers").toBool()){
-    auto rank=[](int type){
-      if(type==Picture || type==Blur || type==Mosaic)return 0;
-      if(type==Focus)return 1;
-      return 2;
-    };
-    std::stable_sort(p.marks.begin(),p.marks.end(),[&](const Mark &a,const Mark &b){
-      return rank(a.type)<rank(b.type);
-    });
-  }
-  load(p);
-  return true;
-}
-
 void Canvas::toggleSelection(int i){
   if(dragging || !movable(i)) return;
   auto eligible=[&](int id){
@@ -1168,3 +986,6 @@ void Canvas::applyDocument(const QImage &image){
   updateViewSize();
   commit(std::move(old));
 }
+#include "canvas_svg.inc"
+#include "svg_read.inc"
+#include "svg_project.inc"

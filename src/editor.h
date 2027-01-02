@@ -85,7 +85,8 @@ class Editor : public QMainWindow {
   std::shared_ptr<Recovery> recoveryOwner;
   Recovery &recovery;
   QTimer recoveryTimer;
-  QString restoredFrom;
+  QString restoredFrom,svgPath;
+  QDateTime svgModified;
   EditorPanels *panels=nullptr;
   void discardSnapshots();
   void setRecovery(int seconds);
@@ -125,7 +126,7 @@ private:
   void info(QString s);
   bool confirm();
   bool exportImage(const QImage &im);
-  bool save(bool project,bool flattened=false);
+  bool save(bool project,bool flattened=false,bool saveAs=false);
   void openPdf(QString path = {});
   void open(QString path = {});
   std::optional<quint64> layerRevision;

@@ -13,9 +13,9 @@ int main(int argc,char **argv){
     Page first{QImage(640,480,QImage::Format_RGB32),{}};
     first.image.fill(Qt::white);first.first=17;first.revision=1;
     writer.snapshot(first);
-    for(int i=0;i<500 && QDir(dir).entryList({"*.docap"},QDir::Files).isEmpty();++i)
+    for(int i=0;i<500 && QDir(dir).entryList({"*.svg"},QDir::Files).isEmpty();++i)
       QTest::qWait(10);
-    if(QDir(dir).entryList({"*.docap"},QDir::Files).isEmpty())return 4;
+    if(QDir(dir).entryList({"*.svg"},QDir::Files).isEmpty())return 4;
     Page next{QImage(3840,2160,QImage::Format_RGB32),{}};
     next.image.fill(Qt::blue);next.first=18;next.revision=2;
     writer.snapshot(next);

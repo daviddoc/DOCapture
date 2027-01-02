@@ -24,8 +24,8 @@ public:
   QStringList available() const {
     QMutexLocker guard(&lock);
     QStringList paths;
-    static const QRegularExpression generated("^recovery-[a-f0-9]{32}-[012][.]docap$");
-    for(auto file:QDir(dir).entryInfoList({"recovery-*.docap"},QDir::Files|QDir::NoSymLinks,QDir::Time))
+    static const QRegularExpression generated("^recovery-[a-f0-9]{32}-[012][.]svg$");
+    for(auto file:QDir(dir).entryInfoList({"recovery-*.svg"},QDir::Files|QDir::NoSymLinks,QDir::Time))
       if(generated.match(file.fileName()).hasMatch() && !current.contains(file.absoluteFilePath()))paths<<file.absoluteFilePath();
     return paths;
   }
@@ -56,7 +56,7 @@ public:
           {
             QMutexLocker guard(&lock);
             if(epoch!=generation)return;
-            path=QDir(dir).absoluteFilePath(QString("recovery-%1-%2.docap").arg(session).arg(slot));
+            path=QDir(dir).absoluteFilePath(QString("recovery-%1-%2.svg").arg(session).arg(slot));
           }
           QSaveFile out(path);
           if(!QDir().mkpath(dir))break;

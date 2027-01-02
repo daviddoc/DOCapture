@@ -37,10 +37,10 @@ int main(int argc,char **argv){
   if(app.arguments().contains("--preview"))im.save("teaching.png");
   auto data=c.project();
   if(app.arguments().contains("--preview")){
-    QFile file("teaching.docap");
+    QFile file("teaching.svg");
     CHECK(file.open(QIODevice::WriteOnly) && file.write(data)==data.size());
   }
-  CHECK(QJsonDocument::fromJson(data).object()["version"].toInt()==7);
+  CHECK(data.contains("<svg") && data.contains("<docap:scene"));
   CHECK(copy.restore(data));
   CHECK(copy.renderImage()==im);
   for(int i=0;i<page.marks.size();++i){

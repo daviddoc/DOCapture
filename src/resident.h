@@ -50,7 +50,8 @@ class Resident final:public QObject {
   int attempts=0;
   bool first=true, simulation=false, dirty=false;
   quint64 savedRevision=0;
-  QString restoredFrom,monitor,output;
+  QString restoredFrom,monitor,output,svgPath;
+  QDateTime svgModified;
   QByteArray geometry,source;
   QPointer<QScreen> target;
   int mode=Capture::Automatic,tab=0;
@@ -72,7 +73,7 @@ class Resident final:public QObject {
     scroll={e.viewPort->horizontalScrollBar()->value(),e.viewPort->verticalScrollBar()->value()};
     region=e.lastRect;imageSize=e.lastSize;source=e.lastSource;target=e.lastTarget;
     output=e.lastOutput;cursor=e.lastCursor;mode=e.lastMode;
-    dirty=e.dirty;savedRevision=e.savedRevision;restoredFrom=e.restoredFrom;
+    dirty=e.dirty;savedRevision=e.savedRevision;restoredFrom=e.restoredFrom;svgPath=e.svgPath;svgModified=e.svgModified;
     if(dirty && e.recoveryTimer.isActive())recovery->snapshot(e.canvas->doc());
     parked.store(*e.canvas);
     e.canvas->selected=-1;
@@ -100,7 +101,7 @@ class Resident final:public QObject {
       QMessageBox::warning(nullptr,"DOCapture","No se pudo recuperar el lienzo. Libera memoria y vuelve a intentarlo.");
       return false;
     }
-    e.savedRevision=savedRevision;e.dirty=dirty;e.restoredFrom=restoredFrom;
+    e.savedRevision=savedRevision;e.dirty=dirty;e.restoredFrom=restoredFrom;e.svgPath=svgPath;e.svgModified=svgModified;
     e.screens->setCurrentText(monitor);
     e.lastRect=region;e.lastSize=imageSize;e.lastSource=source;e.lastTarget=target;
     e.lastMode=mode;e.lastOutput=output;e.lastCursor=cursor;

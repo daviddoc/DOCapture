@@ -106,8 +106,12 @@ class Canvas : public QWidget, public CanvasSession {
   mutable qint64 key = 0;
   mutable std::array<int, 3> settings{};
   const QImage &adjusted() const;
-  QImage composite() const;
-  void paintAnnotation(QPainter &p,const Mark &m,int n,const QImage &bg) const;
+  static QImage compositeOf(const Page &page,const QImage &adjustedImage);
+  QImage composite() const {return compositeOf(page,adjusted());}
+  static QImage snapshotImage(const Page &page);
+  static void drawBackdrop(QPainter &p,const Page &page);
+  static QImage applyAdjustments(const Page &page);
+  static void paintAnnotation(QPainter &p,const Mark &m,int n,const QImage &bg,const Page &page);
   QPointF down;
   bool dragging = false;
   int handle = -1;
@@ -182,8 +186,15 @@ public:
   bool canUndo() const { return !past.empty(); }
   bool canRedo() const { return !future.empty(); }
   QImage renderImage() const;
+  static constexpr qint64 maxSvgBytes=256LL*1024*1024;
+  static bool writeLayers(QIODevice &out,const Page &page,bool flat);
+  static QString restriction(const Page &page);
+  static bool decodeSvg(const QByteArray &bytes,Page &page,QString &error);
+  bool restoreSvg(const QByteArray &data,QString &error);
+  QString svgRestriction() const;
+  bool writeSvg(QIODevice &out,bool flatten) const;
   static constexpr qint64 maxProjectBytes=256LL*1024*1024;
-  static constexpr qint64 maxRecoveryBytes=2*maxProjectBytes;
+
   bool inGesture() const { return dragging; }
   static QByteArray encode(const Page &page);
   QByteArray project() const {return encode(page);}

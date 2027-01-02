@@ -97,7 +97,7 @@ private slots:
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());
     QDir dir(tmp.path());
-    auto files=[&]{return dir.entryList({"recovery-*.docap"},QDir::Files);};
+    auto files=[&]{return dir.entryList({"recovery-*.svg"},QDir::Files);};
     {
       Recovery writer(tmp.path());
       QString error;
@@ -313,24 +313,20 @@ private slots:
     photo.fill(Qt::blue);
     QVERIFY(c.insertImage(photo,0,0));
     c.duplicate();
-    auto root=QJsonDocument::fromJson(c.project()).object();
-    QCOMPARE(root["version"].toInt(),6);
-    auto rows=root["marks"].toArray();
-    auto row=rows[1].toArray();
-    QCOMPARE(row[10].toInt(-1),0);
+    auto data=c.project();
+    QCOMPARE(data.count("data:image/png;base64,"),3);
+    QVERIFY(data.contains("docap:scene"));
     Canvas copy;
     QVERIFY(copy.restore(c.project()));
     QCOMPARE(copy.renderImage(),c.renderImage());
     QCOMPARE(copy.doc().marks.first().asset.cacheKey(),copy.doc().marks.last().asset.cacheKey());
     auto rev=copy.doc().revision;
-    row[10]=1;
-    rows[1]=row;root["marks"]=rows;
-    QVERIFY(!copy.restore(QJsonDocument(root).toJson()));
+    auto damaged=data;
+    damaged.replace("source-1","source-9");
+    QVERIFY(damaged!=data);
+    QVERIFY(!copy.restore(damaged));
     QCOMPARE(copy.doc().revision,rev);
-    row[10]=rows[0].toArray()[10].toString();
-    rows[1]=row;root["marks"]=rows;root["version"]=5;
-    QVERIFY(copy.restore(QJsonDocument(root).toJson()));
-    QCOMPARE(copy.doc().marks.first().asset.cacheKey(),copy.doc().marks.last().asset.cacheKey());
+    QCOMPARE(copy.renderImage(),c.renderImage());
   }
   void interruptedDrag(){
     c.use(Box);
@@ -374,10 +370,7 @@ private slots:
     Canvas restored;
     QVERIFY(restored.restore(c.project()));
     QCOMPARE(restored.renderImage(),c.renderImage());
-    auto legacy=QJsonDocument::fromJson(c.project()).object();
-    legacy.remove("orderedLayers");
-    QVERIFY(restored.restore(QJsonDocument(legacy).toJson()));
-    QCOMPARE(restored.renderImage().pixelColor(70,70),QColor(Qt::red));
+    QCOMPARE(restored.renderImage().pixelColor(70,70),QColor(Qt::blue));
     c.select(1);c.reorder(-1);
     QCOMPARE(c.renderImage().pixelColor(70,70),QColor(Qt::red));
     c.undo();QCOMPARE(c.renderImage().pixelColor(70,70),QColor(Qt::blue));
@@ -517,17 +510,12 @@ private slots:
     QVERIFY(other.restore(editor.project()));
     QCOMPARE(other.doc().marks[1].variant,5);
     QCOMPARE(editor.renderImage(),other.renderImage());
-    auto root=QJsonDocument::fromJson(editor.project()).object();
-    root["version"]=2;
-    QJsonArray rows;
-    auto row=root["marks"].toArray().first().toArray();
-    while(row.size()>11)row.removeLast();
-    row[9]=0;
-    rows.append(row);
-    root["marks"]=rows;
-    QVERIFY(other.restore(QJsonDocument(root).toJson()));
-    QVERIFY(other.doc().marks.first().visible);
-    QCOMPARE(other.doc().marks.first().opacity,100);
+    auto modified=editor.project();
+    modified.replace("id=\"mark-1\"","id=\"mark-1\" transform=\"scale(2)\"");
+    QVERIFY(modified!=editor.project());
+    auto rev=other.doc().revision;
+    QVERIFY(!other.restore(modified));
+    QCOMPARE(other.doc().revision,rev);
   }
   void tutorialLayers(){
     Studio::Tutorial fx;
@@ -702,12 +690,13 @@ private slots:
     QCOMPARE(direct.result(), int(Region::QuickText));
   }
   void projectSuffix() {
-    QVERIFY(ProjectPath::accepts("v1.DOCACAP"));
-    QVERIFY(ProjectPath::accepts("v2.docap"));
-    QVERIFY(!ProjectPath::accepts("v2.docap.png"));
-    QCOMPARE(ProjectPath::output("prueba.DOCACAP"), QString("prueba.docap"));
-    QCOMPARE(ProjectPath::output("prueba.docap"), QString("prueba.docap"));
-    QCOMPARE(ProjectPath::output("lección.1"), QString("lección.1.docap"));
+    QVERIFY(ProjectPath::accepts("A.SVG"));
+    QVERIFY(ProjectPath::accepts("B.svg"));
+    QVERIFY(!ProjectPath::accepts("B.svg.png"));
+    QVERIFY(!ProjectPath::accepts("B.docap"));
+    QCOMPARE(ProjectPath::output("A.SVG"), QString("A.SVG"));
+    QCOMPARE(ProjectPath::output("prueba.svg"), QString("prueba.svg"));
+    QCOMPARE(ProjectPath::output("lección.1"), QString("lección.1.svg"));
     QVERIFY(ProjectPath::output("").isEmpty());
   }
   void lensRectangles() {
@@ -959,19 +948,15 @@ private slots:
     QCOMPARE(c.doc().marks[0].variant, 1);
     c.defaults[Arrow] = 0;
   }
-  void legacy() {
-    // Fixed v1 JSON avoids single-element initializer list ambiguity on MSVC.
-    const QByteArray fixture =
-        R"v1({"version":1,"png":"iVBORw0KGgoAAAANSUhEUgAAAKAAAACgCAIAAAAErfB6AAABg0lEQVR4nO3RAQkAMAzAsPk3vak4h5IoKHSWtPkdwFsGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcd+rt5XfrBoUdAAAAAElFTkSuQmCC","marks":[[5,80,80,80,80,"#ffee00",6,"",[]]]})v1";
-    QVERIFY(c.restore(fixture));
-    QCOMPARE(c.doc().image.size(), QSize(160, 160));
-    QCOMPARE(c.doc().marks.size(), 1);
-    QCOMPARE(c.doc().marks.first().type, int(Step));
-    QCOMPARE(c.doc().marks.first().variant, 0);
-    auto bytes = c.project();
-    Canvas copy;
-    QVERIFY(copy.restore(bytes));
-    QCOMPARE(copy.renderImage(), c.renderImage());
+  void stepSvg(){
+    QImage im(160,160,QImage::Format_RGB32);im.fill(Qt::white);
+    c.load({im,{{Step,{80,80},{80,80},Qt::yellow,6}}});
+    const auto data=c.project();
+    QVERIFY(data.contains("<svg") && data.contains("docap:sequence"));
+    Canvas other;QVERIFY(other.restore(data));
+    QCOMPARE(other.doc().marks.size(),1);
+    QCOMPARE(other.doc().marks.first().type,int(Step));
+    QCOMPARE(other.renderImage(),c.renderImage());
   }
   void regionGuides(){
     QImage img(800,600,QImage::Format_RGB32);img.fill(Qt::white);

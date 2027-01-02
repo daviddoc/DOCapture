@@ -24,7 +24,7 @@ int main(int argc,char **argv){
   QImage bg(400,200,QImage::Format_RGB32);
   bg.fill(Qt::white);
   Page page{bg,{}};
-  const auto file=tmp.filePath("original.docap");
+  const auto file=tmp.filePath("original.svg");
   auto original=Canvas::encode(page);
   VERIFY(!original.isEmpty());
   QSaveFile saved(file);
@@ -52,15 +52,17 @@ int main(int argc,char **argv){
   VERIFY(shared.doc().image.pixelColor(60,60)==QColor(Qt::black));
   VERIFY(!shared.canUndo() && !shared.canRedo() && !flat.contains("private-layer"));
   VERIFY(restored.project()==before && restored.canRedo());
-  auto damaged=QJsonDocument::fromJson(before).object();
-  auto png=QByteArray::fromBase64(damaged["png"].toString().toLatin1());
-  png.chop(12);
-  damaged["png"]=QString::fromLatin1(png.toBase64());
-  VERIFY(!restored.restore(QJsonDocument(damaged).toJson()));
-  damaged=QJsonDocument::fromJson(before).object();
-  auto rows=damaged["marks"].toArray();auto row=rows[1].toArray();
-  row[1]=QJsonValue::Null;rows[1]=row;damaged["marks"]=rows;
-  VERIFY(!restored.restore(QJsonDocument(damaged).toJson()));
+  auto damaged=before;
+  const QByteArray prefix="data:image/png;base64,";
+  auto start=damaged.indexOf(prefix);
+  VERIFY(start>=0);
+  auto end=damaged.indexOf('"',start);
+  VERIFY(end>start+prefix.size()+16);
+  damaged.remove(end-16,16);
+  VERIFY(!restored.restore(damaged));
+  damaged=before;
+  damaged.replace("source-0","source-9");
+  VERIFY(damaged!=before && !restored.restore(damaged));
   VERIFY(!restored.restore(before.left(before.size()/2)));
   VERIFY(restored.project()==before && restored.canRedo());
   restored.undo(true);VERIFY(restored.doc().brightness==12);
@@ -77,7 +79,7 @@ int main(int argc,char **argv){
     return !writer.writing();
   };
   for(int n=1;n<=3;++n)VERIFY(save(n));
-  const auto files=dir.entryList({"recovery-*.docap"},QDir::Files,QDir::Name);
+  const auto files=dir.entryList({"recovery-*.svg"},QDir::Files,QDir::Name);
   VERIFY(files.size()==3);
   auto oldest=dir.filePath(files.first());
   auto bytes=readFile(oldest);
@@ -110,6 +112,6 @@ int main(int argc,char **argv){
     latest|=restored.doc().first==100;
   }
   VERIFY(latest && writer.clear());
-  VERIFY(dir.entryList({"recovery-*.docap"},QDir::Files).isEmpty());
+  VERIFY(dir.entryList({"recovery-*.svg"},QDir::Files).isEmpty());
   puts("Latest revision retained after burst and copies removed on discard");
 }

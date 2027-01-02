@@ -173,7 +173,7 @@ bool Editor::exportImage(const QImage &im){
   return true;
 }
 
-bool Editor::save(bool project,bool flattened) {
+bool Editor::save(bool project,bool flattened,bool saveAs) {
   if (canvas->doc().image.isNull()){info("Captura, abre o pega una imagen antes de guardar.");return false;}
   if(canvas->inGesture()){
     info("Termina el arrastre antes de guardar.");
@@ -181,9 +181,9 @@ bool Editor::save(bool project,bool flattened) {
   }
   if(!project)return exportImage(canvas->renderImage());
   const auto &marks=canvas->doc().marks;
-  if(!flattened && std::any_of(marks.cbegin(),marks.cend(),[](const Mark &m){return m.type==Cover;})){
+  if(!flattened && std::any_of(marks.cbegin(),marks.cend(),[](const Mark &m){return m.type==Cover || m.type==Mosaic || m.type==Blur;})){
     QMessageBox alert(QMessageBox::Warning,"El proyecto conserva los originales",
-      "Quien abra el proyecto editable podrá quitar las coberturas. Para compartir, usa Archivo → Guardar copia aplanada o exporta la imagen. "
+      "Quien abra el proyecto editable podrá recuperar la imagen original. Para compartir, usa Archivo → Guardar copia aplanada o exporta la imagen. "
       "Los PNG automáticos de capturas y las copias de recuperación pueden contener los datos originales.",
       QMessageBox::Cancel,this);
     auto proceed=alert.addButton("Guardar editable",QMessageBox::AcceptRole);
@@ -191,11 +191,20 @@ bool Editor::save(bool project,bool flattened) {
     alert.exec();
     if(alert.clickedButton()!=proceed)return false;
   }
-  auto prefix=flattened?QString("Copia-aplanada-"):QString("Captura-");
-  auto path=QFileDialog::getSaveFileName(this,flattened?"Guardar solo la imagen visible · Sin capas originales":"Guardar proyecto con originales",
-    Portable::suggested("projects",prefix+QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz")+".docap"),"Proyecto (*.docap)");
+  const auto stamp=QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz");
+  QString path=flattened || saveAs ? QString() : svgPath;
+  if(!path.isEmpty() && QFileInfo(path).lastModified()!=svgModified){
+    QMessageBox::information(this,"Cambios externos","El SVG ha cambiado en disco. Guarda una copia con otro nombre.");
+    path.clear();
+  }
+  if(path.isEmpty())path=QFileDialog::getSaveFileName(this,flattened?"Guardar solo la imagen visible":"Guardar proyecto SVG editable",
+    Portable::suggested(flattened?"captures":"projects","Captura-"+stamp+(flattened?".png":".svg")),
+    flattened?"Imagen PNG (*.png)":"SVG de DOCapture (*.svg)");
   if(path.isEmpty())return false;
-  auto target=ProjectPath::output(path);
+  auto target=flattened?(path.endsWith(".png",Qt::CaseInsensitive)?path:path+".png"):ProjectPath::output(path);
+  if(!flattened && target==svgPath && QFileInfo(target).lastModified()!=svgModified){
+    info("El proyecto cambió en disco. Elige otro nombre.");return false;
+  }
   if(flattened && QFile::exists(target)){
     QMessageBox::warning(this,"Copia aplanada","Elige un nombre nuevo. No se reemplazará ningún proyecto existente.");
     return false;
@@ -207,16 +216,12 @@ bool Editor::save(bool project,bool flattened) {
     return false;
   path = target;
   const auto revision=canvas->doc().revision;
-  const auto data=flattened?canvas->flattenedProject():canvas->project();
-  // Validate with the same decoder before replacing an existing project.
-  Canvas check;
-  if(data.isEmpty() || !check.restore(data)){
-    QMessageBox::warning(this,"Guardar proyecto",
-        "No se pudo validar el proyecto. El límite de guardado es 256 MiB. "
-        "Reduce las imágenes o guarda una copia exportada. El archivo anterior se conserva.");
-    return false;
-  }
   if(flattened){
+    QByteArray data;
+    QBuffer png(&data);
+    if(!png.open(QIODevice::WriteOnly) || !canvas->renderImage().save(&png,"PNG")){
+      info("No se pudo generar la imagen PNG.");return false;
+    }
     QTemporaryFile copy(QFileInfo(path).absolutePath()+"/.docapture-XXXXXX");
     if(!copy.open() || copy.write(data)!=data.size() || !copy.flush() || !copy.rename(path)){
       QMessageBox::warning(this,"Copia aplanada","No se pudo crear la copia. Elige un nombre nuevo y comprueba los permisos.");
@@ -227,6 +232,14 @@ bool Editor::save(bool project,bool flattened) {
     info("Copia aplanada guardada. El editable y los originales locales se conservan.");
     return true;
   }
+  const auto data=canvas->project(); // encode validates the SVG before committing.
+  if(data.isEmpty()){
+    QMessageBox::warning(this,"Guardar SVG","No se pudo validar el proyecto. El archivo previo se conserva. Comprueba el tamaño y las capas.");
+    return false;
+  }
+  if(data.contains("<docap:scene") && QMessageBox::question(this,"Proyecto SVG avanzado",
+     "DOCapture conservará los objetos y originales. Otros programas verán una vista renderizada. ¿Guardar?",
+      QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Yes)!=QMessageBox::Yes)return false;
   QSaveFile f(path);
   bool ok = f.open(QIODevice::WriteOnly) && f.write(data)==data.size();
   if (!ok || !f.commit()) {
@@ -240,6 +253,7 @@ bool Editor::save(bool project,bool flattened) {
       retained=!QFile::remove(restoredFrom);
     restoredFrom.clear();
   }
+  svgPath=path;svgModified=QFileInfo(path).lastModified();
   savedRevision=revision;
   dirty = false;
   sync();
@@ -264,30 +278,35 @@ void Editor::openPdf(QString path) {
 void Editor::open(QString path) {
   if(path.isEmpty())path = QFileDialog::getOpenFileName(
       this, "Abrir", Portable::root(),
-      "Imagen, PDF o proyecto (*.pdf *.docap *.docacap *.png *.jpg "
+      "Imagen, PDF o proyecto (*.pdf *.svg *.png *.jpg "
       "*.jpeg *.bmp *.webp *.heic *.heif);;Todos (*)");
   if (path.endsWith(".pdf", Qt::CaseInsensitive)) {
     openPdf(path);
     return;
   }
+  if(path.endsWith(".svg",Qt::CaseInsensitive)){
+    QFile file(path);
+    QString reason;
+    Canvas preview;
+    if(!file.open(QIODevice::ReadOnly) || file.size()>Canvas::maxSvgBytes ||
+       !preview.restoreSvg(file.read(Canvas::maxSvgBytes+1),reason)){
+      QMessageBox::warning(this,"Abrir SVG de DOCapture",reason.isEmpty()?
+        "No se puede leer el SVG o supera 256 MiB.":reason);
+      return;
+    }
+    if(!confirm())return;
+    canvas->load(preview.doc());
+    svgPath=path;svgModified=QFileInfo(file).lastModified();
+    Portable::remember(cfg,path);
+    savedRevision=canvas->doc().revision;
+    dirty=false;
+    sync();
+    info("Proyecto SVG abierto.");
+    return;
+  }
   if (path.isEmpty() || !confirm())
     return;
-  if (ProjectPath::accepts(path)) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly) || f.size()>Canvas::maxRecoveryBytes) {
-      info("No se puede leer el proyecto o supera el límite de recuperación de 512 MiB.");
-      return;
-    }
-    if(f.size()>Canvas::maxProjectBytes && QMessageBox::question(this,"Recuperar proyecto",
-        "Este proyecto supera 256 MiB. La recuperación puede consumir mucha memoria. "
-        "¿Intentar abrirlo para guardar una copia reducida?",QMessageBox::Yes|QMessageBox::No,
-        QMessageBox::No)!=QMessageBox::Yes)return;
-    if (!canvas->restore(f.read(qMin(f.size(),Canvas::maxRecoveryBytes)+1))) {
-      info("Proyecto no válido o incompatible. Se conserva el documento actual.");
-      return;
-    }
-    info("Proyecto abierto: "+path);
-  } else {
+  {
     QString error;
     auto im = Formats::read(path,error);
     if (im.isNull()) {
@@ -301,3 +320,4 @@ void Editor::open(QString path) {
   dirty = false;
   sync();
 }
+

@@ -37,7 +37,7 @@ int main(int argc,char **argv){
   VERIFY(Portable::importProfile(win,dest,"windows").isEmpty());
   VERIFY(shared.value("appearance/theme").toInt()==3);
   VERIFY(QSettings(win+"/capture.ini",QSettings::IniFormat).value("appearance/theme").toInt()==1);
-  auto name=QString("projects/Lección 1.docap");
+  auto name=QString("projects/Lección 1.svg");
   VERIFY(QDir().mkpath(dest+"/projects"));
   QFile doc(dest+"/"+name);
   VERIFY(doc.open(QIODevice::WriteOnly));

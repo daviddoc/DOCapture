@@ -22,9 +22,9 @@ int main(int argc,char **argv){
     QSettings cfg(folder()+"/capture.ini",QSettings::IniFormat);cfg.setValue("recoverySeconds",0);cfg.sync();
     Editor w;
     QDir copies(folder()+"/recovery");
-    auto list=copies.entryList({"*.docap"},QDir::Files);
+    auto list=copies.entryList({"*.svg"},QDir::Files);
     if(list.size()!=1)return 12;
-    auto sibling=copies.filePath(list.first().chopped(7)+"1.docap");
+    auto sibling=copies.filePath(list.first().chopped(5)+"1.svg");
     if(!QFile::copy(copies.filePath(list.first()),sibling))return 13;
     QTimer::singleShot(50,[]{
       if(auto d=qobject_cast<QDialog*>(qApp->activeModalWidget()))d->accept();
@@ -33,7 +33,7 @@ int main(int argc,char **argv){
     auto c=w.findChild<Canvas*>();
     if(!c || c->doc().marks.size()!=1 || c->doc().image.pixelColor(1,1)!=QColor(Qt::cyan) || !w.windowTitle().startsWith("*"))return 6;
     QTimer driver;
-    QString destination="shared.docap";
+    QString destination="shared.png";
     QObject::connect(&driver,&QTimer::timeout,[&]{
       auto d=qobject_cast<QFileDialog*>(app.activeModalWidget());if(!d)return;
       d->setDirectory(tmp.path());
@@ -45,15 +45,14 @@ int main(int argc,char **argv){
     if(!flat)return 14;
     flat->trigger();
     QFile flatFile(tmp.filePath(destination));
-    Canvas shared;
-    if(!flatFile.open(QIODevice::ReadOnly) || !shared.restore(flatFile.readAll()) ||
-       !shared.doc().marks.isEmpty() || shared.renderImage()!=c->renderImage() ||
-       !w.windowTitle().startsWith("*") || copies.entryList({"*.docap"},QDir::Files).size()!=2)return 15;
-    destination="restored.docap";
-    for(auto a:w.findChildren<QAction*>())if(a->text()=="Guardar proyecto…"){a->trigger();break;}
-    QFile f(tmp.filePath("restored.docap"));Canvas copy;
+    QImage shared(flatFile.fileName(),"PNG");
+    if(shared.isNull() || shared.convertToFormat(QImage::Format_ARGB32_Premultiplied)!=c->renderImage() ||
+       !w.windowTitle().startsWith("*") || copies.entryList({"*.svg"},QDir::Files).size()!=2)return 15;
+    destination="restored.svg";
+    for(auto a:w.findChildren<QAction*>())if(a->text()=="Guardar proyecto SVG"){a->trigger();break;}
+    QFile f(tmp.filePath("restored.svg"));Canvas copy;
     if(!f.open(QIODevice::ReadOnly)||!copy.restore(f.readAll())||copy.renderImage()!=c->renderImage())return 7;
-    if(copies.entryList({"*.docap"},QDir::Files).size()!=1)return 8;
+    if(copies.entryList({"*.svg"},QDir::Files).size()!=1)return 8;
     qInfo()<<"OK: interrupted process, restore dialog, dirty document, save, reopen, cleanup";
     return 0;
   }
@@ -66,7 +65,7 @@ int main(int argc,char **argv){
   c->load({bg,{{Arrow,{40,70},{360,290},Qt::red,6}}});
   for(int i=0;i<80;i++){
     QTest::qWait(100);
-    if(!QDir(folder()+"/recovery").entryList({"*.docap"},QDir::Files).isEmpty())std::_Exit(42);
+    if(!QDir(folder()+"/recovery").entryList({"*.svg"},QDir::Files).isEmpty())std::_Exit(42);
   }
   return 9;
 }

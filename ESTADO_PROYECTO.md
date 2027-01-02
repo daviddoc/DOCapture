@@ -1,5 +1,11 @@
 # DOCapture · Estado del proyecto
 
+## Escritorio 0.38.0 en desarrollo · SVG nativo
+Base 0.37.0 f062937709632ac97afb115aa94e4bfd7a8505d7. Cambios locales, sin publicación. SVG como único formato de proyecto en escritorio. No hay migración DOCAP. Se ha cambiado Abrir, Guardar, Guardar como, recientes, bandeja y recuperación. La copia aplanada es PNG. Android sigue pendiente.
+
+Los objetos sencillos se exportan como SVG editable. Escenas complejas, coberturas y marcas ocultas utilizan recursos PNG en defs, propiedades en metadata y vista renderizada. El editable conserva originales. No distribuir para anonimizar. El lector comprueba la estructura y rechaza cambios no representables. Hay un editor de prueba independiente en tests/preview-svg.cpp y pruebas nativas en tests/native-svg.cpp. Se ha compilado el núcleo modificado y las unidades del editor tocadas en Linux. Pendiente completar compilación integral Linux y Windows, adaptar pruebas antiguas que esperan JSON, verificar Wayland, consumo de memoria, pantallas táctiles y Android.
+
+
 **Escritorio 0.37.0 · Memoria al volver a la bandeja**
 
 Comparación con 0.36.3. Standby espera 120 ms, identifica filas repetidas y evita comprimir si las ocho muestras resultan poco compresibles. El muestreo es heurístico y puede dejar una imagen en memoria sin comprimir. Sin cambios en .docap ni en Android. Ejecutar bash tests/standby-bench.sh con la ruta del árbol que se quiere medir y check-resident para el editor. Pendiente verificar interacción en equipos físicos.
@@ -147,3 +153,4 @@ Windows portable incluye OCR español e inglés. Verificados 146 archivos PE x64
 El segundo intento de la ejecución 45 pasó Linux, datos de OCR y Windows, incluido el arranque del ZIP extraído con PATH reducido. En la comprobación adicional con Qt 6.10.2, el ELF generado en esa ejecución se cerró al arrancar. Se observaron 49 reubicaciones de copia, incluida QCoreApplication::self. La compilación local con -fPIC no presentaba esas reubicaciones y superó las pruebas. Se aplica -fPIC a los destinos C++ de Linux con GCC o Clang y se comprueba el ELF antes de distribuirlo. No usar el ELF de la ejecución 45.
 
 Para cerrar cada entrega, verificar los artefactos del último commit, las licencias y versiones de las bibliotecas y el comportamiento en Plasma Wayland y Windows físicos. Mantener Android en pausa. La auditoría de interfaz ha identificado riesgos en borradores, correcciones de tablas, exportación PNG y cancelación de recortes en Android.
+

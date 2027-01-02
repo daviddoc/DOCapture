@@ -293,11 +293,12 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   lens->setToolTip("Seleccionar texto con Lens · Ctrl+Mayús+T");
 
   auto copyBtn=flat(button(top,"Copiar",[this]{copyImage();},"Ctrl+C"));
-  file->addAction("Guardar proyecto…",QKeySequence("Ctrl+S"),this,[this]{save(true);});
+  file->addAction("Guardar proyecto SVG",QKeySequence("Ctrl+S"),this,[this]{save(true);});
   Header::decorate(copyBtn,Header::Copy,true);
-  auto flatCopy=file->addAction("Guardar copia aplanada…",this,[this]{save(true,true);});
+  file->addAction("Guardar como…",this,[this]{save(true,false,true);})->setObjectName("saveSvgAs");
+  auto flatCopy=file->addAction("Guardar copia aplanada en PNG…",this,[this]{save(true,true);});
   flatCopy->setObjectName("flattenedProject");
-  flatCopy->setToolTip("Guarda únicamente la imagen visible en un .docap nuevo. No conserva las capas originales.");
+  flatCopy->setToolTip("Guarda únicamente la imagen visible en un PNG nuevo. No conserva las capas originales.");
   auto exportBtn=Header::decorate(button(top,"Exportar…",[this]{save(false);},"Ctrl+Shift+S"),Header::Export,true);
   exportBtn->setToolTip("Exportar imagen o PDF · Ctrl+Mayús+S");
   exportBtn->setAccessibleDescription("Crea una copia para compartir. Ctrl+S guarda el proyecto editable con los originales.");
@@ -791,7 +792,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   landing->addSpacing(18);
   auto tip=homeHint;
   tip->setTextFormat(Qt::PlainText);
-  const QString guide="Arrastra una imagen, PDF o .docap  ·  Abrir Ctrl+O  ·  Pegar Ctrl+V";
+  const QString guide="Arrastra una imagen, PDF o SVG de DOCapture  ·  Abrir Ctrl+O  ·  Pegar Ctrl+V";
   tip->setText(guide);
   homeTimer.setSingleShot(true);
   connect(&homeTimer,&QTimer::timeout,tip,[tip,guide]{tip->setText(guide);});
@@ -813,7 +814,7 @@ Editor::Editor(bool testing, Capture *keysOwner,std::shared_ptr<Recovery> shared
   connect(&recoveryTimer,&QTimer::timeout,this,[this]{
     if(dirty && !canvas->inGesture())recovery.snapshot(canvas->doc());
   });
-  connect(canvas,&Canvas::replaced,this,[this]{layerRevision.reset();discardSnapshots();restoredFrom.clear();});
+  connect(canvas,&Canvas::replaced,this,[this]{layerRevision.reset();discardSnapshots();restoredFrom.clear();svgPath.clear();svgModified={};});
   recovery.warning=[w=QPointer<Editor>(this)](QString s){if(w)w->info(s);};
   setRecovery(qBound(0,cfg.value("recoverySeconds",30).toInt(),300));
   view->addAction("Buscar comando…",QKeySequence("Ctrl+K"),this,[this]{paletteDialog();})->setObjectName("searchCommands");

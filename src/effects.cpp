@@ -128,9 +128,14 @@ const QImage &Canvas::adjusted() const {
   std::array<int, 3> params = {page.brightness, page.contrast, page.saturation};
   if (key == page.image.cacheKey() && settings == params && !cache.isNull())
     return cache;
-  cache = page.image.convertToFormat(QImage::Format_ARGB32);
-  settings = params;
-  key = page.image.cacheKey();
+  cache=applyAdjustments(page);
+  settings=params;
+  key=page.image.cacheKey();
+  return cache.isNull()?page.image:cache;
+}
+QImage Canvas::applyAdjustments(const Page &page){
+  if(!(page.brightness || page.contrast || page.saturation))return page.image;
+  auto cache=page.image.convertToFormat(QImage::Format_ARGB32);
   if (cache.isNull())
     return page.image;
   const double contrast = 1 + page.contrast / 100.,
@@ -188,8 +193,8 @@ static void soften(QImage &im, int rad) {
     }
   }
 }
-QImage Canvas::composite() const {
-  QImage result=adjusted().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+QImage Canvas::compositeOf(const Page &page,const QImage &adjustedImage){
+  QImage result=adjustedImage.convertToFormat(QImage::Format_ARGB32_Premultiplied);
   if(result.isNull() || page.marks.isEmpty())return result;
   // Later pictures can reintroduce content below a cover. Mask each
   // sampled patch before a filter can spread it past the edges.
@@ -233,7 +238,7 @@ QImage Canvas::composite() const {
       }
       QPainter painter(&result);
       painter.setRenderHint(QPainter::Antialiasing);
-      paintAnnotation(painter,m,n,source);
+      paintAnnotation(painter,m,n,source,page);
       if(m.type==Step)++n;
       continue;
     }
@@ -368,7 +373,8 @@ void Canvas::backdrop(int margin, QColor start, QColor end) {
   commit(old);
 }
 
-void Canvas::paintBackdrop(QPainter &p) const {
+void Canvas::paintBackdrop(QPainter &p) const { drawBackdrop(p,page); }
+void Canvas::drawBackdrop(QPainter &p,const Page &page){
   int k=page.margin;
   if(!k) return;
   QRectF r=QRectF(page.image.rect()).adjusted(-k,-k,k,k);
